@@ -1,0 +1,19 @@
+{
+  "processors": [
+    {"name": "PayPal", "website": "paypal.com"},
+    {"name": "SumUp", "website": "sumup.com"},
+    {"name": "Square", "website": "squareup.com"},
+    {"name": "Stripe", "website": "stripe.com"},
+    {"name": "Lydia", "website": "lydia-app.com"},
+    {"name": "Fever", "website": "feverup.com"},
+    {"name": "Klarna", "website": "klarna.com"},
+    {"name": "Adyen", "website": "adyen.com"},
+    {"name": "Mollie", "website": "mollie.com"},
+    {"name": "Worldline", "website": "worldline.com"},
+    {"name": "Ingenico", "website": "ingenico.com"},
+    {"name": "Checkout.com", "website": "checkout.com"},
+    {"name": "Braintree", "website": "braintreepayments.com"},
+    {"name": "Zettle", "website": "zettle.com"}
+  ],
+  "gatewayWebsites": ["paiement.fr"]
+}

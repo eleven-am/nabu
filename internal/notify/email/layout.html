@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{.Headline}}</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+@media (prefers-color-scheme: dark) {
+  .paper { background: #0f0f0e !important; }
+  .ink { color: #ecebe6 !important; }
+  .ink2 { color: #9a968e !important; }
+  .ink3 { color: #6f6b64 !important; }
+  .accent { color: #f07a4f !important; }
+  .rule { border-color: rgba(236,235,230,0.07) !important; }
+  .button { background: #ecebe6 !important; color: #0f0f0e !important; }
+  .mark { background: rgba(236,235,230,0.08) !important; }
+}
+</style>
+</head>
+<body class="paper" style="margin:0;padding:0;background:#f4f2ed">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="paper" style="background:#f4f2ed">
+<tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" class="paper" style="width:600px;max-width:100%;background:#f4f2ed;color:#171614;font-family:Geist,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+  <tr><td style="padding:36px 48px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td class="ink" style="font-size:22px;font-weight:300;letter-spacing:-0.04em;color:#171614">nabu</td>
+      <td class="ink3" align="right" style="font-size:12px;color:#8a857c">{{.DateText}}</td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding-top:12px"><img src="{{cid .HeaderID}}" width="600" height="200" alt="" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>
+  <tr><td style="padding:8px 48px 0">
+    <div class="ink2" style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#6b675f">{{.Eyebrow}}</div>
+    <h1 class="ink" style="margin:14px 0 0;font-size:34px;font-weight:300;line-height:1.1;letter-spacing:-0.035em;color:#171614">{{.Headline}}</h1>
+    {{with .Hero}}<div class="ink" style="margin-top:32px;font-weight:200;font-size:88px;line-height:1;letter-spacing:-0.05em;color:#171614">{{with .Qualifier}}<span class="ink2" style="font-size:23px;font-weight:500;letter-spacing:0;vertical-align:top;line-height:46px;margin-right:6px;color:#6b675f">{{.}}</span>{{end}}{{if or .Sign .Symbol}}<span class="ink2" style="font-size:23px;font-weight:500;letter-spacing:0;vertical-align:top;line-height:46px;margin-right:6px;color:#6b675f">{{.Sign}}{{.Symbol}}</span>{{end}}{{.Whole}}<span class="ink3" style="font-size:42px;color:#8a857c">{{.Fraction}}</span></div>{{end}}
+    {{if .Sentence}}<p class="ink2" style="margin:16px 0 0;font-size:14px;line-height:1.6;color:#6b675f">{{range .Sentence}}{{if .Accent}}<span class="accent" style="color:#c9491f">{{.Text}}</span>{{else if .Strong}}<strong class="ink" style="font-weight:500;color:#171614">{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}
+  </td></tr>
+  {{if .Rows}}<tr><td style="padding:40px 48px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="rule" style="border-top:1px solid rgba(23,22,20,0.08)">
+      {{if .RowsTitle}}<tr><td colspan="3" class="ink3" style="padding:20px 0 6px;font-size:13px;color:#8a857c">{{.RowsTitle}}</td></tr>{{else}}<tr><td colspan="3" style="height:14px;line-height:14px">&nbsp;</td></tr>{{end}}
+      {{range .Rows}}<tr>
+        <td width="42" style="padding:12px 14px 12px 0;width:28px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>{{if .Mark.ImageID}}<td class="mark" align="center" valign="middle" style="width:28px;height:28px;border-radius:50%;background:rgba(23,22,20,0.06)"><img src="{{cid .Mark.ImageID}}" width="16" height="16" alt="" style="display:block;margin:6px;width:16px;height:16px;object-fit:contain;border:0"></td>{{else}}<td align="center" valign="middle" style="width:28px;height:28px"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:{{.Mark.Color}}"></span></td>{{end}}</tr></table></td>
+        <td style="padding:12px 0">
+          <div class="ink" style="font-size:15px;color:#171614">{{.Name}}</div>
+          {{if .Note}}<div class="ink3" style="font-size:12px;color:#8a857c">{{.Note}}</div>{{end}}
+        </td>
+        <td align="right" class="{{if .Quiet}}ink2{{else}}ink{{end}}" style="padding:12px 0;font-size:14px;white-space:nowrap;color:{{if .Quiet}}#6b675f{{else}}#171614{{end}}">{{with .Amount}}{{.Qualifier}}<span class="ink3" style="color:#8a857c">{{.Sign}}{{.Symbol}}</span>{{.Whole}}<span class="ink2" style="color:#6b675f">{{.Fraction}}</span>{{end}}</td>
+      </tr>{{end}}
+    </table>
+  </td></tr>{{end}}
+  {{if or .Aside .Action}}<tr><td style="padding:36px 48px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td class="ink2" style="font-size:14px;color:#6b675f">{{.Aside}}</td>
+      <td align="right">{{with .Action}}<a href="{{.URL}}" class="button" style="display:inline-block;text-decoration:none;font-size:14px;color:#f4f2ed;background:#171614;padding:11px 22px;border-radius:999px">{{.Label}}</a>{{end}}</td>
+    </tr></table>
+  </td></tr>{{end}}
+  <tr><td style="padding:44px 48px 40px">
+    <p class="ink3" style="margin:0;font-size:11.5px;line-height:1.6;color:#8a857c">{{.Reason}}{{with .Settings}} <a href="{{.URL}}" class="ink2" style="color:#6b675f">{{.Label}}</a>{{end}}</p>
+  </td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

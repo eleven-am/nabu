@@ -1,0 +1,14 @@
+.git
+.env
+.idea/
+*.db
+*.db-wal
+*.db-shm
+test-report.json
+coverage.out
+/nabu
+/nabu_unix
+web/node_modules
+web/test-results
+web/playwright-report
+internal/webui/dist/app

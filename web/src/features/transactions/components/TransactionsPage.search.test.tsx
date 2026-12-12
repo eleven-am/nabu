@@ -1,0 +1,99 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { InertResizeObserver } from '@/testing/resizeObserver'
+import { Route as transactionsFileRoute } from '@/routes/_app/transactions'
+import { Pending } from '@/ui/Pending'
+import { ledgerEvent } from '../data/events.fixture'
+
+vi.mock('@eleven-am/golem-react', () => ({ useGolemClient: () => ({}) }))
+vi.mock('@/lib/data/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/data/hooks')>()),
+  useNabuPages: () => ({
+    items: { status: 'success', isSuccess: true, isPending: false, isError: false, error: null, data: [ledgerEvent()], isPlaceholderData: false },
+    hasMore: false,
+    loadingMore: false,
+    loadMore: vi.fn(),
+  }),
+  useNabuEveryPage: () => ({ isPending: false, isError: false, error: null, data: [], isPlaceholderData: false }),
+  useNabuQuery: () => ({ status: 'success', isSuccess: true, isPending: false, isError: false, error: null, data: [], isPlaceholderData: false }),
+}))
+vi.mock('@/features/categories/SimilarPayeesOffer', () => ({ SimilarPayeesOffer: () => null }))
+vi.mock('../hooks/useEventChooser', () => ({ useEventChooser: () => ({ choose: vi.fn(), prompt: null, picking: false }) }))
+
+function transactionsRouter() {
+  const root = createRootRoute()
+  const app = createRoute({ getParentRoute: () => root, id: '_app' })
+  const options = transactionsFileRoute.options
+  const transactions = createRoute({
+    getParentRoute: () => app,
+    path: 'transactions',
+    validateSearch: options.validateSearch,
+    loaderDeps: options.loaderDeps,
+    loader: options.loader,
+    component: options.component,
+  } as never)
+  const pages = vi.fn(() => new Promise<never>(() => undefined)).mockImplementationOnce(() => Promise.resolve() as never)
+  const router = createRouter({
+    routeTree: root.addChildren([app.addChildren([transactions])]),
+    history: createMemoryHistory({ initialEntries: ['/transactions'] }),
+    context: { prefetch: { pages, query: vi.fn() } },
+    defaultPendingComponent: Pending,
+    defaultPendingMs: 120,
+  } as never)
+  return router as unknown as { state: { location: { search: Record<string, unknown> } }; load: () => Promise<void> }
+}
+
+const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+
+async function openTransactions() {
+  const router = transactionsRouter()
+  render(<RouterProvider router={router as never} />)
+  await screen.findByLabelText('Search payees and descriptions', undefined, { timeout: 2000 })
+  return router
+}
+
+function type(input: HTMLInputElement, text: string) {
+  input.focus()
+  fireEvent.change(input, { target: { value: text } })
+  input.setSelectionRange(text.length, text.length)
+}
+
+describe('searching transactions', () => {
+  beforeEach(() => vi.stubGlobal('ResizeObserver', InertResizeObserver))
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the page, the focus and the cursor while typing instead of showing the loading screen', async () => {
+    await openTransactions()
+    const input = screen.getByLabelText<HTMLInputElement>('Search payees and descriptions')
+
+    type(input, 'li')
+    await pause(50)
+    type(input, 'lid')
+    await pause(400)
+
+    expect(screen.queryByText('nabu')).toBeNull()
+    const still = screen.getByLabelText<HTMLInputElement>('Search payees and descriptions')
+    expect(still).toBe(input)
+    expect(document.activeElement).toBe(input)
+    expect(input.value).toBe('lid')
+    expect(input.selectionStart).toBe(3)
+  })
+
+  it('writes the search to the address bar once typing pauses', async () => {
+    const router = await openTransactions()
+    const input = screen.getByLabelText<HTMLInputElement>('Search payees and descriptions')
+
+    type(input, 'lidl')
+    await pause(100)
+    expect(router.state.location.search.q).toBeUndefined()
+    expect(screen.getByText('Searching…')).toBeTruthy()
+
+    await pause(300)
+    expect(router.state.location.search.q).toBe('lidl')
+  })
+})

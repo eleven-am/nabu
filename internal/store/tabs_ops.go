@@ -1,0 +1,438 @@
+package store
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/eleven-am/golem/go/golem"
+)
+
+const (
+	createTabOperation     = "createTab"
+	updateTabOperation     = "updateTab"
+	deleteTabOperation     = "deleteTab"
+	addToTabOperation      = "addToTab"
+	removeFromTabOperation = "removeFromTab"
+
+	maxTabNameLength      = 80
+	maxTabNoteLength      = 280
+	maxTabEventsPerChange = 500
+	maxEventTabs          = 200
+	tabConflictRetries    = 3
+	tabListRevision       = "created-at-desc-id-asc-1"
+)
+
+type TabsArgs struct{}
+
+type TabArgs struct {
+	ID golem.UUID `golem:"graphql=id"`
+}
+
+type TabTransactionsArgs struct {
+	TabID golem.UUID `golem:"graphql=tabId"`
+}
+
+type TabSuggestionsArgs struct {
+	TabID golem.UUID `golem:"graphql=tabId"`
+	From  golem.Date `golem:"graphql=from"`
+	To    golem.Date `golem:"graphql=to"`
+}
+
+type EventTabsArgs struct {
+	EventID golem.UUID `golem:"graphql=eventId"`
+}
+
+type CreateTabArgs struct {
+	Name string                   `golem:"graphql=name"`
+	Note golem.InputValue[string] `golem:"graphql=note"`
+}
+
+type UpdateTabArgs struct {
+	ID   golem.UUID               `golem:"graphql=id"`
+	Name golem.InputValue[string] `golem:"graphql=name"`
+	Note golem.InputValue[string] `golem:"graphql=note"`
+}
+
+type DeleteTabArgs struct {
+	ID golem.UUID `golem:"graphql=id"`
+}
+
+type TabEventsArgs struct {
+	TabID    golem.UUID   `golem:"graphql=tabId"`
+	EventIDs []golem.UUID `golem:"graphql=eventIds"`
+}
+
+type TabTotal struct {
+	Currency string        `golem:"graphql=currency"`
+	Spent    golem.Decimal `golem:"graphql=spent"`
+	Received golem.Decimal `golem:"graphql=received"`
+}
+
+type TabView struct {
+	ID        golem.UUID  `golem:"graphql=id"`
+	Name      string      `golem:"graphql=name"`
+	Note      *string     `golem:"graphql=note"`
+	CreatedAt time.Time   `golem:"graphql=createdAt"`
+	UpdatedAt time.Time   `golem:"graphql=updatedAt"`
+	First     *golem.Date `golem:"graphql=first"`
+	Last      *golem.Date `golem:"graphql=last"`
+	Count     int32       `golem:"graphql=count"`
+	Days      int32       `golem:"graphql=days"`
+	Totals    []TabTotal  `golem:"graphql=totals"`
+}
+
+var tabsNewestFirst = rowKeyset[Tab, time.Time]{
+	operation: "tabs",
+	leading:   Tabs.CreatedAt,
+	id:        Tabs.ID,
+	order:     Tabs.OrderBy(Tabs.CreatedAt.Desc(), Tabs.ID.Asc()),
+	text:      timeText,
+}
+
+func tabFields() golem.Projection[Tab] {
+	return Tabs.Select(Tabs.ID, Tabs.Name, Tabs.Note, Tabs.CreatedAt, Tabs.UpdatedAt)
+}
+
+func EventsInTab(tabID golem.UUID) golem.Predicate[Event] {
+	return Events.Records.Some(Records.TabMembers.Some(TabMembers.TabID.Eq(tabID)))
+}
+
+func ListTabs(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[TabsArgs]) (golem.PageBatch[TabView], error) {
+	page, err := tabsNewestFirst.rows(request.State(), int(request.Take()), ownTabRows(ctx, caller))
+	if err != nil {
+		return golem.PageBatch[TabView]{}, err
+	}
+	views, err := tabViewsOf(ctx, caller, page.items)
+	if err != nil {
+		return golem.PageBatch[TabView]{}, err
+	}
+	return pageItemsOf(page, views), nil
+}
+
+func NewestTabs(ctx context.Context, caller *Caller[Principal], limit int) ([]TabView, bool, error) {
+	page, err := tabsNewestFirst.rows(nil, limit, ownTabRows(ctx, caller))
+	if err != nil {
+		return nil, false, err
+	}
+	views, err := tabViewsOf(ctx, caller, page.items)
+	return views, page.next != nil, err
+}
+
+func ownTabRows(ctx context.Context, caller *Caller[Principal]) rowFinder[Tab] {
+	return func(options ...golem.ReadOption[Tab]) ([]golem.Row[Tab], error) {
+		return caller.Tabs.FindMany(ctx, append(options, tabFields())...)
+	}
+}
+
+func ViewTab(ctx context.Context, caller *Caller[Principal], args TabArgs) (*TabView, error) {
+	rows, err := caller.Tabs.FindMany(ctx, Tabs.Where(Tabs.ID.Eq(args.ID)), Tabs.Take(1), tabFields())
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	view, err := tabViewOf(ctx, caller, rows[0])
+	if err != nil {
+		return nil, err
+	}
+	return &view, nil
+}
+
+func TabTransactions(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[TabTransactionsArgs]) (golem.PageBatch[golem.Row[Event]], error) {
+	rows, next, err := TransactionFeedPage(ctx, caller, EventsInTab(request.Arguments().TabID), request.State(), int(request.Take()))
+	if err != nil {
+		return golem.PageBatch[golem.Row[Event]]{}, err
+	}
+	return golem.PageItems(rows, uint32(len(rows)), next), nil
+}
+
+func TabSuggestions(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[TabSuggestionsArgs]) (golem.PageBatch[golem.Row[Event]], error) {
+	args := request.Arguments()
+	visible, err := caller.Tabs.Count(ctx, Tabs.Where(Tabs.ID.Eq(args.TabID)))
+	if err != nil || visible == 0 {
+		return golem.PageBatch[golem.Row[Event]]{}, err
+	}
+	outside := golem.And(Events.Date.GTE(args.From), Events.Date.LTE(args.To), golem.Not(EventsInTab(args.TabID)))
+	rows, next, err := TransactionFeedPage(ctx, caller, outside, request.State(), int(request.Take()))
+	if err != nil {
+		return golem.PageBatch[golem.Row[Event]]{}, err
+	}
+	return golem.PageItems(rows, uint32(len(rows)), next), nil
+}
+
+func EventTabs(ctx context.Context, caller *Caller[Principal], args EventTabsArgs) ([]golem.UUID, error) {
+	rows, err := caller.Tabs.FindMany(ctx,
+		Tabs.Where(Tabs.Members.Some(TabMembers.Record.Is(Records.EventID.Eq(args.EventID)))),
+		tabsNewestFirst.order, Tabs.Take(maxEventTabs), Tabs.Select(Tabs.ID))
+	if err != nil {
+		return nil, err
+	}
+	return rowIDs(rows, Tabs.ID), nil
+}
+
+func tabViewsOf(ctx context.Context, caller *Caller[Principal], rows []golem.Row[Tab]) ([]TabView, error) {
+	views := make([]TabView, len(rows))
+	for i, row := range rows {
+		var err error
+		if views[i], err = tabViewOf(ctx, caller, row); err != nil {
+			return nil, err
+		}
+	}
+	return views, nil
+}
+
+func tabViewOf(ctx context.Context, caller *Caller[Principal], row golem.Row[Tab]) (TabView, error) {
+	var view TabView
+	var err error
+	if view.ID, err = bankingValue(row, Tabs.ID); err != nil {
+		return TabView{}, err
+	}
+	if view.Name, err = bankingValue(row, Tabs.Name); err != nil {
+		return TabView{}, err
+	}
+	if view.CreatedAt, err = bankingValue(row, Tabs.CreatedAt); err != nil {
+		return TabView{}, err
+	}
+	if view.UpdatedAt, err = bankingValue(row, Tabs.UpdatedAt); err != nil {
+		return TabView{}, err
+	}
+	note, err := nullableValue(row, Tabs.Note)
+	if err != nil {
+		return TabView{}, err
+	}
+	if note.Valid {
+		view.Note = &note.Value
+	}
+	flows, err := currencyFlowGroups(ctx, caller, EventsInTab(view.ID), false)
+	if err != nil {
+		return TabView{}, err
+	}
+	return view.summarising(flows), nil
+}
+
+func (view TabView) summarising(flows []currencyFlowGroup) TabView {
+	if span, spanned := flowSpanOf(flows); spanned {
+		view.First, view.Last, view.Count, view.Days = &span.first, &span.last, span.count, daysSpanned(span.first, span.last)
+	}
+	view.Totals = make([]TabTotal, len(flows))
+	for i, flow := range flows {
+		view.Totals[i] = TabTotal{Currency: flow.currency, Spent: flow.paid, Received: flow.received}
+	}
+	return view
+}
+
+func refuseInvalidTabName(operation string) error {
+	return refusal{"INVALID_TAB_NAME", operation, "name", "name must be 1 to 80 characters"}.err(nil)
+}
+
+func refuseInvalidTabNote(operation string) error {
+	return refusal{"INVALID_TAB_NOTE", operation, "note", "note must be at most 280 characters"}.err(nil)
+}
+
+func refuseTooManyTabEvents(operation string) error {
+	return refusal{"TOO_MANY_EVENTS", operation, "eventIds", "change at most 500 transactions at once"}.err(nil)
+}
+
+func refuseUnknownTabEvents(operation string) error {
+	return refusal{"EVENT_NOT_FOUND", operation, "eventIds", "every transaction must be one of yours"}.err(nil)
+}
+
+func validatedTabName(operation, raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if length := utf8.RuneCountInString(name); length == 0 || length > maxTabNameLength {
+		return "", refuseInvalidTabName(operation)
+	}
+	return name, nil
+}
+
+func validatedTabNote(operation, raw string) (golem.Null[string], error) {
+	note := strings.TrimSpace(raw)
+	if utf8.RuneCountInString(note) > maxTabNoteLength {
+		return golem.Null[string]{}, refuseInvalidTabNote(operation)
+	}
+	return golem.Null[string]{Value: note, Valid: note != ""}, nil
+}
+
+func CreateTab(ctx context.Context, caller *Caller[Principal], args CreateTabArgs) (TabView, error) {
+	if err := requireWritable(ctx, createTabOperation); err != nil {
+		return TabView{}, err
+	}
+	name, err := validatedTabName(createTabOperation, args.Name)
+	if err != nil {
+		return TabView{}, err
+	}
+	raw, _ := args.Note.Get()
+	note, err := validatedTabNote(createTabOperation, raw)
+	if err != nil {
+		return TabView{}, err
+	}
+	noteValue := Tabs.Note.CreateNull()
+	if note.Valid {
+		noteValue = Tabs.Note.Create(note.Value)
+	}
+	created, err := caller.Tabs.Create(ctx, Tabs.Create(
+		Tabs.UserID.Create(golem.ActorFrom[Actor](ctx).UserID),
+		Tabs.Name.Create(name),
+		noteValue,
+	), tabFields())
+	if err != nil {
+		return TabView{}, err
+	}
+	return tabViewOf(ctx, caller, created)
+}
+
+func UpdateTab(ctx context.Context, caller *Caller[Principal], args UpdateTabArgs) (TabView, error) {
+	if err := requireWritable(ctx, updateTabOperation); err != nil {
+		return TabView{}, err
+	}
+	changes, err := tabChanges(args)
+	if err != nil {
+		return TabView{}, err
+	}
+	var updated golem.Row[Tab]
+	if len(changes) == 0 {
+		updated, err = caller.Tabs.FindUnique(ctx, Tabs.ByID.Value(args.ID), tabFields())
+	} else {
+		updated, err = caller.Tabs.Update(ctx, Tabs.ByID.Value(args.ID), Tabs.Update(changes[0], changes[1:]...), tabFields())
+	}
+	if err != nil {
+		return TabView{}, err
+	}
+	return tabViewOf(ctx, caller, updated)
+}
+
+func tabChanges(args UpdateTabArgs) ([]golem.UpdateValue[Tab], error) {
+	var changes []golem.UpdateValue[Tab]
+	if args.Name.IsNull() {
+		return nil, refuseNullField(updateTabOperation, "name")
+	}
+	if raw, given := args.Name.Get(); given {
+		name, err := validatedTabName(updateTabOperation, raw)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, Tabs.Name.Set(name))
+	}
+	if args.Note.IsNull() {
+		changes = append(changes, Tabs.Note.Null())
+	}
+	if raw, given := args.Note.Get(); given {
+		note, err := validatedTabNote(updateTabOperation, raw)
+		if err != nil {
+			return nil, err
+		}
+		if note.Valid {
+			changes = append(changes, Tabs.Note.Set(note.Value))
+		} else {
+			changes = append(changes, Tabs.Note.Null())
+		}
+	}
+	return changes, nil
+}
+
+func DeleteTab(ctx context.Context, caller *Caller[Principal], args DeleteTabArgs) (bool, error) {
+	if err := requireWritable(ctx, deleteTabOperation); err != nil {
+		return false, err
+	}
+	if _, err := caller.Tabs.Delete(ctx, Tabs.ByID.Value(args.ID)); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func AddToTab(ctx context.Context, caller *Caller[Principal], args TabEventsArgs) (bool, error) {
+	return changeTabMembers(ctx, caller, addToTabOperation, args, addTabMembers)
+}
+
+func RemoveFromTab(ctx context.Context, caller *Caller[Principal], args TabEventsArgs) (bool, error) {
+	return changeTabMembers(ctx, caller, removeFromTabOperation, args, removeTabMembers)
+}
+
+type tabMembership struct {
+	userID    golem.UUID
+	tabID     golem.UUID
+	recordIDs []golem.UUID
+}
+
+type tabMembershipChange func(ctx context.Context, tx *CallerTx[Principal], membership tabMembership) error
+
+func changeTabMembers(ctx context.Context, caller *Caller[Principal], operation string, args TabEventsArgs, change tabMembershipChange) (bool, error) {
+	if err := requireWritable(ctx, operation); err != nil {
+		return false, err
+	}
+	if len(args.EventIDs) > maxTabEventsPerChange {
+		return false, refuseTooManyTabEvents(operation)
+	}
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	err := caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		if _, err := tx.Tabs.FindUnique(ctx, Tabs.ByID.Value(args.TabID), Tabs.Select(Tabs.ID)); err != nil {
+			return err
+		}
+		if err := tx.LockKeys(ctx, golem.MustLockKey("tab-members", args.TabID.String())); err != nil {
+			return err
+		}
+		recordIDs, err := recordsOfOwnEvents(ctx, tx, operation, args.EventIDs)
+		if err != nil {
+			return err
+		}
+		return change(ctx, tx, tabMembership{userID: userID, tabID: args.TabID, recordIDs: recordIDs})
+	}, golem.RetryConflicts(tabConflictRetries))
+	return err == nil, err
+}
+
+func recordsOfOwnEvents(ctx context.Context, tx *CallerTx[Principal], operation string, eventIDs []golem.UUID) ([]golem.UUID, error) {
+	if len(eventIDs) == 0 {
+		return nil, nil
+	}
+	owned, err := tx.Events.Count(ctx, Events.Where(Events.ID.In(eventIDs...)))
+	if err != nil {
+		return nil, err
+	}
+	asked := make(map[golem.UUID]struct{}, len(eventIDs))
+	for _, id := range eventIDs {
+		asked[id] = struct{}{}
+	}
+	if owned != int64(len(asked)) {
+		return nil, refuseUnknownTabEvents(operation)
+	}
+	rows, err := tx.Records.FindMany(ctx, Records.Where(Records.EventID.In(eventIDs...)), Records.Select(Records.ID))
+	if err != nil {
+		return nil, err
+	}
+	return rowIDs(rows, Records.ID), nil
+}
+
+func addTabMembers(ctx context.Context, tx *CallerTx[Principal], membership tabMembership) error {
+	if len(membership.recordIDs) == 0 {
+		return nil
+	}
+	rows, err := tx.TabMembers.FindMany(ctx,
+		TabMembers.Where(TabMembers.TabID.Eq(membership.tabID).And(TabMembers.RecordID.In(membership.recordIDs...))),
+		TabMembers.Select(TabMembers.RecordID))
+	if err != nil {
+		return err
+	}
+	present := rowIDs(rows, TabMembers.RecordID)
+	for _, recordID := range membership.recordIDs {
+		if slices.Contains(present, recordID) {
+			continue
+		}
+		if _, err := tx.TabMembers.Create(ctx, TabMembers.Create(
+			TabMembers.UserID.Create(membership.userID),
+			TabMembers.TabID.Create(membership.tabID),
+			TabMembers.RecordID.Create(recordID),
+		)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func removeTabMembers(ctx context.Context, tx *CallerTx[Principal], membership tabMembership) error {
+	if len(membership.recordIDs) == 0 {
+		return nil
+	}
+	_, err := tx.TabMembers.DeleteMany(ctx, TabMembers.TabID.Eq(membership.tabID).And(TabMembers.RecordID.In(membership.recordIDs...)))
+	return err
+}

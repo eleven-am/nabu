@@ -1,0 +1,28 @@
+# Fictional Anthropic-shaped charges, EUR debits, as of 2027-12-08. Line format: '<date> <amount> <merchantKey> [<description>]'; '-' marks a usage charge on the same brand whose merchant key the source did not record; the description, when known, is the rest of the line. Expected: one active monthly series of about 150.00 with the next charge due about 2027-12-28; the usage charges are not part of it.
+2026-10-16 15.40 -
+2026-10-19 62.35 -
+2026-12-15 43.90 -
+2026-12-18 150.00 anthropicpbc CLAUDE.AI SUBSCRIPTION
+2027-01-08 43.90 -
+2027-01-13 15.40 -
+2027-01-18 150.00 anthropicpbc
+2027-01-25 35.20 -
+2027-01-25 68.45 -
+2027-02-02 37.85 -
+2027-02-11 34.70 -
+2027-02-18 150.00 anthropicpbc
+2027-03-18 75.00 anthropicpbc
+2027-03-24 87.40 anthropicpbc
+2027-04-15 17.95 -
+2027-04-24 150.00 anthropicpbc
+2027-05-24 150.00 claudeaisubscription
+2027-05-24 0.00 anthropic
+2027-06-24 150.00 anthropicpbc
+2027-07-24 150.00 anthropicpbc
+2027-08-24 150.00 anthropicclaudesub
+2027-08-24 0.00 anthropic
+2027-09-24 75.00 anthropicpbc
+2027-09-28 84.15 anthropicpbc
+2027-10-28 150.00 anthropicpbc
+2027-11-28 150.00 anthropicirelandlimited ANTHROPIC* CLAUDE SUB DUBLIN 4
+2027-12-07 38.60 anthropicireland
