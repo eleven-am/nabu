@@ -31,7 +31,7 @@ func seedBalanceHistoryForDevelopment(ctx context.Context, databasePath string, 
 		return fmt.Errorf("create event transport: %w", err)
 	}
 	var app *store.App[store.Principal]
-	app, err = store.Open(ctx, store.WithEventDependencyEvidence(store.Config[store.Principal]{
+	app, err = store.OpenApp(ctx, store.Config[store.Principal]{
 		Database:            database,
 		Pages:               store.NewPageConfig(seedPageKey),
 		EventTransport:      transport,
@@ -39,7 +39,7 @@ func seedBalanceHistoryForDevelopment(ctx context.Context, databasePath string, 
 		ResolvePrincipal: func(ctx context.Context, principal store.Principal) (store.Actor, error) {
 			return store.ResolveActor(ctx, app.System(), principal)
 		},
-	}))
+	})
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
