@@ -1,11 +1,11 @@
 module github.com/eleven-am/nabu
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/99designs/gqlgen v0.17.98
-	github.com/eleven-am/golem/go v0.11.1
-	github.com/eleven-am/golem/go/provider/sqlite v0.11.1
+	github.com/eleven-am/golem/go v0.11.2
+	github.com/eleven-am/golem/go/provider/sqlite v0.11.2
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/modelcontextprotocol/go-sdk v1.9.0
@@ -24,9 +24,9 @@ require (
 
 require (
 	github.com/agnivade/levenshtein v1.2.2 // indirect
-	github.com/eleven-am/golem/go/cmd/golem v0.11.1 // indirect
-	github.com/eleven-am/golem/go/internal/tooling v0.11.1 // indirect
-	github.com/eleven-am/golem/go/provider/postgresql v0.11.1 // indirect
+	github.com/eleven-am/golem/go/cmd/golem v0.11.2 // indirect
+	github.com/eleven-am/golem/go/internal/tooling v0.11.2 // indirect
+	github.com/eleven-am/golem/go/provider/postgresql v0.11.2 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
