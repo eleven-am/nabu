@@ -278,7 +278,7 @@ func (s *smoke) mustGraphQLWith(token, query string, variables map[string]any, i
 	s.t.Helper()
 	reply := s.graphQLWith(token, query, variables)
 	if len(reply.Errors) > 0 {
-		s.t.Fatalf("graphql %q failed: %+v", query, reply.Errors)
+		s.t.Fatalf("graphql %q failed: %+v\nserver log:\n%s", query, reply.Errors, s.logs.String())
 	}
 	if err := json.Unmarshal(reply.Data, into); err != nil {
 		s.t.Fatalf("decode data %s: %v", reply.Data, err)

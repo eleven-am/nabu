@@ -230,3 +230,20 @@ func TestTokenRenewalIsDueOncePastHalfItsLifetime(t *testing.T) {
 		})
 	}
 }
+
+func TestTokenReportsTheSameWholeSecondExpiryItCarries(t *testing.T) {
+	issuedWithNanoseconds := testNow.Add(123456789 * time.Nanosecond)
+	issuer := newTestIssuer(t, testSecret, func() time.Time { return issuedWithNanoseconds })
+
+	token, err := issuer.Issue("user-1", 0)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	claims, err := issuer.Parse(token.Value)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if !token.ExpiresAt.Equal(claims.ExpiresAt) || token.ExpiresAt.Nanosecond() != 0 {
+		t.Fatalf("token reports expiry %v, carries %v", token.ExpiresAt, claims.ExpiresAt)
+	}
+}
