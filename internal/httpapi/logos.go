@@ -1,0 +1,233 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/eleven-am/golem/go/golem"
+	"golang.org/x/sync/singleflight"
+
+	"github.com/eleven-am/nabu/internal/store"
+)
+
+const (
+	BankLogoPathPrefix = "/v1/bank-logo/"
+
+	logoPattern     = "GET " + store.LogoPathPrefix + "{domain}"
+	bankLogoPattern = "GET " + BankLogoPathPrefix + "{country}/{name}"
+
+	logoMaxAge        = 7 * 24 * time.Hour
+	bankLogoMaxAge    = 24 * time.Hour
+	bankLogoTimeout   = 15 * time.Second
+	maxBankLogoBytes  = 512 << 10
+	bankLogoCacheSize = 16 << 20
+	bankLogoSizeParam = "s"
+	bankLogoSize      = "64"
+	maxBankNameLength = 200
+	secFetchSite      = "Sec-Fetch-Site"
+	sameOriginFetch   = "same-origin"
+)
+
+type servedImage struct {
+	bytes       []byte
+	contentType string
+	etag        string
+}
+
+func (h *host) logoRoutes() []Route {
+	banks := &bankLogos{host: h, client: &http.Client{Timeout: bankLogoTimeout}, images: newBankLogoCache(bankLogoCacheSize, bankLogoMaxAge)}
+	return []Route{
+		{Pattern: logoPattern, Handler: h.viewerOnly(http.HandlerFunc(h.logo))},
+		{Pattern: bankLogoPattern, Handler: h.viewerOnly(http.HandlerFunc(banks.serve))},
+	}
+}
+
+func (h *host) viewerOnly(next http.Handler) http.Handler {
+	return h.assumeOwnOriginForSameOriginFetch(h.authenticated(store.CredentialJWT)(rejectAnonymous(next)))
+}
+
+func (h *host) assumeOwnOriginForSameOriginFetch(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") == "" && r.Header.Get(secFetchSite) == sameOriginFetch {
+			r = r.Clone(r.Context())
+			r.Header.Set("Origin", h.deps.Endpoints.Origin)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func rejectAnonymous(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if principal, ok := principalFromContext(r.Context()); !ok || !principal.Authenticated {
+			rejectCredential(w)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *host) logo(w http.ResponseWriter, r *http.Request) {
+	principal, _ := principalFromContext(r.Context())
+	caller, err := h.app.ForPrincipal(r.Context(), principal)
+	if err != nil {
+		h.failLogo(w, r, "open caller for logo", err)
+		return
+	}
+	image, found, err := store.FindLogoContent(r.Context(), caller, r.PathValue("domain"))
+	if err != nil {
+		h.failLogo(w, r, "read logo", err)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	serveImage(w, r, servedImage{bytes: image.Bytes, contentType: image.ContentType, etag: image.ETag}, logoMaxAge)
+}
+
+func (h *host) failLogo(w http.ResponseWriter, r *http.Request, action string, err error) {
+	h.log.ErrorContext(r.Context(), "logo route failed", "action", action, "error", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
+}
+
+func serveImage(w http.ResponseWriter, r *http.Request, image servedImage, maxAge time.Duration) {
+	quoted := `"` + image.etag + `"`
+	header := w.Header()
+	header.Set("ETag", quoted)
+	header.Set("Cache-Control", "private, max-age="+strconv.Itoa(int(maxAge/time.Second)))
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	if r.Header.Get("If-None-Match") == quoted {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	header.Set("Content-Type", image.contentType)
+	header.Set("Content-Length", strconv.Itoa(len(image.bytes)))
+	_, _ = w.Write(image.bytes)
+}
+
+type bankLogos struct {
+	host     *host
+	client   *http.Client
+	images   *bankLogoCache
+	fetching singleflight.Group
+}
+
+var errBankLogoDownload = errors.New("bank logo download failed")
+
+func (b *bankLogos) serve(w http.ResponseWriter, r *http.Request) {
+	country := strings.ToUpper(r.PathValue("country"))
+	name := r.PathValue("name")
+	if name == "" || len(name) > maxBankNameLength {
+		http.NotFound(w, r)
+		return
+	}
+	image, err := b.logo(r, country, name)
+	var refusal *golem.Error
+	switch {
+	case errors.Is(err, errBankUnknown), errors.As(err, &refusal) && refusal.Code == golem.CodeBadUserInput:
+		http.NotFound(w, r)
+	case errors.Is(err, store.ErrBankCatalogueUnavailable), errors.Is(err, errBankLogoDownload):
+		b.host.log.WarnContext(r.Context(), "bank logo upstream failed", "country", country, "bank", name, "error", err)
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+	case err != nil:
+		b.host.failLogo(w, r, "resolve bank logo", err)
+	default:
+		serveImage(w, r, image, bankLogoMaxAge)
+	}
+}
+
+var errBankUnknown = errors.New("bank is not in the catalogue")
+
+func (b *bankLogos) logo(r *http.Request, country, name string) (servedImage, error) {
+	key := bankLogoKey{country: country, name: strings.ToLower(name)}
+	if image, cached := b.images.get(key, b.host.deps.Now()); cached {
+		return image, nil
+	}
+	fetched, err, _ := b.fetching.Do(key.country+"/"+key.name, func() (any, error) {
+		return b.fetch(context.WithoutCancel(r.Context()), key, name)
+	})
+	if err != nil {
+		return servedImage{}, err
+	}
+	return fetched.(servedImage), nil
+}
+
+func (b *bankLogos) fetch(ctx context.Context, key bankLogoKey, name string) (servedImage, error) {
+	if image, cached := b.images.get(key, b.host.deps.Now()); cached {
+		return image, nil
+	}
+	logoURL, err := b.logoURL(ctx, key.country, name)
+	if err != nil {
+		return servedImage{}, err
+	}
+	image, err := b.download(ctx, logoURL)
+	if err != nil {
+		return servedImage{}, err
+	}
+	b.images.put(key, image, b.host.deps.Now())
+	return image, nil
+}
+
+func (b *bankLogos) logoURL(ctx context.Context, country, name string) (string, error) {
+	entries, err := store.BankLogoEntries(ctx, country)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name, name) && entry.LogoURL != "" {
+			return entry.LogoURL, nil
+		}
+	}
+	return "", errBankUnknown
+}
+
+func (b *bankLogos) download(ctx context.Context, logoURL string) (servedImage, error) {
+	target, err := sizedLogoURL(logoURL)
+	if err != nil {
+		return servedImage{}, fmt.Errorf("%w: %w", errBankLogoDownload, err)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return servedImage{}, fmt.Errorf("%w: %w", errBankLogoDownload, err)
+	}
+	response, err := b.client.Do(request)
+	if err != nil {
+		return servedImage{}, fmt.Errorf("%w: %w", errBankLogoDownload, err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		return servedImage{}, fmt.Errorf("%w: status %d", errBankLogoDownload, response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxBankLogoBytes+1))
+	if err != nil || len(body) == 0 || len(body) > maxBankLogoBytes {
+		return servedImage{}, fmt.Errorf("%w: unusable body", errBankLogoDownload)
+	}
+	mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil || !strings.HasPrefix(mediaType, "image/") {
+		return servedImage{}, fmt.Errorf("%w: not an image", errBankLogoDownload)
+	}
+	digest := sha256.Sum256(body)
+	return servedImage{bytes: body, contentType: mediaType, etag: hex.EncodeToString(digest[:])}, nil
+}
+
+func sizedLogoURL(raw string) (string, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return "", errors.New("logo url is not an http(s) url")
+	}
+	query := parsed.Query()
+	query.Set(bankLogoSizeParam, bankLogoSize)
+	parsed.RawQuery = query.Encode()
+	return parsed.String(), nil
+}

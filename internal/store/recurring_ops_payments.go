@@ -1,0 +1,186 @@
+package store
+
+import (
+	"context"
+	"slices"
+
+	"github.com/eleven-am/golem/go/golem"
+
+	"github.com/eleven-am/nabu/internal/recurring"
+)
+
+func RecurringPayments(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[RecurringPaymentsArgs]) (golem.PageBatch[golem.Row[Event]], error) {
+	var failed golem.PageBatch[golem.Row[Event]]
+	eventIDs, err := paymentsHeldBySeries(ctx, caller, request.Arguments().SeriesID)
+	if err != nil || len(eventIDs) == 0 {
+		return failed, err
+	}
+	rows, next, err := TransactionFeedPage(ctx, caller, Events.ID.In(eventIDs...), request.State(), int(request.Take()))
+	if err != nil {
+		return failed, err
+	}
+	return golem.PageItems(rows, uint32(len(rows)), next), nil
+}
+
+func paymentsHeldBySeries(ctx context.Context, caller *Caller[Principal], seriesID golem.UUID) ([]golem.UUID, error) {
+	rows, err := caller.RecurringSerieses.FindMany(ctx,
+		RecurringSerieses.Where(RecurringSerieses.ID.Eq(seriesID)),
+		RecurringSerieses.Take(1),
+		seriesRecordFields(),
+	)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	series, err := seriesRecordOf(rows[0])
+	if err != nil {
+		return nil, err
+	}
+	payments, err := seriesPayments(ctx, caller.Events, caller.RecurringSerieses, paymentsOfSeries{
+		userID: golem.ActorFrom[Actor](ctx).UserID, seriesID: series.id, payeeKey: series.payeeKey, currency: series.currency,
+	})
+	if err != nil {
+		return nil, err
+	}
+	eventIDs := make([]golem.UUID, len(payments))
+	for i, payment := range payments {
+		eventIDs[i] = payment.eventID
+	}
+	return eventIDs, nil
+}
+
+type paymentsOfSeries struct {
+	userID   golem.UUID
+	seriesID golem.UUID
+	payeeKey string
+	currency string
+}
+
+func seriesPayments(ctx context.Context, events eventFinder, serieses seriesFinder, of paymentsOfSeries) ([]purchaseCharge, error) {
+	purchases, err := loadPurchases(ctx, events, Events.UserID.Eq(of.userID).And(Events.PayeeKey.Eq(of.payeeKey)).And(Events.Currency.Eq(of.currency)))
+	if err != nil {
+		return nil, err
+	}
+	siblings, err := loadSeriesRecords(ctx, serieses, RecurringSerieses.UserID.Eq(of.userID).And(RecurringSerieses.PayeeKey.Eq(of.payeeKey)).And(RecurringSerieses.Currency.Eq(of.currency)))
+	if err != nil {
+		return nil, err
+	}
+	held := heldPayments(siblings, purchases)[of.seriesID]
+	return slices.DeleteFunc(purchases, func(purchase purchaseCharge) bool {
+		return !slices.Contains(held, purchase.eventID)
+	}), nil
+}
+
+func heldPayments(records []seriesRecord, purchases []purchaseCharge) map[golem.UUID][]golem.UUID {
+	holdings := recurring.Holdings(chargesOfPurchases(purchases), knownOf(records))
+	held := make(map[golem.UUID][]golem.UUID, len(holdings))
+	for id, members := range holdings {
+		for _, member := range members {
+			held[id] = append(held[id], purchases[member].eventID)
+		}
+	}
+	return held
+}
+
+func WatchSeriesOfPayments(_ context.Context, actor Actor, args RecurringPaymentsArgs) (golem.Predicate[RecurringSeries], error) {
+	return RecurringSerieses.UserID.Eq(actor.UserID).And(RecurringSerieses.ID.Eq(args.SeriesID)), nil
+}
+
+func WatchPaymentsOfSeries(_ context.Context, actor Actor, _ RecurringPaymentsArgs) (golem.Predicate[Event], error) {
+	return Events.UserID.Eq(actor.UserID), nil
+}
+
+func WatchAccountsOfPayments(_ context.Context, actor Actor, _ RecurringPaymentsArgs) (golem.Predicate[Account], error) {
+	return Accounts.UserID.Eq(actor.UserID), nil
+}
+
+func WatchBankSessionsOfPayments(_ context.Context, actor Actor, _ RecurringPaymentsArgs) (golem.Predicate[BankSession], error) {
+	return BankSessions.UserID.Eq(actor.UserID), nil
+}
+
+func RecurringSeriesOfEvent(ctx context.Context, caller *Caller[Principal], args RecurringSeriesOfEventArgs) (*golem.Row[RecurringSeries], error) {
+	holding, err := SeriesHoldingEvents(ctx, caller, []golem.UUID{args.EventID})
+	if err != nil {
+		return nil, err
+	}
+	owner, found := holding[args.EventID]
+	if !found {
+		return nil, nil
+	}
+	row, err := caller.RecurringSerieses.FindUnique(ctx, RecurringSerieses.ByID.Value(owner), recurringSeriesView())
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+type chargedPayee struct {
+	payeeKey string
+	currency string
+}
+
+func SeriesHoldingEvents(ctx context.Context, caller *Caller[Principal], eventIDs []golem.UUID) (map[golem.UUID]golem.UUID, error) {
+	holding := make(map[golem.UUID]golem.UUID, len(eventIDs))
+	if len(eventIDs) == 0 {
+		return holding, nil
+	}
+	rows, err := caller.Events.FindMany(ctx, Events.Where(Events.ID.In(eventIDs...).And(bookedPurchases())), Events.Select(Events.ID, Events.PayeeKey, Events.Currency, Events.Date, Events.Amount))
+	if err != nil {
+		return nil, err
+	}
+	paymentsOfPayee := map[chargedPayee][]golem.UUID{}
+	for _, row := range rows {
+		payment, err := purchaseChargeOf(row)
+		if err != nil {
+			return nil, err
+		}
+		payee := chargedPayee{payeeKey: payment.charge.PayeeKey, currency: payment.charge.Currency}
+		paymentsOfPayee[payee] = append(paymentsOfPayee[payee], payment.eventID)
+	}
+	for payee, payments := range paymentsOfPayee {
+		purchases, err := loadPurchases(ctx, caller.Events, Events.PayeeKey.Eq(payee.payeeKey).And(Events.Currency.Eq(payee.currency)))
+		if err != nil {
+			return nil, err
+		}
+		records, err := loadSeriesRecords(ctx, caller.RecurringSerieses, RecurringSerieses.PayeeKey.Eq(payee.payeeKey).And(RecurringSerieses.Currency.Eq(payee.currency)))
+		if err != nil {
+			return nil, err
+		}
+		for _, eventID := range payments {
+			if owner, held := seriesHoldingPayment(records, purchases, eventID); held {
+				holding[eventID] = owner
+			}
+		}
+	}
+	return holding, nil
+}
+
+func seriesHoldingPayment(records []seriesRecord, purchases []purchaseCharge, eventID golem.UUID) (golem.UUID, bool) {
+	held := heldPayments(records, purchases)
+	holding := slices.DeleteFunc(slices.Clone(records), func(record seriesRecord) bool {
+		return !slices.Contains(held[record.id], eventID)
+	})
+	if len(holding) == 0 {
+		return golem.UUID{}, false
+	}
+	slices.SortStableFunc(holding, func(a, b seriesRecord) int { return a.holdingRank() - b.holdingRank() })
+	return holding[0].id, true
+}
+
+func (r seriesRecord) holdingRank() int {
+	switch {
+	case r.status == RecurringActive && r.origin == RecurringUser:
+		return 0
+	case r.status == RecurringActive:
+		return 1
+	default:
+		return 2
+	}
+}
+
+func WatchSeriesOfEvent(_ context.Context, actor Actor, _ RecurringSeriesOfEventArgs) (golem.Predicate[RecurringSeries], error) {
+	return RecurringSerieses.UserID.Eq(actor.UserID), nil
+}
+
+func WatchPaymentsOfEvent(_ context.Context, actor Actor, _ RecurringSeriesOfEventArgs) (golem.Predicate[Event], error) {
+	return Events.UserID.Eq(actor.UserID), nil
+}

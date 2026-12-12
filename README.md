@@ -1,0 +1,209 @@
+<p align="center">
+  <img src="web/public/icons/icon-512.png" alt="nabu" width="128" height="128"/>
+</p>
+
+<h1 align="center">nabu</h1>
+
+<p align="center">Your money, on your own server.</p>
+
+nabu is a self-hosted personal finance app. It syncs all your bank accounts into one place, categorises your spending, finds your subscriptions and bills before they come out, groups costs such as a trip into tabs, and produces PDF statements and receipts.
+
+Your bank data stays on your server. No ads, no tracking, no subscription.
+
+![Overview](art/overview.png)
+
+## What you need
+
+- **Docker** with Compose.
+- **An HTTPS address** behind your reverse proxy, for example `https://nabu.example.com`. Your bank redirects back to it after you sign in, so your browser must be able to reach it.
+- **An [Enable Banking](https://enablebanking.com) account.** nabu reaches your bank through Enable Banking's open banking (PSD2) API. **It works with European banks only** (Enable Banking covers 29 European countries); banks outside Europe can't be connected.
+
+## Install
+
+`docker-compose.yml`:
+
+```yaml
+services:
+  nabu:
+    image: ghcr.io/eleven-am/nabu:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - NABU_PUBLIC_URL=https://nabu.example.com
+      - NABU_SECRET_KEY=paste-your-secret-key-here
+```
+
+Set the two required values:
+
+- `NABU_PUBLIC_URL`: the HTTPS address nabu is served at.
+- `NABU_SECRET_KEY`: 32 random bytes, base64-encoded. Generate it with `openssl rand -base64 32`. nabu encrypts your Enable Banking key and the passwords and API keys you enter in Settings with it, and signs sign-in sessions. **Back it up.** If it is lost or changed, those stored secrets can't be read and must be entered again.
+
+Start it:
+
+```bash
+docker compose up -d
+```
+
+Point your reverse proxy at port 8080 and open your address. Health checks can use `/healthz`.
+
+`./data` holds the database. The container runs as `65534:65534`, so the directory must be writable by that user (`sudo chown 65534:65534 data`).
+
+Or with `docker run`:
+
+```bash
+docker run -d --name nabu -p 8080:8080 -v "$(pwd)/data:/data" -e NABU_PUBLIC_URL=https://nabu.example.com -e NABU_SECRET_KEY=paste-your-secret-key-here ghcr.io/eleven-am/nabu:latest
+```
+
+## First steps
+
+1. **Create your account.** The first person to sign up becomes the admin.
+2. **Set up Enable Banking.**
+   1. Sign up at [enablebanking.com](https://enablebanking.com) and open the control panel.
+   2. Register a new application.
+   3. When it asks for a redirect address, give it your web address followed by `/v1/auth/callback`, for example `https://nabu.example.com/v1/auth/callback`.
+   4. Enable Banking gives you an **application ID** and a **private key file** (a `.pem` file).
+   5. Back in nabu, setup asks for both: paste the application ID and choose the `.pem` file. You can change them later in **Settings > Banking**.
+3. **Add a mail server** (optional, can be done later in **Settings > Mail server**).
+4. **Connect your bank.** Choose your bank and sign in on its own page. Access is read-only: nabu can't move money.
+5. **Wait for the first sync.** It imports up to two years of history, depending on what your bank allows. After that nabu syncs every 6 hours (`SYNC_INTERVAL`), and you can sync by hand from the app.
+
+## Using nabu
+
+### Overview
+
+Balance over time, money in and out, and spending by category, for the time frame and currency you choose.
+
+![Overview](art/overview.png)
+
+### Transactions
+
+Every transaction across your accounts, grouped by day.
+
+- Search payees and descriptions; filter by account, category, direction, date range and amount.
+- Change a transaction's category for that payment alone or for the payee. Applied to the payee, later payments follow.
+- Mark a payment as a move between your own accounts so it isn't counted as spending.
+- Download a receipt for a payment, or a statement for the current filter.
+- **Review** collects uncategorised transactions by payee so you can sort them in bulk.
+
+![Transactions](art/transactions.png)
+![A payee, with what you've paid them over the year](art/payee-sheet.png)
+
+### Accounts
+
+Balances for every account, when each bank connection expires, and the sync history.
+
+- Open an account for its balance over time, money in and out, and transfers between your accounts.
+- Download a statement for any account and period.
+
+![Accounts](art/accounts.png)
+![An account](art/account-sheet.png)
+
+### Recurring
+
+nabu detects subscriptions, bills and regular transfers.
+
+- Upcoming bills, with a warning when a balance may not cover one.
+- Price increases on recurring payments.
+- Hide a false match; mark a missed one as recurring from its transaction.
+- Each payment's full history.
+
+![Recurring](art/recurring.png)
+
+### Tabs
+
+A tab groups transactions you choose: a trip, a renovation, costs you share with someone.
+
+- Name it, add a note, and add transactions from anywhere in the app.
+- See the total spent and the number of days it covers.
+- Download it as a PDF.
+
+![Tabs](art/tabs.png)
+![A tab](art/tab.png)
+
+### PDFs
+
+Account statements, transaction receipts and tab summaries are generated as PDFs on demand.
+
+
+### Settings
+
+Each user manages their categories, email, notifications, password, API keys and connected apps.
+
+The admin also manages invites, the Enable Banking credentials, the mail server and the optional extras below. nabu is multi-user: invite a partner or family member, and each person connects their own banks and sees only their own accounts.
+
+![Settings](art/settings.png)
+
+## Optional extras
+
+nabu works without any of these.
+
+| Extra | What you get | How to turn it on | Without it |
+| --- | --- | --- | --- |
+| [Pushover](https://pushover.net) | Push notifications to the admin when any bank connection is about to expire or has expired. | `PUSHOVER_USER_KEY` and `PUSHOVER_API_TOKEN` (set both or neither). | No push notifications; expiring connections still show in the app. |
+| Email | Email invites; a reminder when a bank connection will expire within `CONSENT_WARN_DAYS` (default 7 days); a Monday email listing the charges due in the next 7 days; and an email when a recurring payment's price goes up (each user can turn this off in **Settings > Notifications**). | **Settings > Mail server** (admin), SMTP. | No email; you share invite codes yourself and reminders stay in the app. |
+| [DescriptorAPI](https://descriptorapi.com) | Cleaner payee names and categories from raw bank text. | API key in **Settings > Payee names** (admin). | Categories come from card merchant codes and from your own choices (set a payee's category once and later payments follow). Payee names come from the bank text as nabu cleans it. |
+| [Logo.dev](https://logo.dev) | Merchant logos. | API key in **Settings > Merchant logos** (admin). | No logos. |
+| AI assistants (MCP) | Query your accounts and transactions, and categorise them, from an MCP client such as Claude. | Add `https://<your address>/mcp` to the client and approve it in nabu (OAuth), or send an API key from **Settings > API keys** as `Authorization: Bearer <key>`. | No AI access. |
+
+Keys and passwords entered in Settings are encrypted with `NABU_SECRET_KEY` before they are stored.
+
+## Settings
+
+Only the first two are required; everything else is optional.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `NABU_PUBLIC_URL` | **Required.** The address nabu is served at. Must be `https://`. | none |
+| `NABU_SECRET_KEY` | **Required.** 32 random bytes, base64 (`openssl rand -base64 32`). | none |
+| `TZ` | Time zone for dates, months and schedules, e.g. `Europe/Paris`. | `UTC` |
+| `NABU_PORT` | HTTP port. | `8080` |
+| `SYNC_INTERVAL` | Time between scheduled syncs (minimum `1h`). | `6h` |
+| `CONSENT_WARN_DAYS` | Days of warning before a bank connection expires (1 to 60). | `7` |
+| `PUSHOVER_USER_KEY` | Pushover user key. | none |
+| `PUSHOVER_API_TOKEN` | Pushover application token. | none |
+| `NABU_TRUSTED_PROXIES` | CIDRs of reverse proxies whose `X-Forwarded-For` is trusted, e.g. `172.16.0.0/12`. | none |
+| `NABU_PSU_PUBLIC_ADDRESS` | Fixed public IP to report to your bank instead of detecting it. | none |
+| `NABU_PSU_DETECT_ADDRESS` | `false` disables public IP detection. | `true` |
+| `NABU_JWT_EXPIRY` | Sign-in session lifetime. | `1h` |
+| `NABU_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. | `info` |
+| `NABU_DATABASE_PATH` | SQLite database file. | `/data/nabu.db` |
+
+nabu refuses to start on a missing required value or an invalid one, and logs which setting is wrong.
+
+**Public IP detection:** when you sync manually, Enable Banking is told the IP address of the person present. If you're on the same LAN as the server, your browser's address is private, so nabu reports your network's public IP instead, looked up through OpenDNS with Cloudflare as fallback and refreshed every 30 minutes. Set `NABU_PSU_PUBLIC_ADDRESS` to skip the lookup, or `NABU_PSU_DETECT_ADDRESS=false` to turn it off.
+
+## Updating
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Data is kept; database migrations run automatically on startup.
+
+Image tags: `latest` is the newest release, `0.1.0` (or `0.1`) pins a release, and `edge` follows the main branch between releases. Release notes are on the GitHub releases page.
+
+## Backing up
+
+All state is in `./data`. Stop the container before copying so the SQLite files are consistent:
+
+```bash
+docker compose stop
+sudo cp -a data data-backup
+docker compose start
+```
+
+Back up `NABU_SECRET_KEY` with it; without the key, the encrypted secrets in the database can't be read.
+
+## Privacy
+
+Your data stays on your server. nabu talks only to Enable Banking, to the optional extras you enable, and, unless you set or disable it, to OpenDNS or Cloudflare for public IP detection. No analytics, no trackers, nothing sent to the author.
+
+## License
+
+nabu is free software under the [GPLv3](LICENSE).
+
+Developers: the source code is in this repository.

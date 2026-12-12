@@ -1,0 +1,727 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/mail"
+	"strings"
+	"time"
+
+	"github.com/eleven-am/golem/go/golem"
+
+	"github.com/eleven-am/nabu/internal/credential"
+)
+
+const (
+	identityConflictRetries  = 3
+	inviteCodeRetries        = 8
+	maxEmailLength           = 254
+	initialCredentialVersion = 0
+)
+
+var ErrCredentialRejected = errors.New("invalid bearer credential")
+
+type refusal struct {
+	reason    golem.Reason
+	operation string
+	field     string
+	message   string
+}
+
+func (r refusal) err(cause error) error {
+	return golem.InputError(r.reason, r.operation, r.field, r.message, cause)
+}
+
+var (
+	refuseInvalidUsername     = refusal{"INVALID_USERNAME", "signUp", "username", "username must be 3-64 characters: letters, digits, '.', '_' or '-'"}.err
+	refuseWeakPassword        = refusal{"WEAK_PASSWORD", "signUp", "password", "password must be 12-72 bytes"}.err
+	refuseInviteRequired      = refusal{"INVITE_REQUIRED", "signUp", "inviteCode", "an invite code is required"}.err
+	refuseInviteInvalid       = refusal{"INVITE_INVALID", "signUp", "inviteCode", "the invite code is not valid"}.err
+	refuseInviteUsed          = refusal{"INVITE_USED", "signUp", "inviteCode", "the invite code has already been used"}.err
+	refuseInviteExpired       = refusal{"INVITE_EXPIRED", "signUp", "inviteCode", "the invite code has expired"}.err
+	refuseUsernameTaken       = refusal{"USERNAME_TAKEN", "signUp", "username", "the username is already taken"}.err
+	refuseInvalidCredentials  = refusal{"INVALID_CREDENTIALS", "login", "", "invalid username or password"}.err
+	refuseRevokeUsedInvite    = refusal{"INVITE_USED", "revokeInvite", "id", "a used invite cannot be revoked"}.err
+	refuseAuthenticatedSignUp = refusal{"ANONYMOUS_ONLY", "signUp", "", "signUp is only available without a credential"}.err
+	refuseAuthenticatedLogin  = refusal{"ANONYMOUS_ONLY", "login", "", "login is only available without a credential"}.err
+	refuseWrongPassword       = refusal{"WRONG_PASSWORD", "changePassword", "currentPassword", "the current password is incorrect"}.err
+	refuseWeakNewPassword     = refusal{"WEAK_PASSWORD", "changePassword", "newPassword", "password must be 12-72 bytes"}.err
+	refusePasswordUnchanged   = refusal{"PASSWORD_UNCHANGED", "changePassword", "newPassword", "the new password must differ from the current one"}.err
+)
+
+func refuseInvalidEmail(operation string, cause error) error {
+	return refusal{"INVALID_EMAIL", operation, "email", "email must be a valid address"}.err(cause)
+}
+
+func refuseEmailTaken(operation string) error {
+	return refusal{"EMAIL_TAKEN", operation, "email", "the email is already in use"}.err(nil)
+}
+
+func NormalizeEmail(raw string) (string, error) {
+	trimmed := strings.ToLower(strings.TrimSpace(raw))
+	if trimmed == "" || len(trimmed) > maxEmailLength {
+		return "", errors.New("email length is out of range")
+	}
+	parsed, err := mail.ParseAddress(trimmed)
+	if err != nil {
+		return "", err
+	}
+	if parsed.Address != trimmed {
+		return "", errors.New("email must be a bare address")
+	}
+	return trimmed, nil
+}
+
+func requireAnonymous(ctx context.Context, refuse func(error) error) error {
+	if golem.ActorFrom[Actor](ctx).Authenticated {
+		return refuse(nil)
+	}
+	return nil
+}
+
+func requireWritable(ctx context.Context, operation string) error {
+	if writable(golem.ActorFrom[Actor](ctx)) {
+		return nil
+	}
+	return notGranted(operation, operation+" needs a read_write credential")
+}
+
+func requireAdmin(ctx context.Context, operation string) error {
+	actor := golem.ActorFrom[Actor](ctx)
+	if actor.Authenticated && actor.Role == RoleAdmin {
+		return nil
+	}
+	return notGranted(operation, operation+" is for administrators")
+}
+
+func notGranted(operation, message string) error {
+	return golem.RuntimeOperationErrorWithReason(golem.CodeForbidden, golem.ReasonNotGranted, operation, golem.ModelID{}, golem.FieldID{}, message, nil)
+}
+
+type lifetimeLimit struct {
+	operation   string
+	defaultDays int32
+	maxDays     int32
+}
+
+var (
+	inviteLifetime = lifetimeLimit{operation: "createInvite", defaultDays: 7, maxDays: 30}
+	apiKeyLifetime = lifetimeLimit{operation: "createApiKey", defaultDays: 90, maxDays: 365}
+)
+
+func (l lifetimeLimit) expiry(requested golem.InputValue[int32], now time.Time) (time.Time, error) {
+	days := l.defaultDays
+	if requested.IsNull() {
+		return time.Time{}, l.refuse()
+	}
+	if value, ok := requested.Get(); ok {
+		days = value
+	}
+	if days < 1 || days > l.maxDays {
+		return time.Time{}, l.refuse()
+	}
+	return now.Add(time.Duration(days) * 24 * time.Hour), nil
+}
+
+func (l lifetimeLimit) refuse() error {
+	message := fmt.Sprintf("expiresInDays must be between 1 and %d", l.maxDays)
+	return refusal{"INVALID_EXPIRY", l.operation, "expiresInDays", message}.err(nil)
+}
+
+type registration struct {
+	username     string
+	email        string
+	passwordHash string
+	inviteCode   string
+}
+
+func newRegistration(deps Dependencies, args SignUpArgs) (registration, error) {
+	username, err := credential.NormalizeUsername(args.Username)
+	if err != nil {
+		return registration{}, refuseInvalidUsername(err)
+	}
+	email, err := NormalizeEmail(args.Email)
+	if err != nil {
+		return registration{}, refuseInvalidEmail("signUp", err)
+	}
+	if err = credential.ValidateNewPassword(args.Password); err != nil {
+		return registration{}, refuseWeakPassword(err)
+	}
+	hash, err := deps.Passwords.Hash(args.Password)
+	if err != nil {
+		return registration{}, err
+	}
+	code, _ := args.InviteCode.Get()
+	return registration{username: username, email: email, passwordHash: hash, inviteCode: strings.TrimSpace(code)}, nil
+}
+
+func SignUp(ctx context.Context, caller *Caller[Principal], args SignUpArgs) (AccessToken, error) {
+	if err := requireAnonymous(ctx, refuseAuthenticatedSignUp); err != nil {
+		return AccessToken{}, err
+	}
+	deps, err := installed()
+	if err != nil {
+		return AccessToken{}, err
+	}
+	pending, err := newRegistration(deps, args)
+	if err != nil {
+		return AccessToken{}, err
+	}
+	var outcome registrationOutcome
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		var registered error
+		outcome, registered = registerUser(ctx, SystemEscape(tx), deps, pending)
+		return registered
+	}, golem.RetryConflicts(identityConflictRetries))
+	if err != nil {
+		return AccessToken{}, err
+	}
+	if outcome.refused != nil {
+		return AccessToken{}, outcome.refused
+	}
+	return issueAccessToken(deps, outcome.userID, initialCredentialVersion)
+}
+
+type registrationOutcome struct {
+	userID  golem.UUID
+	refused error
+}
+
+func registerUser(ctx context.Context, system *SystemTx[Principal], deps Dependencies, pending registration) (registrationOutcome, error) {
+	existing, err := system.Users.Count(ctx)
+	if err != nil {
+		return registrationOutcome{}, err
+	}
+	if existing == 0 {
+		userID, err := createUser(ctx, system, pending, RoleAdmin)
+		return registrationOutcome{userID: userID}, err
+	}
+	admitted, err := admitInvite(ctx, system, deps, pending)
+	if err != nil || admitted.refused != nil {
+		return registrationOutcome{refused: admitted.refused}, err
+	}
+	userID, err := createUser(ctx, system, pending, RoleMember)
+	if err != nil {
+		return registrationOutcome{}, err
+	}
+	return registrationOutcome{userID: userID}, claimInvite(ctx, system, deps.Now(), admitted.inviteID, userID)
+}
+
+func createUser(ctx context.Context, system *SystemTx[Principal], pending registration, role Role) (golem.UUID, error) {
+	if err := requireEmailAvailable(ctx, system.Users, "signUp", pending.email, golem.UUID{}); err != nil {
+		return golem.UUID{}, err
+	}
+	row, err := system.Users.Create(ctx, Users.Create(
+		Users.Username.Create(pending.username),
+		Users.System().Email.Create(pending.email),
+		Users.System().PasswordHash.Create(pending.passwordHash),
+		Users.System().Role.Create(role),
+	), Users.Select(Users.ID))
+	if errors.Is(err, golem.CodeConflict) {
+		return golem.UUID{}, refuseUsernameTaken(err)
+	}
+	if err != nil {
+		return golem.UUID{}, err
+	}
+	id, ok := golem.Value(row, Users.ID).Get()
+	if !ok {
+		return golem.UUID{}, errors.New("created user row does not carry its id")
+	}
+	if err = EnsureBuiltinCategories(ctx, system, id); err != nil {
+		return golem.UUID{}, err
+	}
+	return id, nil
+}
+
+type userFinder interface {
+	FindFirst(ctx context.Context, options ...golem.ReadOption[User]) (golem.Row[User], bool, error)
+}
+
+func requireEmailAvailable(ctx context.Context, users userFinder, operation, email string, except golem.UUID) error {
+	holder, found, err := users.FindFirst(ctx,
+		Users.Where(Users.Email.Compare(golem.DefaultComparison()).Eq(email)),
+		Users.Select(Users.ID),
+	)
+	if err != nil || !found {
+		return err
+	}
+	if holderID, _ := golem.Value(holder, Users.ID).Get(); holderID == except {
+		return nil
+	}
+	return refuseEmailTaken(operation)
+}
+
+func claimInvite(ctx context.Context, system *SystemTx[Principal], now time.Time, inviteID, userID golem.UUID) error {
+	claimed, err := system.Invites.UpdateMany(ctx,
+		Invites.ID.Eq(inviteID).And(openInvites(now)),
+		Invites.UpdateMany(Invites.System().UsedBy.Set(userID), Invites.System().UsedAt.Set(now)),
+	)
+	if err != nil {
+		return err
+	}
+	if claimed != 1 {
+		return refuseInviteUsed(nil)
+	}
+	return nil
+}
+
+func Login(ctx context.Context, caller *Caller[Principal], args LoginArgs) (AccessToken, error) {
+	deps, err := installed()
+	if err != nil {
+		return AccessToken{}, err
+	}
+	account, err := authenticateAccount(ctx, caller, args.Username, args.Password)
+	if err != nil {
+		return AccessToken{}, err
+	}
+	return issueAccessToken(deps, account.id, account.credentialVersion)
+}
+
+func AuthenticatePassword(ctx context.Context, caller *Caller[Principal], username, password string) (golem.UUID, error) {
+	account, err := authenticateAccount(ctx, caller, username, password)
+	return account.id, err
+}
+
+func authenticateAccount(ctx context.Context, caller *Caller[Principal], username, password string) (loginAccount, error) {
+	if err := requireAnonymous(ctx, refuseAuthenticatedLogin); err != nil {
+		return loginAccount{}, err
+	}
+	deps, err := installed()
+	if err != nil {
+		return loginAccount{}, err
+	}
+	account, err := lookupAccount(ctx, caller, username)
+	if err != nil {
+		return loginAccount{}, err
+	}
+	if !deps.Passwords.Verify(account.passwordHash, account.found, password) {
+		return loginAccount{}, refuseInvalidCredentials(nil)
+	}
+	return account, nil
+}
+
+type loginAccount struct {
+	id                golem.UUID
+	passwordHash      string
+	credentialVersion int32
+	found             bool
+}
+
+func lookupAccount(ctx context.Context, caller *Caller[Principal], username string) (loginAccount, error) {
+	normalized, err := credential.NormalizeUsername(username)
+	if err != nil {
+		return loginAccount{}, nil
+	}
+	var account loginAccount
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		user, found, err := SystemEscape(tx).Users.FindFirst(ctx,
+			Users.Where(Users.Username.Eq(normalized)),
+			Users.Select(Users.ID, Users.PasswordHash, Users.CredentialVersion),
+		)
+		if err != nil || !found {
+			return err
+		}
+		account.id, _ = golem.Value(user, Users.ID).Get()
+		account.passwordHash, _ = golem.Value(user, Users.PasswordHash).Get()
+		account.credentialVersion, _ = golem.Value(user, Users.CredentialVersion).Get()
+		account.found = true
+		return nil
+	})
+	return account, err
+}
+
+func issueAccessToken(deps Dependencies, userID golem.UUID, credentialVersion int32) (AccessToken, error) {
+	token, err := deps.Tokens.Issue(userID.String(), credentialVersion)
+	if err != nil {
+		return AccessToken{}, err
+	}
+	return AccessToken{Token: token.Value, ExpiresAt: token.ExpiresAt}, nil
+}
+
+func RenewBrowserSession(deps Dependencies, principal Principal, credential Credential) (AccessToken, bool, error) {
+	if principal.Credential != CredentialJWT || !deps.Tokens.RenewalDue(credential.ExpiresAt) {
+		return AccessToken{}, false, nil
+	}
+	token, err := issueAccessToken(deps, principal.UserID, principal.CredentialVersion)
+	if err != nil {
+		return AccessToken{}, false, err
+	}
+	return token, true, nil
+}
+
+func inviteReturned() golem.Projection[Invite] {
+	return Invites.Select(Invites.ID, Invites.Email, Invites.ExpiresAt, Invites.UsedBy, Invites.UsedAt, Invites.RevokedAt, Invites.CreatedAt)
+}
+
+func apiKeyReturned() golem.Projection[ApiKey] {
+	return ApiKeys.Select(ApiKeys.ID, ApiKeys.Name, ApiKeys.Scope, ApiKeys.Prefix, ApiKeys.ExpiresAt, ApiKeys.RevokedAt, ApiKeys.CreatedAt)
+}
+
+func CreateInvite(ctx context.Context, caller *Caller[Principal], args CreateInviteArgs) (CreatedInvite, error) {
+	if err := requireWritable(ctx, "createInvite"); err != nil {
+		return CreatedInvite{}, err
+	}
+	deps, err := installed()
+	if err != nil {
+		return CreatedInvite{}, err
+	}
+	expiresAt, err := inviteLifetime.expiry(args.ExpiresInDays, deps.Now())
+	if err != nil {
+		return CreatedInvite{}, err
+	}
+	email, err := NormalizeEmail(args.Email)
+	if err != nil {
+		return CreatedInvite{}, refuseInvalidEmail("createInvite", err)
+	}
+	var invite golem.Row[Invite]
+	var code credential.InviteCode
+	var emailed bool
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		var generated error
+		if code, generated = deps.InviteCodes(InviteHashKey(deps)); generated != nil {
+			return generated
+		}
+		var created error
+		invite, created = tx.Invites.Create(ctx, Invites.Create(
+			Invites.CreatedBy.Create(golem.ActorFrom[Actor](ctx).UserID),
+			Invites.CodeHash.Create(code.Hash),
+			Invites.Email.Create(email),
+			Invites.ExpiresAt.Create(expiresAt),
+		), inviteReturned())
+		if created != nil {
+			return created
+		}
+		emailed, created = enqueueInviteEmail(ctx, tx, deps, invite, code.Raw)
+		return created
+	}, golem.RetryConflicts(inviteCodeRetries))
+	if err != nil {
+		return CreatedInvite{}, err
+	}
+	return CreatedInvite{Code: code.Raw, Invite: invite, Emailed: emailed}, nil
+}
+
+func RevokeInvite(ctx context.Context, caller *Caller[Principal], args RevokeInviteArgs) (golem.Row[Invite], error) {
+	if err := requireWritable(ctx, "revokeInvite"); err != nil {
+		return golem.Row[Invite]{}, err
+	}
+	deps, err := installed()
+	if err != nil {
+		return golem.Row[Invite]{}, err
+	}
+	var revoked golem.Row[Invite]
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		invite, err := tx.Invites.FindUnique(ctx, Invites.ByID.Value(args.ID), Invites.Select(Invites.UsedAt, Invites.RevokedAt))
+		if err != nil {
+			return err
+		}
+		if golem.Value(invite, Invites.UsedAt).IsPresent() {
+			return refuseRevokeUsedInvite(nil)
+		}
+		if golem.Value(invite, Invites.RevokedAt).IsPresent() {
+			revoked, err = tx.Invites.FindUnique(ctx, Invites.ByID.Value(args.ID), inviteReturned())
+			return err
+		}
+		revoked, err = tx.Invites.Update(ctx, Invites.ByID.Value(args.ID), Invites.Update(Invites.RevokedAt.Set(deps.Now())), inviteReturned())
+		return err
+	}, golem.RetryConflicts(identityConflictRetries))
+	return revoked, err
+}
+
+func CreateApiKey(ctx context.Context, caller *Caller[Principal], args CreateApiKeyArgs) (CreatedApiKey, error) {
+	if err := requireWritable(ctx, "createApiKey"); err != nil {
+		return CreatedApiKey{}, err
+	}
+	deps, err := installed()
+	if err != nil {
+		return CreatedApiKey{}, err
+	}
+	expiresAt, err := apiKeyLifetime.expiry(args.ExpiresInDays, deps.Now())
+	if err != nil {
+		return CreatedApiKey{}, err
+	}
+	scope := ScopeRead
+	if requested, ok := args.Scope.Get(); ok {
+		scope = requested
+	}
+	key, err := credential.NewAPIKey()
+	if err != nil {
+		return CreatedApiKey{}, err
+	}
+	row, err := caller.ApiKeys.Create(ctx, ApiKeys.Create(
+		ApiKeys.UserID.Create(golem.ActorFrom[Actor](ctx).UserID),
+		ApiKeys.Name.Create(args.Name),
+		ApiKeys.Scope.Create(scope),
+		ApiKeys.KeyHash.Create(key.Hash),
+		ApiKeys.Prefix.Create(key.Prefix),
+		ApiKeys.ExpiresAt.Create(expiresAt),
+	), apiKeyReturned())
+	if err != nil {
+		return CreatedApiKey{}, err
+	}
+	return CreatedApiKey{Key: key.Raw, ApiKey: row}, nil
+}
+
+func RevokeApiKey(ctx context.Context, caller *Caller[Principal], args RevokeApiKeyArgs) (golem.Row[ApiKey], error) {
+	if err := requireWritable(ctx, "revokeApiKey"); err != nil {
+		return golem.Row[ApiKey]{}, err
+	}
+	deps, err := installed()
+	if err != nil {
+		return golem.Row[ApiKey]{}, err
+	}
+	var revoked golem.Row[ApiKey]
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		key, err := tx.ApiKeys.FindUnique(ctx, ApiKeys.ByID.Value(args.ID), ApiKeys.Select(ApiKeys.RevokedAt))
+		if err != nil {
+			return err
+		}
+		if golem.Value(key, ApiKeys.RevokedAt).IsPresent() {
+			revoked, err = tx.ApiKeys.FindUnique(ctx, ApiKeys.ByID.Value(args.ID), apiKeyReturned())
+			return err
+		}
+		revoked, err = tx.ApiKeys.Update(ctx, ApiKeys.ByID.Value(args.ID), ApiKeys.Update(ApiKeys.RevokedAt.Set(deps.Now())), apiKeyReturned())
+		return err
+	}, golem.RetryConflicts(identityConflictRetries))
+	return revoked, err
+}
+
+func AuthenticateBearer(ctx context.Context, system System[Principal], deps Dependencies, raw string) (Principal, Credential, error) {
+	switch {
+	case credential.IsAPIKey(raw):
+		return authenticateAPIKey(ctx, system, deps.Now(), raw)
+	case credential.IsOAuthSecret(raw):
+		return authenticateOAuthToken(ctx, system, deps, raw)
+	default:
+		return authenticateJWT(ctx, system, deps, raw)
+	}
+}
+
+func authenticateJWT(ctx context.Context, system System[Principal], deps Dependencies, raw string) (Principal, Credential, error) {
+	claims, err := deps.Tokens.Parse(raw)
+	if err != nil {
+		return Principal{}, Credential{}, fmt.Errorf("%w: %w", ErrCredentialRejected, err)
+	}
+	userID, err := golem.ParseUUID(claims.UserID)
+	if err != nil {
+		return Principal{}, Credential{}, fmt.Errorf("%w: subject is not a user id", ErrCredentialRejected)
+	}
+	principal := Principal{UserID: userID, Scope: ScopeReadWrite, Authenticated: true, Credential: CredentialJWT, CredentialVersion: claims.Version}
+	if _, err := recheckCredential(ctx, system, principal); err != nil {
+		return Principal{}, Credential{}, err
+	}
+	return principal, Credential{Kind: CredentialJWT, ExpiresAt: claims.ExpiresAt}, nil
+}
+
+func authenticateAPIKey(ctx context.Context, system System[Principal], now time.Time, raw string) (Principal, Credential, error) {
+	key, err := liveAPIKey(ctx, system, now, ApiKeys.KeyHash.Eq(credential.HashAPIKey(raw)))
+	if err != nil {
+		return Principal{}, Credential{}, err
+	}
+	principal := Principal{UserID: key.userID, Scope: key.scope, Authenticated: true, Credential: CredentialAPIKey, CredentialID: key.id}
+	return principal, Credential{Kind: CredentialAPIKey, ExpiresAt: key.expiresAt}, nil
+}
+
+type apiKeyRecord struct {
+	id        golem.UUID
+	userID    golem.UUID
+	scope     Scope
+	expiresAt time.Time
+}
+
+func liveAPIKey(ctx context.Context, system System[Principal], now time.Time, identifies golem.Predicate[ApiKey]) (apiKeyRecord, error) {
+	key, found, err := system.ApiKeys.FindFirst(ctx,
+		ApiKeys.Where(identifies),
+		ApiKeys.Select(ApiKeys.ID, ApiKeys.UserID, ApiKeys.Scope, ApiKeys.ExpiresAt, ApiKeys.RevokedAt),
+	)
+	if err != nil {
+		return apiKeyRecord{}, err
+	}
+	if !found {
+		return apiKeyRecord{}, fmt.Errorf("%w: unknown api key", ErrCredentialRejected)
+	}
+	if golem.Value(key, ApiKeys.RevokedAt).IsPresent() {
+		return apiKeyRecord{}, fmt.Errorf("%w: api key revoked", ErrCredentialRejected)
+	}
+	record := apiKeyRecord{}
+	record.id, _ = golem.Value(key, ApiKeys.ID).Get()
+	record.userID, _ = golem.Value(key, ApiKeys.UserID).Get()
+	record.scope, _ = golem.Value(key, ApiKeys.Scope).Get()
+	record.expiresAt, _ = golem.Value(key, ApiKeys.ExpiresAt).Get()
+	if !record.expiresAt.After(now) {
+		return apiKeyRecord{}, fmt.Errorf("%w: api key expired", ErrCredentialRejected)
+	}
+	return record, nil
+}
+
+func recheckCredential(ctx context.Context, system System[Principal], principal Principal) (Role, error) {
+	deps, err := installed()
+	if err != nil {
+		return "", err
+	}
+	user, found, err := system.Users.FindFirst(ctx, Users.Where(Users.ID.Eq(principal.UserID)), Users.Select(Users.Role, Users.CredentialVersion))
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("%w: unknown user", ErrCredentialRejected)
+	}
+	role, _ := golem.Value(user, Users.Role).Get()
+	switch principal.Credential {
+	case CredentialInternal:
+		return role, nil
+	case CredentialJWT:
+		if version, _ := golem.Value(user, Users.CredentialVersion).Get(); version != principal.CredentialVersion {
+			return "", fmt.Errorf("%w: credentials were replaced", ErrCredentialRejected)
+		}
+		return role, nil
+	case CredentialAPIKey:
+		key, err := liveAPIKey(ctx, system, deps.Now(), ApiKeys.ID.Eq(principal.CredentialID))
+		if err != nil {
+			return "", err
+		}
+		return role, requireOwnedBy(key.userID, principal)
+	case CredentialOAuth:
+		grant, err := liveOAuthGrant(ctx, system, deps, OAuthTokens.ID.Eq(principal.CredentialID))
+		if err != nil {
+			return "", err
+		}
+		return role, requireOwnedBy(grant.userID, principal)
+	default:
+		return "", fmt.Errorf("%w: unknown credential kind", ErrCredentialRejected)
+	}
+}
+
+func requireOwnedBy(owner golem.UUID, principal Principal) error {
+	if owner != principal.UserID {
+		return fmt.Errorf("%w: credential belongs to another user", ErrCredentialRejected)
+	}
+	return nil
+}
+
+func ChangePassword(ctx context.Context, caller *Caller[Principal], args ChangePasswordArgs) (bool, error) {
+	if err := requireWritable(ctx, "changePassword"); err != nil {
+		return false, err
+	}
+	deps, err := installed()
+	if err != nil {
+		return false, err
+	}
+	if err = credential.ValidateNewPassword(args.NewPassword); err != nil {
+		return false, refuseWeakNewPassword(err)
+	}
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		return replacePassword(ctx, SystemEscape(tx), deps, userID, args)
+	}, golem.RetryConflicts(identityConflictRetries))
+	return err == nil, err
+}
+
+func replacePassword(ctx context.Context, system *SystemTx[Principal], deps Dependencies, userID golem.UUID, args ChangePasswordArgs) error {
+	user, found, err := system.Users.FindFirst(ctx,
+		Users.Where(Users.ID.Eq(userID)),
+		Users.Select(Users.PasswordHash),
+	)
+	if err != nil {
+		return err
+	}
+	currentHash, _ := golem.Value(user, Users.PasswordHash).Get()
+	if !deps.Passwords.Verify(currentHash, found, args.CurrentPassword) {
+		return refuseWrongPassword(nil)
+	}
+	if args.NewPassword == args.CurrentPassword {
+		return refusePasswordUnchanged(nil)
+	}
+	hash, err := deps.Passwords.Hash(args.NewPassword)
+	if err != nil {
+		return err
+	}
+	replaced, err := system.Users.UpdateMany(ctx, Users.ID.Eq(userID), Users.UpdateMany(Users.System().PasswordHash.Set(hash)))
+	if err != nil {
+		return err
+	}
+	if replaced != 1 {
+		return errors.New("password update did not reach exactly one user")
+	}
+	return endBrowserSessions(ctx, system, userID)
+}
+
+func SignOutEverywhere(ctx context.Context, system System[Principal], deps Dependencies, sessionToken string) error {
+	principal, _, err := authenticateJWT(ctx, system, deps, sessionToken)
+	if err != nil {
+		return err
+	}
+	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
+		return endBrowserSessions(ctx, tx, principal.UserID)
+	}, golem.RetryConflicts(identityConflictRetries))
+}
+
+func endBrowserSessions(ctx context.Context, system *SystemTx[Principal], userID golem.UUID) error {
+	ended, err := system.Users.UpdateMany(ctx, Users.ID.Eq(userID), Users.UpdateMany(Users.System().CredentialVersion.Increment(1)))
+	if err != nil {
+		return err
+	}
+	if ended != 1 {
+		return errors.New("credential version update did not reach exactly one user")
+	}
+	return nil
+}
+
+func userReturned() golem.Projection[User] {
+	return Users.Select(Users.ID, Users.Username, Users.Email, Users.Role, Users.CreatedAt, Users.UpdatedAt)
+}
+
+func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*golem.Row[User], error) {
+	actor := golem.ActorFrom[Actor](ctx)
+	if !actor.Authenticated {
+		return nil, nil
+	}
+	user, found, err := caller.Users.FindFirst(ctx, Users.Where(Users.ID.Eq(actor.UserID)), userReturned())
+	if err != nil || !found {
+		return nil, err
+	}
+	return &user, nil
+}
+
+func SetMyEmail(ctx context.Context, caller *Caller[Principal], args SetMyEmailArgs) (golem.Row[User], error) {
+	if err := requireWritable(ctx, "setMyEmail"); err != nil {
+		return golem.Row[User]{}, err
+	}
+	email, err := NormalizeEmail(args.Email)
+	if err != nil {
+		return golem.Row[User]{}, refuseInvalidEmail("setMyEmail", err)
+	}
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	var user golem.Row[User]
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		system := SystemEscape(tx)
+		if err := requireEmailAvailable(ctx, system.Users, "setMyEmail", email, userID); err != nil {
+			return err
+		}
+		if _, err := system.Users.Update(ctx, Users.ByID.Value(userID), Users.Update(Users.System().Email.Set(email)), Users.Select(Users.ID)); err != nil {
+			return err
+		}
+		var read error
+		user, read = tx.Users.FindUnique(ctx, Users.ByID.Value(userID), userReturned())
+		return read
+	}, golem.RetryConflicts(identityConflictRetries))
+	return user, err
+}
+
+func SetupStatus(ctx context.Context, caller *Caller[Principal], _ SetupStatusArgs) (SetupStatusResult, error) {
+	var status SetupStatusResult
+	err := caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		system := SystemEscape(tx)
+		users, err := system.Users.Count(ctx)
+		if err != nil {
+			return err
+		}
+		mailSettings, err := system.MailSettingses.Count(ctx)
+		if err != nil {
+			return err
+		}
+		status = SetupStatusResult{NeedsAdmin: users == 0, MailConfigured: mailSettings > 0}
+		return nil
+	})
+	return status, err
+}

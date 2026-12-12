@@ -1,0 +1,109 @@
+package store
+
+import (
+	"slices"
+
+	"github.com/eleven-am/golem/go/golem"
+)
+
+type pageSource[M, T any] struct {
+	size     int
+	fetch    func(after []golem.ReadOption[M]) ([]T, error)
+	idOf     func(T) (golem.UUID, error)
+	anchorAt func(golem.UUID) golem.UniqueSelectorValue[M]
+}
+
+func readAllPages[M, T any](
+	pageSize int,
+	fetch func(after []golem.ReadOption[M]) ([]T, error),
+	idOf func(T) (golem.UUID, error),
+	anchorAt func(golem.UUID) golem.UniqueSelectorValue[M],
+) ([]T, error) {
+	var all []T
+	err := forEachPage(pageSize, fetch, idOf, anchorAt, func(page []T) error {
+		all = append(all, page...)
+		return nil
+	})
+	return all, err
+}
+
+func forEachPage[M, T any](
+	pageSize int,
+	fetch func(after []golem.ReadOption[M]) ([]T, error),
+	idOf func(T) (golem.UUID, error),
+	anchorAt func(golem.UUID) golem.UniqueSelectorValue[M],
+	handle func(page []T) error,
+) error {
+	source := pageSource[M, T]{size: pageSize, fetch: fetch, idOf: idOf, anchorAt: anchorAt}
+	rows, err := fetch(nil)
+	if err != nil {
+		return err
+	}
+	step := pageStep[T]{rows: rows, more: len(rows) >= pageSize}
+	for len(step.rows) > 0 {
+		if err := handle(step.rows); err != nil {
+			return err
+		}
+		if !step.more {
+			return nil
+		}
+		if step, err = source.nextAfter(step.rows); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type pageStep[T any] struct {
+	rows []T
+	more bool
+}
+
+func (s pageSource[M, T]) nextAfter(page []T) (pageStep[T], error) {
+	ids, err := s.idsOf(page)
+	if err != nil {
+		return pageStep[T]{}, err
+	}
+	for tail := len(ids) - 1; tail >= 0; tail-- {
+		continuation, err := s.fetch([]golem.ReadOption[M]{golem.Cursor(s.anchorAt(ids[tail]))})
+		if err != nil {
+			return pageStep[T]{}, err
+		}
+		if len(continuation) == 0 {
+			continue
+		}
+		fresh, err := s.unseen(continuation, ids[tail:])
+		return pageStep[T]{rows: fresh, more: len(continuation) >= s.size}, err
+	}
+	return pageStep[T]{}, nil
+}
+
+func (s pageSource[M, T]) unseen(continuation []T, seen []golem.UUID) ([]T, error) {
+	var fresh []T
+	for _, row := range continuation {
+		id, err := s.idOf(row)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(seen, id) {
+			fresh = append(fresh, row)
+		}
+	}
+	return fresh, nil
+}
+
+func (s pageSource[M, T]) idsOf(page []T) ([]golem.UUID, error) {
+	ids := make([]golem.UUID, len(page))
+	for i, row := range page {
+		id, err := s.idOf(row)
+		if err != nil {
+			return nil, err
+		}
+		ids[i] = id
+	}
+	return ids, nil
+}
+
+func idItself(id golem.UUID) (golem.UUID, error) {
+	return id, nil
+}
