@@ -120,6 +120,7 @@ A tab groups transactions you choose: a trip, a renovation, costs you share with
 - See the total spent and the number of days it covers.
 - Download it as a PDF.
 
+![Tabs](art/tabs.png)
 ![A tab](art/tab.png)
 
 ### PDFs
