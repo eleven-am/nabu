@@ -76,7 +76,7 @@ docker run -d --name nabu -p 8080:8080 -v "$(pwd)/data:/data" -e NABU_PUBLIC_URL
 
 Balance over time, money in and out, and spending by category, for the time frame and currency you choose.
 
-![Overview](art/overview.png)
+![Spending by category](art/overview-categories.png)
 
 ### Transactions
 
@@ -120,7 +120,6 @@ A tab groups transactions you choose: a trip, a renovation, costs you share with
 - See the total spent and the number of days it covers.
 - Download it as a PDF.
 
-![Tabs](art/tabs.png)
 ![A tab](art/tab.png)
 
 ### PDFs
