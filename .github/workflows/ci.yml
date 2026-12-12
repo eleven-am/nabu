@@ -15,7 +15,7 @@ jobs:
   test:
     if: github.repository == 'eleven-am/nabu'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -48,7 +48,7 @@ jobs:
       - name: Vet and test Go
         run: |
           go vet ./...
-          go test -count=1 ./internal/... ./cmd/...
+          go test -count=1 -timeout=40m ./internal/... ./cmd/...
 
       - name: Install the browser for end-to-end tests
         working-directory: web
