@@ -249,7 +249,7 @@ func New(t *testing.T, options ...Option) *Env {
 	if err != nil {
 		t.Fatalf("create event transport: %v", err)
 	}
-	app, err = store.Open(context.Background(), store.Config[store.Principal]{
+	app, err = store.Open(context.Background(), store.WithEventDependencyEvidence(store.Config[store.Principal]{
 		Database:            database,
 		Queue:               &golemruntime.QueueConfig{Registry: registry},
 		Pages:               store.NewPageConfig(pageKey(t)),
@@ -264,7 +264,7 @@ func New(t *testing.T, options ...Option) *Env {
 		ResolvePrincipal: func(ctx context.Context, principal store.Principal) (store.Actor, error) {
 			return store.ResolveActor(ctx, app.System(), principal)
 		},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("open app: %v", err)
 	}

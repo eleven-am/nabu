@@ -53,9 +53,15 @@ type liveSyncRunPayload struct {
 }
 
 type liveSubscription struct {
-	t      *testing.T
-	conn   *websocket.Conn
-	status string
+	t       *testing.T
+	conn    *websocket.Conn
+	status  string
+	pending chan liveRead
+}
+
+type liveRead struct {
+	message liveMessage
+	err     error
 }
 
 type liveServer struct {
@@ -65,18 +71,29 @@ type liveServer struct {
 
 func startLiveServer(t *testing.T, f *fixture) liveServer {
 	t.Helper()
+	server := newLiveServer(t, f)
+	server.runPublisher(t)
+	return server
+}
+
+func newLiveServer(t *testing.T, f *fixture) liveServer {
+	t.Helper()
 	server := httptest.NewServer(f.handler)
 	t.Cleanup(server.Close)
+	return liveServer{f: f, url: "ws" + strings.TrimPrefix(server.URL, "http") + "/graphql"}
+}
+
+func (s liveServer) runPublisher(t *testing.T) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	published := make(chan error, 1)
-	go func() { published <- f.env.App.RunEventPublisher(ctx) }()
+	go func() { published <- s.f.env.App.RunEventPublisher(ctx) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-published; err != nil && !errors.Is(err, context.Canceled) {
 			t.Errorf("event publisher: %v", err)
 		}
 	})
-	return liveServer{f: f, url: "ws" + strings.TrimPrefix(server.URL, "http") + "/graphql"}
 }
 
 func (s liveServer) subscribe(t *testing.T, user storetest.TestUser, query string) *liveSubscription {
@@ -107,6 +124,9 @@ func (s liveServer) subscribe(t *testing.T, user storetest.TestUser, query strin
 
 func (live *liveSubscription) next() liveMessage {
 	live.t.Helper()
+	if live.pending != nil {
+		return live.awaitPending(liveMessageWait)
+	}
 	require.NoError(live.t, live.conn.SetReadDeadline(time.Now().Add(liveMessageWait)))
 	var message liveMessage
 	require.NoError(live.t, live.conn.ReadJSON(&message))
@@ -142,12 +162,22 @@ func (live *liveSubscription) requireInvalidated(change string) {
 
 func addSyncedAccount(t *testing.T, f *fixture, user storetest.TestUser) {
 	t.Helper()
+	createLiveAccount(t, f, user)
+	f.env.Bank.SetTransactions("live", ebfake.TransactionPage{})
+	f.env.Bank.SetBalances("live", enablebanking.BalanceEntry{
+		BalanceType:   "closingBooked",
+		BalanceAmount: enablebanking.Amount{Amount: "1.00", Currency: "EUR"},
+	})
+}
+
+func createLiveAccount(t *testing.T, f *fixture, user storetest.TestUser) golem.UUID {
+	t.Helper()
 	ctx := context.Background()
 	session, found, err := f.env.System.BankSessions.FindFirst(ctx, store.BankSessions.Where(store.BankSessions.UserID.Eq(user.ID)), store.BankSessions.Select(store.BankSessions.ID))
 	require.NoError(t, err)
 	require.True(t, found, "the user has no bank session")
 	sessionID, _ := golem.Value(session, store.BankSessions.ID).Get()
-	_, err = f.env.System.Accounts.Create(ctx, store.Accounts.Create(
+	account, err := f.env.System.Accounts.Create(ctx, store.Accounts.Create(
 		store.Accounts.UserID.Create(user.ID),
 		store.Accounts.BankSessionID.Create(sessionID),
 		store.Accounts.AccountKey.Create("key-live"),
@@ -158,11 +188,8 @@ func addSyncedAccount(t *testing.T, f *fixture, user storetest.TestUser) {
 		store.Accounts.AccountType.Create("CACC"),
 	), store.Accounts.Select(store.Accounts.ID))
 	require.NoError(t, err)
-	f.env.Bank.SetTransactions("live", ebfake.TransactionPage{})
-	f.env.Bank.SetBalances("live", enablebanking.BalanceEntry{
-		BalanceType:   "closingBooked",
-		BalanceAmount: enablebanking.Amount{Amount: "1.00", Currency: "EUR"},
-	})
+	accountID, _ := golem.Value(account, store.Accounts.ID).Get()
+	return accountID
 }
 
 func holdTheRunAtItsBankFetch(f *fixture) (release func()) {
