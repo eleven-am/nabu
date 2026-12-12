@@ -55,7 +55,7 @@ func (i *TokenIssuer) Issue(userID string, version int32) (Token, error) {
 		return Token{}, errors.New("token subject is required")
 	}
 
-	issuedAt := i.now()
+	issuedAt := i.now().Truncate(time.Second)
 	expiresAt := issuedAt.Add(i.ttl)
 	claims := tokenClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
