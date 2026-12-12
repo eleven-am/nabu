@@ -136,7 +136,7 @@ func openStore(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *pro
 	if err != nil {
 		return nil, fmt.Errorf("derive page continuation key: %w", err)
 	}
-	p.app, err = store.Open(ctx, store.WithEventDependencyEvidence(store.Config[store.Principal]{
+	p.app, err = store.OpenApp(ctx, store.Config[store.Principal]{
 		Database:            p.database,
 		Queue:               jobs.queueConfig(),
 		Pages:               store.NewPageConfig(pageKey),
@@ -146,7 +146,7 @@ func openStore(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *pro
 		ReportEventOperator: eventOperatorReporter(log),
 		ResolvePrincipal:    p.resolvePrincipal,
 		EventLimits:         events.Limits{MaxSubscriptionsPerConnection: liveQueriesPerTab, RevalidateEvery: liveSignInRecheck},
-	}))
+	})
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}

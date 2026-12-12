@@ -39,7 +39,7 @@ func openApp(t *testing.T, jobs jobTypes, log *slog.Logger) *store.App[store.Pri
 		t.Fatalf("create event transport: %v", err)
 	}
 	var app *store.App[store.Principal]
-	app, err = store.Open(ctx, store.WithEventDependencyEvidence(store.Config[store.Principal]{
+	app, err = store.OpenApp(ctx, store.Config[store.Principal]{
 		Database:            database,
 		Queue:               jobs.queueConfig(),
 		Pages:               store.NewPageConfig([32]byte{1}),
@@ -49,7 +49,7 @@ func openApp(t *testing.T, jobs jobTypes, log *slog.Logger) *store.App[store.Pri
 		ResolvePrincipal: func(ctx context.Context, principal store.Principal) (store.Actor, error) {
 			return store.ResolveActor(ctx, app.System(), principal)
 		},
-	}))
+	})
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

@@ -133,6 +133,41 @@ func (live *liveSubscription) next() liveMessage {
 	return message
 }
 
+func (live *liveSubscription) awaitPending(wait time.Duration) liveMessage {
+	live.t.Helper()
+	select {
+	case read := <-live.pending:
+		live.pending = nil
+		require.NoError(live.t, read.err)
+		return read.message
+	case <-time.After(wait):
+		live.t.Fatalf("no message within %s", wait)
+		return liveMessage{}
+	}
+}
+
+func (live *liveSubscription) requireOpenFor(window time.Duration) {
+	live.t.Helper()
+	if live.pending == nil {
+		pending := make(chan liveRead, 1)
+		live.pending = pending
+		go func() {
+			var message liveMessage
+			err := live.conn.SetReadDeadline(time.Now().Add(window + liveMessageWait))
+			if err == nil {
+				err = live.conn.ReadJSON(&message)
+			}
+			pending <- liveRead{message: message, err: err}
+		}()
+	}
+	select {
+	case read := <-live.pending:
+		live.pending = nil
+		live.t.Fatalf("the stream should have stayed open, got %q %s (err %v)", read.message.Type, read.message.Payload, read.err)
+	case <-time.After(window):
+	}
+}
+
 func (live *liveSubscription) requireStatuses(want ...string) {
 	live.t.Helper()
 	var seen []string

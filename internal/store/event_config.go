@@ -1,6 +1,8 @@
 package store
 
-func WithEventDependencyEvidence[P any](config Config[P]) Config[P] {
+import "context"
+
+func OpenApp[P any](ctx context.Context, config Config[P]) (*App[P], error) {
 	config.EventDependencyEvidence = true
-	return config
+	return Open(ctx, config)
 }
