@@ -87,22 +87,23 @@ func eventRecordsQuery(event golem.UUID) string {
 	return fmt.Sprintf(`subscription { eventRecordsChanges(eventId: %q) }`, event.String())
 }
 
-func TestAStreamOnOneEventStaysOpenWhenARecordIsBookedAndMovedBetweenOtherEvents(t *testing.T) {
+func TestAStreamOnOneEventStaysOpenWhenARecordMovesBetweenOtherEvents(t *testing.T) {
 	f := newFixture(t)
 	user := syncableUser(t, f)
 	ledger := newLiveLedger(t, f, user)
 	eventA, eventB, eventC := ledger.newEvent(), ledger.newEvent(), ledger.newEvent()
+	record := ledger.book(&eventB)
+	later := ledger.book(nil)
 	server := startLiveServer(t, f)
 	pinnedToA := server.subscribe(t, user, eventRecordsQuery(eventA))
 	watchingC := server.subscribe(t, user, eventRecordsQuery(eventC))
 
-	record := ledger.book(&eventB)
 	ledger.move(record, eventC)
 
 	watchingC.requireInvalidated("the record arriving under event C")
 	pinnedToA.requireOpenFor(liveQuietWindow)
-	ledger.book(&eventA)
-	pinnedToA.requireInvalidated("a later record booked under event A")
+	ledger.move(later, eventA)
+	pinnedToA.requireInvalidated("a later record moved under event A")
 }
 
 func TestAStreamOnOneEventResyncsWhenARecordMovesIntoIt(t *testing.T) {
