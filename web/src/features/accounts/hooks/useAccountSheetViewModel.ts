@@ -10,7 +10,7 @@ import { toTrendLine } from '@/features/overview/data/trend'
 import { groupByMonth, type TransactionRowView } from '@/features/transactions/data/mappers'
 import { useTransactionSheetActions } from '@/features/transactions/state/sheet'
 import { useBankReconnect } from '@/features/banks/hooks/useBankReconnect'
-import { accountChartsOf, balanceSpans, heldAccountOf, moneyInAndOutOf, movedBetweenAccountsOf, spanRangeOf } from '../data/sheet'
+import { accountChartsOf, balanceSpans, heldAccountOf, moneyInAndOutOf, spanRangeOf } from '../data/sheet'
 import { useAccountSheetActions, useAccountSheetState } from '../state/sheet'
 
 export function useAccountSheetViewModel(accountId: Uuid) {
@@ -38,8 +38,7 @@ export function useAccountSheetViewModel(accountId: Uuid) {
 
   const balance = useMemo(() => viewOf(trend, (data) => toTrendLine(data, currency, range.step)), [trend, currency, range.step])
   const flows = useMemo(() => viewOf(groups, (data) => moneyInAndOutOf(range.months, data, currency)), [groups, range.months, currency])
-  const transfers = useMemo(() => viewOf(groups, (data) => movedBetweenAccountsOf(range.months, data, currency)), [groups, range.months, currency])
-  const charts = useMemo(() => accountChartsOf(chosen, { balance: balanceReported, transfers: transfers.state === 'ready' }), [chosen, balanceReported, transfers.state])
+  const charts = useMemo(() => accountChartsOf(chosen, { balance: balanceReported }), [chosen, balanceReported])
   const months = useMemo(
     () =>
       viewOf(feed.items, (rows) => {
@@ -66,7 +65,6 @@ export function useAccountSheetViewModel(accountId: Uuid) {
     statementUrl,
     balance,
     flows,
-    transfers,
     months,
     hasMore: feed.hasMore,
     loadingMore: feed.loadingMore,

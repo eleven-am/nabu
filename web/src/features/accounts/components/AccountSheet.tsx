@@ -23,12 +23,31 @@ export function AccountSheet() {
   return <AccountDetail key={accountId} accountId={accountId} onClose={close} />
 }
 
-function FlowChartPanel({ view, label, empty }: { view: ViewState<FlowChart>; label: string; empty: string | null }) {
+function FlowLegend({ hasMoves }: { hasMoves: boolean }) {
+  const entries = [
+    { label: 'Money in', swatch: 'bg-inflow' },
+    { label: 'Money out', swatch: 'bg-ink' },
+    ...(hasMoves ? [{ label: 'Between your accounts', swatch: 'bg-accent' }] : []),
+  ]
   return (
-    <StateView view={view} empty={empty === null ? null : <p className="text-ink-3">{empty}</p>} skeleton={<Skeleton tall lines={1} />} compact>
-      {({ columns }) => (
+    <ul className="mt-3 flex gap-4 text-[11px] text-ink-3">
+      {entries.map(({ label, swatch }) => (
+        <li key={label} className="flex items-center gap-1.5">
+          <span aria-hidden className={`size-2 rounded-[2px] ${swatch}`} />
+          {label}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function FlowChartPanel({ view, label, empty }: { view: ViewState<FlowChart>; label: string; empty: string }) {
+  return (
+    <StateView view={view} empty={<p className="text-ink-3">{empty}</p>} skeleton={<Skeleton tall lines={1} />} compact>
+      {({ columns, hasMoves }) => (
         <div aria-label={label}>
           <FlowBars columns={columns} height={84} />
+          <FlowLegend hasMoves={hasMoves} />
         </div>
       )}
     </StateView>
@@ -77,18 +96,17 @@ function AccountDetail({ accountId, onClose }: { accountId: Uuid; onClose: () =>
         <div className="mb-3">
           <DownloadLink href={view.statementUrl}>Download statement</DownloadLink>
         </div>
-        <div className="h-28">
+        <div className="min-h-28">
           {view.chart === 'balance' ? (
             <StateView view={view.balance} empty={<p className="text-ink-3">No balance history for this period.</p>} skeleton={<Skeleton tall lines={1} />} compact>
               {(line) => (
-                <div className="h-full" aria-label="Balance over time">
+                <div className="h-28" aria-label="Balance over time">
                   <LineArt values={line.values} tips={line.tips} width={1000} height={140} tone="ink" className="h-full w-full" />
                 </div>
               )}
             </StateView>
           ) : null}
           {view.chart === 'flows' ? <FlowChartPanel view={view.flows} label="Money in and out" empty="No money in or out in this period." /> : null}
-          {view.chart === 'transfers' ? <FlowChartPanel view={view.transfers} label="Moved between your accounts" empty={null} /> : null}
         </div>
       </div>
 

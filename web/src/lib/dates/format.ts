@@ -52,6 +52,14 @@ export function formatRelative(at: string, now: number) {
   return relative.format(Math.round(diff / (30 * 86_400_000)), 'month')
 }
 
+const clockSkewToleranceMs = 60_000
+
+export function formatElapsed(at: string, now: number) {
+  const ahead = Date.parse(at) - now
+  if (ahead > 0 && ahead < clockSkewToleranceMs) return 'just now'
+  return formatRelative(at, now)
+}
+
 export function formatRelativeDay(date: IsoDate, today: IsoDate) {
   const days = daysBetween(today, date)
   if (Math.abs(days) < 45) return relative.format(days, 'day')

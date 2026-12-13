@@ -33,11 +33,12 @@ describe('account balance trace', () => {
     expect(account?.balanceReported).toBe(true)
   })
 
-  it('drops the trace and balance of an account whose bank only sends filler balances', () => {
+  it('gives an account whose bank only sends filler balances a flat trace and no balance', () => {
     const filler = current(3)
     const account = toBankGroups([{ ...filler, account: { ...filler.account, balanceIsFiller: true } }], new Map())[0]?.accounts[0]
     expect(account?.balanceReported).toBe(false)
-    expect(account?.trace).toEqual([])
+    expect(new Set(account?.trace).size).toBe(1)
+    expect(account?.trace.length).toBeGreaterThanOrEqual(2)
     expect(account?.balance).toBeNull()
   })
 })

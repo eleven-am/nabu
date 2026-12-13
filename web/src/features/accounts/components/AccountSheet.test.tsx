@@ -197,19 +197,32 @@ describe('the account sheet charts', () => {
     expect(within(sheet).getByLabelText('Money in and out')).toBeTruthy()
     expect(within(sheet).queryByLabelText('Balance over time')).toBeNull()
 
-    fireEvent.click(chartTab(sheet, 'Between accounts') as HTMLElement)
-    expect(within(sheet).getByLabelText('Moved between your accounts')).toBeTruthy()
-    expect(within(sheet).queryByLabelText('Money in and out')).toBeNull()
+    expect(chartTab(sheet, 'Between accounts')).toBeNull()
   })
 
-  it('offers no Between accounts tab when nothing moved between the accounts', async () => {
+  it('draws moves between the accounts as a third series in the one In and out chart, with its legend entry', async () => {
+    byName.transactionGroups = [...spending, ...moved]
+    renderAt(`/accounts?accountSheet=${mainId}`)
+    const sheet = await screen.findByRole('dialog', { name: 'Main' })
+
+    fireEvent.click(chartTab(sheet, 'In and out') as HTMLElement)
+
+    const chart = within(sheet).getByLabelText('Money in and out')
+    expect(chart.querySelectorAll('button [class*="bg-accent"]').length).toBeGreaterThan(0)
+    expect(within(chart).getByText('Between your accounts')).toBeTruthy()
+    expect(within(chart).getAllByText('Moved in').length).toBeGreaterThan(0)
+  })
+
+  it('shows only money in and out when nothing moved between the accounts', async () => {
     byName.transactionGroups = spending
     renderAt(`/accounts?accountSheet=${mainId}`)
     const sheet = await screen.findByRole('dialog', { name: 'Main' })
 
-    expect(chartTab(sheet, 'Balance')).toBeTruthy()
-    expect(chartTab(sheet, 'In and out')).toBeTruthy()
-    expect(chartTab(sheet, 'Between accounts')).toBeNull()
+    fireEvent.click(chartTab(sheet, 'In and out') as HTMLElement)
+
+    const chart = within(sheet).getByLabelText('Money in and out')
+    expect(within(chart).queryByText('Between your accounts')).toBeNull()
+    expect(chart.querySelector('[class*="bg-accent"]')).toBeNull()
   })
 
   it('says so when no money came in or went out in the period', async () => {
@@ -219,20 +232,6 @@ describe('the account sheet charts', () => {
     fireEvent.click(chartTab(sheet, 'In and out') as HTMLElement)
 
     expect(within(sheet).getByText('No money in or out in this period.')).toBeTruthy()
-  })
-
-  it('falls back to the balance when the Between accounts tab disappears for the new period', async () => {
-    byName.transactionGroups = [...spending, ...moved]
-    renderAt(`/accounts?accountSheet=${mainId}`)
-    const sheet = await screen.findByRole('dialog', { name: 'Main' })
-    fireEvent.click(chartTab(sheet, 'Between accounts') as HTMLElement)
-
-    byName.transactionGroups = spending
-    fireEvent.click(within(sheet).getByRole('radio', { name: '3 months' }))
-
-    expect(chartTab(sheet, 'Between accounts')).toBeNull()
-    expect(chartTab(sheet, 'Balance')?.getAttribute('aria-checked')).toBe('true')
-    expect(within(sheet).getByLabelText('Balance over time')).toBeTruthy()
   })
 
   it('applies a new period to the chart being shown', async () => {
@@ -269,7 +268,7 @@ describe('the account sheet charts', () => {
 
     expect(chartTab(sheet, 'Balance')).toBeNull()
     expect(chartTab(sheet, 'In and out')).toBeTruthy()
-    expect(chartTab(sheet, 'Between accounts')).toBeTruthy()
+    expect(chartTab(sheet, 'Between accounts')).toBeNull()
     expect(within(sheet).queryByText('No balance yet')).toBeNull()
     expect(sheet.querySelector('header')?.textContent).not.toMatch(/0[.,]00/)
     expect(reads.variables.balanceTrend).toBeUndefined()

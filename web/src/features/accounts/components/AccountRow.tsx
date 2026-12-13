@@ -23,7 +23,7 @@ export function AccountRow({ account }: { account: AccountView }) {
         {account.gapNotice ? <p className="mt-0.5 text-[12px] text-accent">{account.gapNotice}</p> : null}
       </div>
       <div className="hidden h-8 opacity-40 md:block">
-        {account.balanceReported ? <LineArt values={account.trace} width={200} height={32} fill={false} /> : null}
+        <LineArt values={account.trace} width={200} height={32} fill={false} />
       </div>
       <div className="text-right">
         <AccountBalance account={account} />

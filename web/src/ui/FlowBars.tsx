@@ -6,12 +6,13 @@ export interface FlowColumn {
   label: string
   inflow: number
   outflow: number
+  moved?: number
   active: boolean
   tip?: ChartTipContent
 }
 
 export function FlowBars({ columns, height = 180, onSelect }: { columns: FlowColumn[]; height?: number; onSelect?: (key: string) => void }) {
-  const peak = Math.max(1, ...columns.flatMap((column) => [column.inflow, column.outflow]))
+  const peak = Math.max(1, ...columns.flatMap((column) => [column.inflow, column.outflow, column.moved ?? 0]))
   return (
     <div className={cx('flex items-end', columns.length > 20 ? 'gap-[2px]' : 'gap-3')} style={{ height: height + 28 }}>
       {columns.map((column, index) => (
@@ -32,6 +33,12 @@ export function FlowBars({ columns, height = 180, onSelect }: { columns: FlowCol
               className={cx('rise w-[38%] max-w-3 rounded-t-[2px] transition-colors', column.active ? 'bg-ink' : 'bg-ink/20 group-hover:bg-ink/40')}
               style={{ height: `${(column.outflow / peak) * 100}%`, animationDelay: `${index * 30 + 15}ms` }}
             />
+            {column.moved === undefined ? null : (
+              <span
+                className={cx('rise w-[38%] max-w-3 rounded-t-[2px] transition-colors', column.active ? 'bg-accent' : 'bg-accent/35 group-hover:bg-accent/60')}
+                style={{ height: `${(column.moved / peak) * 100}%`, animationDelay: `${index * 30 + 30}ms` }}
+              />
+            )}
           </span>
           <span className={cx('text-[11px] transition-colors', column.active ? 'text-ink' : 'text-ink-3 group-hover:text-ink-2', columns.length > 20 && index % 7 !== 0 && 'invisible')}>{column.label}</span>
           {column.tip ? <ChartTip tip={column.tip} align={chartTipAlign(index, columns.length)} /> : null}

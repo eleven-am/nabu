@@ -19,6 +19,7 @@ const (
 
 var (
 	cardNumberSuffix     = regexp.MustCompile(`(?i)\s*\bCB\*(\d+)\s*$`)
+	wordSegment          = regexp.MustCompile(`[^.\-]+`)
 	dateToken            = regexp.MustCompile(`^\d{1,2}/\d{1,2}(/\d{2}|/\d{4})?$|^\d{1,2}/\d{4}$`)
 	remittanceFieldWords = []string{"ref", "réf", "reference", "référence", "ech", "mdt", "mandat", "emetteur", "émetteur"}
 	companyForms         = []string{"sas", "sasu", "sarl", "eurl", "sa", "sci", "snc", "scp", "selarl", "ltd", "limited", "gmbh", "ag", "bv", "nv", "inc", "llc", "plc", "corp", "sl", "srl", "oy", "ab", "pbc", "et cie"}
@@ -101,7 +102,19 @@ func namesMerchant(record Record, method Method, merchantCode string) bool {
 }
 
 func PayeeNameOf(record Record) string {
-	return cases.Title(language.Und).String(strings.ToLower(cleanPayeeName(record)))
+	words := strings.Fields(cleanPayeeName(record))
+	for index, word := range words {
+		words[index] = displayWord(word)
+	}
+	return strings.Join(words, " ")
+}
+
+func displayWord(word string) string {
+	if word != strings.ToUpper(word) && word != strings.ToLower(word) {
+		return word
+	}
+	title := cases.Title(language.Und)
+	return wordSegment.ReplaceAllStringFunc(strings.ToLower(word), title.String)
 }
 
 func cleanPayeeName(record Record) string {
