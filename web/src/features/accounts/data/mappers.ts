@@ -51,7 +51,6 @@ export function toAccountGapNotices(items: AttentionItem[]): Map<string, string>
   return notices
 }
 
-const flatTrace: DecimalString[] = ['0' as DecimalString, '0' as DecimalString]
 
 export function accountView(account: Account, gapNotices: Map<string, string>): AccountView | null {
   if (!account.id || !account.currency) return null
@@ -63,7 +62,7 @@ export function accountView(account: Account, gapNotices: Map<string, string>): 
     currency: account.currency,
     balanceReported,
     balance: balanceReported ? (account.currentBalance?.amount ?? null) : null,
-    trace: balanceReported ? account.balanceHistory.map((balance) => balance.amount).filter((amount): amount is DecimalString => amount !== null) : flatTrace,
+    trace: balanceReported ? account.balanceHistory.map((balance) => balance.amount).filter((amount): amount is DecimalString => amount !== null) : [],
     gapNotice: gapNotices.get(account.id) ?? null,
   }
 }

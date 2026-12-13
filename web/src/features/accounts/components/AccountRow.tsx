@@ -23,11 +23,19 @@ export function AccountRow({ account }: { account: AccountView }) {
         {account.gapNotice ? <p className="mt-0.5 text-[12px] text-accent">{account.gapNotice}</p> : null}
       </div>
       <div className="hidden h-8 opacity-40 md:block">
-        <LineArt values={account.trace} width={200} height={32} fill={false} />
+        {account.balanceReported ? <LineArt values={account.trace} width={200} height={32} fill={false} /> : <FlatLine width={200} height={32} />}
       </div>
       <div className="text-right">
         <AccountBalance account={account} />
       </div>
     </li>
+  )
+}
+
+function FlatLine({ width, height }: { width: number; height: number }) {
+  return (
+    <svg width="100%" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden>
+      <path d={`M3,${height / 2} L${width - 3},${height / 2}`} fill="none" stroke="var(--ink)" strokeWidth="1.1" strokeLinecap="round" />
+    </svg>
   )
 }

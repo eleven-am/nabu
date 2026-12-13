@@ -229,6 +229,8 @@ func TestPayeeNameOfKeepsTheCasingOfMixedCaseWords(t *testing.T) {
 		{"uber eats", "Uber Eats"},
 		{"E.LECLERC", "E.Leclerc"},
 		{"COCA-COLA", "Coca-Cola"},
+		{"AMAZON.FR", "Amazon.fr"},
+		{"WWW.SITE.COM", "Www.site.com"},
 		{"e.leclerc drive", "E.Leclerc Drive"},
 	}
 	for _, tc := range cases {

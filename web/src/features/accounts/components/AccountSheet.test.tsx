@@ -208,7 +208,7 @@ describe('the account sheet charts', () => {
     fireEvent.click(chartTab(sheet, 'In and out') as HTMLElement)
 
     const chart = within(sheet).getByLabelText('Money in and out')
-    expect(chart.querySelectorAll('button [class*="bg-accent"]').length).toBeGreaterThan(0)
+    expect(chart.querySelectorAll('button [class*="bg-ink-3"]').length).toBeGreaterThan(0)
     expect(within(chart).getByText('Between your accounts')).toBeTruthy()
     expect(within(chart).getAllByText('Moved in').length).toBeGreaterThan(0)
   })
@@ -222,7 +222,7 @@ describe('the account sheet charts', () => {
 
     const chart = within(sheet).getByLabelText('Money in and out')
     expect(within(chart).queryByText('Between your accounts')).toBeNull()
-    expect(chart.querySelector('[class*="bg-accent"]')).toBeNull()
+    expect(chart.querySelector('[class*="bg-ink-3"]')).toBeNull()
   })
 
   it('says so when no money came in or went out in the period', async () => {

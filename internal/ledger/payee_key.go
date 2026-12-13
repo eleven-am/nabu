@@ -19,7 +19,6 @@ const (
 
 var (
 	cardNumberSuffix     = regexp.MustCompile(`(?i)\s*\bCB\*(\d+)\s*$`)
-	wordSegment          = regexp.MustCompile(`[^.\-]+`)
 	dateToken            = regexp.MustCompile(`^\d{1,2}/\d{1,2}(/\d{2}|/\d{4})?$|^\d{1,2}/\d{4}$`)
 	remittanceFieldWords = []string{"ref", "réf", "reference", "référence", "ech", "mdt", "mandat", "emetteur", "émetteur"}
 	companyForms         = []string{"sas", "sasu", "sarl", "eurl", "sa", "sci", "snc", "scp", "selarl", "ltd", "limited", "gmbh", "ag", "bv", "nv", "inc", "llc", "plc", "corp", "sl", "srl", "oy", "ab", "pbc", "et cie"}
@@ -114,7 +113,21 @@ func displayWord(word string) string {
 		return word
 	}
 	title := cases.Title(language.Und)
-	return wordSegment.ReplaceAllStringFunc(strings.ToLower(word), title.String)
+	parts := strings.Split(strings.ToLower(word), "-")
+	for index, part := range parts {
+		parts[index] = titleDottedPart(part, title)
+	}
+	return strings.Join(parts, "-")
+}
+
+func titleDottedPart(part string, title cases.Caser) string {
+	segments := strings.Split(part, ".")
+	for index, segment := range segments {
+		if index == 0 || utf8.RuneCountInString(segments[index-1]) == 1 {
+			segments[index] = title.String(segment)
+		}
+	}
+	return strings.Join(segments, ".")
 }
 
 func cleanPayeeName(record Record) string {
