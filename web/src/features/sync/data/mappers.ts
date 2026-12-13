@@ -1,5 +1,5 @@
 import type { IsoDateTime, SyncAvailabilityState, SyncHistoryEntry, SyncRun, SyncStatus } from '@/lib/contract/types'
-import { formatDateTime, formatDateTimeSpan, formatRelative } from '@/lib/dates/format'
+import { formatDateTime, formatDateTimeSpan, formatElapsed } from '@/lib/dates/format'
 
 export const RECENT_SYNC_COUNT = 5
 
@@ -73,5 +73,5 @@ export function availabilityOf(state: SyncAvailabilityState, availableAt: IsoDat
 }
 
 export function lastSyncOf(at: IsoDateTime | null, now: number) {
-  return at ? `Last synced ${formatRelative(at, now)}` : 'Never synced'
+  return at ? `Last synced ${formatElapsed(at, now)}` : 'Never synced'
 }

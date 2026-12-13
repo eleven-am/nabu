@@ -5,7 +5,7 @@ import type { Uuid } from '@/lib/contract/types'
 
 export type BalanceSpan = '3m' | '6m' | '12m' | 'all'
 
-export type AccountChart = 'balance' | 'flows' | 'transfers'
+export type AccountChart = 'balance' | 'flows'
 
 interface AccountSheetState {
   accountId: Uuid | null

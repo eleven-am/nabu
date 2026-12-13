@@ -218,3 +218,22 @@ func TestPayeeLineOfClassifiesMerchantsDescriptorsAndBankServicesTogether(t *tes
 		}
 	}
 }
+
+func TestPayeeNameOfKeepsTheCasingOfMixedCaseWords(t *testing.T) {
+	cases := []struct{ sent, name string }{
+		{"Apple iCloud", "Apple iCloud"},
+		{"E.Leclerc", "E.Leclerc"},
+		{"eBay", "eBay"},
+		{"YouTube Premium", "YouTube Premium"},
+		{"CARREFOUR MARKET", "Carrefour Market"},
+		{"uber eats", "Uber Eats"},
+		{"E.LECLERC", "E.Leclerc"},
+		{"COCA-COLA", "Coca-Cola"},
+		{"e.leclerc drive", "E.Leclerc Drive"},
+	}
+	for _, tc := range cases {
+		if got := ledger.PayeeNameOf(payment(tc.sent, "")); got != tc.name {
+			t.Errorf("PayeeNameOf(%q) = %q, want %q", tc.sent, got, tc.name)
+		}
+	}
+}

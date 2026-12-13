@@ -1,6 +1,6 @@
 import type { DecimalString, HeldAccount as HeldBankAccount, IsoDate, TransactionGroup, TrendStep } from '@/lib/contract/types'
 import { addMonths, firstDayOf, monthKey, monthOf, monthsBetween, type CalendarMonth } from '@/lib/dates/months'
-import { monthColumnOf, type FlowLabels } from '@/lib/charts/flowColumns'
+import { monthColumnOf, type FlowAmounts } from '@/lib/charts/flowColumns'
 import type { FlowColumn } from '@/ui/FlowBars'
 import type { SegmentOption } from '@/ui/Segmented'
 import type { AccountChart, BalanceSpan } from '../state/sheet'
@@ -15,6 +15,7 @@ export interface AccountSpanRange {
 
 export interface FlowChart {
   columns: FlowColumn[]
+  hasMoves: boolean
 }
 
 export interface AccountCharts {
@@ -37,19 +38,15 @@ export const balanceSpans: SegmentOption<BalanceSpan>[] = [
 const accountCharts: SegmentOption<AccountChart>[] = [
   { value: 'balance', label: 'Balance' },
   { value: 'flows', label: 'In and out' },
-  { value: 'transfers', label: 'Between accounts' },
 ]
 
 export interface AvailableCharts {
   balance: boolean
-  transfers: boolean
 }
 
 const spanMonths: Record<Exclude<BalanceSpan, 'all'>, number> = { '3m': 3, '6m': 6, '12m': 12 }
 
 const spanSteps: Record<BalanceSpan, TrendStep> = { '3m': 'day', '6m': 'week', '12m': 'week', all: 'month' }
-
-const transferLabels: FlowLabels = { received: 'Moved in', spent: 'Moved out' }
 
 const ZERO = '0' as DecimalString
 
@@ -67,33 +64,39 @@ export function heldAccountOf({ account: held, session }: HeldBankAccount): Held
   return { account, bank: bankGroupOf(session, [account]) }
 }
 
-function amountsByMonth(groups: TransactionGroup[], transfer: boolean) {
-  const amounts = new Map<string, { received: DecimalString; spent: DecimalString }>()
+interface MonthAmounts {
+  money: FlowAmounts
+  moved: FlowAmounts
+}
+
+const NO_AMOUNTS: FlowAmounts = { received: ZERO, spent: ZERO }
+
+function amountsByMonth(groups: TransactionGroup[]) {
+  const amounts = new Map<string, MonthAmounts>()
   for (const group of groups) {
-    if (group.key.transfer !== transfer || group.key.bucket === null) continue
+    if (group.key.bucket === null) continue
     const key = monthKey(monthOf(group.key.bucket))
-    const month = amounts.get(key) ?? { received: ZERO, spent: ZERO }
-    amounts.set(key, group.key.direction === 'credit' ? { ...month, received: group.sum.amount } : { ...month, spent: group.sum.amount })
+    const month = amounts.get(key) ?? { money: NO_AMOUNTS, moved: NO_AMOUNTS }
+    const side = group.key.transfer ? 'moved' : 'money'
+    const field = group.key.direction === 'credit' ? 'received' : 'spent'
+    amounts.set(key, { ...month, [side]: { ...month[side], [field]: group.sum.amount } })
   }
   return amounts
 }
 
-function flowChartOf(months: CalendarMonth[], groups: TransactionGroup[], currency: string, transfer: boolean, labels?: FlowLabels): FlowChart | null {
-  if (!groups.some((group) => group.key.transfer === transfer)) return null
-  const amounts = amountsByMonth(groups, transfer)
-  return { columns: months.map((month, index) => monthColumnOf(month, amounts.get(monthKey(month)) ?? { received: ZERO, spent: ZERO }, currency, index === months.length - 1, labels)) }
-}
-
 export function moneyInAndOutOf(months: CalendarMonth[], groups: TransactionGroup[], currency: string): FlowChart | null {
-  return flowChartOf(months, groups, currency, false)
-}
-
-export function movedBetweenAccountsOf(months: CalendarMonth[], groups: TransactionGroup[], currency: string): FlowChart | null {
-  return flowChartOf(months, groups, currency, true, transferLabels)
+  if (groups.length === 0) return null
+  const amounts = amountsByMonth(groups)
+  const hasMoves = groups.some((group) => group.key.transfer)
+  const columns = months.map((month, index) => {
+    const { money, moved } = amounts.get(monthKey(month)) ?? { money: NO_AMOUNTS, moved: NO_AMOUNTS }
+    return monthColumnOf(month, money, currency, index === months.length - 1, undefined, hasMoves ? moved : undefined)
+  })
+  return { columns, hasMoves }
 }
 
 export function accountChartsOf(chosen: AccountChart, available: AvailableCharts): AccountCharts {
-  const options = accountCharts.filter(({ value }) => value === 'flows' || available[value])
+  const options = accountCharts.filter(({ value }) => value === 'flows' || available.balance)
   const first = available.balance ? 'balance' : 'flows'
   return { options, shown: options.some((option) => option.value === chosen) ? chosen : first }
 }

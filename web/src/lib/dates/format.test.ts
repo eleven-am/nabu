@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { IsoDate, IsoDateTime } from '@/lib/contract/types'
-import { daysBetween, formatDate, formatDateTime, formatDateTimeSpan, formatDay, formatLocalDay, formatRelativeDay, formatTime, localDayIso } from './format'
+import { daysBetween, formatDate, formatDateTime, formatDateTimeSpan, formatDay, formatElapsed, formatLocalDay, formatRelativeDay, formatTime, localDayIso } from './format'
 
 const date = (value: string) => value as IsoDate
 const localNow = (hour: number) => new Date(2026, 11, 5, hour, 30).getTime()
@@ -51,5 +51,21 @@ describe('formatDateTimeSpan', () => {
 
   it('names both moments when the span crosses midnight', () => {
     expect(formatDateTimeSpan(local(10, 22), local(11, 6))).toBe(`${formatDateTime(local(10, 22))} – ${formatDateTime(local(11, 6))}`)
+  })
+})
+
+describe('formatElapsed', () => {
+  const now = Date.parse('2026-12-09T11:00:00Z')
+
+  it('reads a timestamp a few seconds ahead of the clock as just now', () => {
+    expect(formatElapsed('2026-12-09T11:00:10Z', now)).toBe('just now')
+  })
+
+  it('leaves past times as relative phrases', () => {
+    expect(formatElapsed('2026-12-09T08:00:00Z', now)).toBe('3 hours ago')
+  })
+
+  it('leaves genuinely future times as relative phrases', () => {
+    expect(formatElapsed('2026-12-09T11:05:00Z', now)).toBe('in 5 minutes')
   })
 })

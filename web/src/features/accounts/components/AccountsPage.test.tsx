@@ -12,7 +12,7 @@ function account(id: string, name: string, balance: string | null): AccountView 
   return { id, name, ibanTail: '•• 1234', currency: 'EUR', balanceReported: true, balance: balance as DecimalString | null, trace, gapNotice: null }
 }
 
-const debitCard: AccountView = { id: 'debit', name: 'Debit Card', ibanTail: '•• 9876', currency: 'EUR', balanceReported: false, balance: null, trace: [], gapNotice: null }
+const debitCard: AccountView = { id: 'debit', name: 'Debit Card', ibanTail: '•• 9876', currency: 'EUR', balanceReported: false, balance: null, trace: ['0', '0'] as DecimalString[], gapNotice: null }
 
 function bank(id: string, name: string, accounts: AccountView[]): BankGroupView {
   return { id, name, country: 'FR', access: { validUntil: null, until: '1 March', ending: false, ended: false }, accounts }
@@ -81,11 +81,14 @@ describe('AccountsPage', () => {
     }
   })
 
-  it('draws no sparkline and no amount for an account whose bank reports no real balance', async () => {
+  it('draws a flat sparkline and no amount for an account whose bank reports no real balance', async () => {
     await renderAccounts()
     const row = screen.getByText('Debit Card').closest('li') as HTMLElement
     const { sparkline, amount } = columnsOf(row)
-    expect(sparkline.querySelector('svg')).toBeNull()
+    const line = sparkline.querySelector('svg path[stroke]') as SVGPathElement
+    expect(line).toBeTruthy()
+    const heights = new Set([...(line.getAttribute('d') ?? '').matchAll(/,(-?[\d.]+)/g)].map((match) => match[1]))
+    expect(heights.size).toBe(1)
     expect(amount.textContent).toBe('')
     expect(screen.getByText('•• 9876')).toBeTruthy()
   })
