@@ -12,7 +12,7 @@ function account(id: string, name: string, balance: string | null): AccountView 
   return { id, name, ibanTail: '•• 1234', currency: 'EUR', balanceReported: true, balance: balance as DecimalString | null, trace, gapNotice: null }
 }
 
-const debitCard: AccountView = { id: 'debit', name: 'Debit Card', ibanTail: '•• 9876', currency: 'EUR', balanceReported: false, balance: null, trace: ['0', '0'] as DecimalString[], gapNotice: null }
+const debitCard: AccountView = { id: 'debit', name: 'Debit Card', ibanTail: '•• 9876', currency: 'EUR', balanceReported: false, balance: null, trace: [], gapNotice: null }
 
 function bank(id: string, name: string, accounts: AccountView[]): BankGroupView {
   return { id, name, country: 'FR', access: { validUntil: null, until: '1 March', ending: false, ended: false }, accounts }

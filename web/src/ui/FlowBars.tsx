@@ -35,7 +35,7 @@ export function FlowBars({ columns, height = 180, onSelect }: { columns: FlowCol
             />
             {column.moved === undefined ? null : (
               <span
-                className={cx('rise w-[38%] max-w-3 rounded-t-[2px] transition-colors', column.active ? 'bg-accent' : 'bg-accent/35 group-hover:bg-accent/60')}
+                className={cx('rise w-[38%] max-w-3 rounded-t-[2px] transition-colors', column.active ? 'bg-ink-3' : 'bg-ink-3/35 group-hover:bg-ink-3/60')}
                 style={{ height: `${(column.moved / peak) * 100}%`, animationDelay: `${index * 30 + 30}ms` }}
               />
             )}

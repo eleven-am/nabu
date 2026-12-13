@@ -27,7 +27,7 @@ function FlowLegend({ hasMoves }: { hasMoves: boolean }) {
   const entries = [
     { label: 'Money in', swatch: 'bg-inflow' },
     { label: 'Money out', swatch: 'bg-ink' },
-    ...(hasMoves ? [{ label: 'Between your accounts', swatch: 'bg-accent' }] : []),
+    ...(hasMoves ? [{ label: 'Between your accounts', swatch: 'bg-ink-3' }] : []),
   ]
   return (
     <ul className="mt-3 flex gap-4 text-[11px] text-ink-3">
