@@ -27,7 +27,7 @@ type ClaimNames struct {
 func (n ClaimNames) Identity(issuer string, claims map[string]any) store.ExternalIdentity {
 	subject := TextClaim(claims[subjectClaim])
 	scopes, _ := ListClaim(claims[n.Scope])
-	groups, _ := ListClaim(claims[n.Groups])
+	groups, groupsStated := ListClaim(claims[n.Groups])
 	verified, _ := claims[verifiedClaim].(bool)
 	return store.ExternalIdentity{
 		Issuer:        issuer,
@@ -36,6 +36,7 @@ func (n ClaimNames) Identity(issuer string, claims map[string]any) store.Externa
 		EmailVerified: verified,
 		Name:          TextClaim(claims[n.Name]),
 		Groups:        groups,
+		GroupsStated:  groupsStated,
 		Scopes:        scopes,
 		Unscoped:      n.Scope == "",
 		Machine:       isMachine(claims, subject),

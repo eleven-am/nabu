@@ -281,6 +281,7 @@ func TestSetupStatusReportsTheAuthMode(t *testing.T) {
 func knownExternal(t *testing.T, env *storetest.Env, identity store.ExternalIdentity) (store.Principal, error) {
 	t.Helper()
 	identity.Scopes, identity.Unscoped = []string{"nabu:write"}, false
+	identity.GroupsStated = identity.Groups != nil
 	return store.SignInKnownExternal(context.Background(), env.System, env.Deps, identity, store.SurfaceMCP)
 }
 
