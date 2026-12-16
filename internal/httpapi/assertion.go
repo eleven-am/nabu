@@ -78,18 +78,14 @@ func (h *host) assertedPrincipal(r *http.Request, surface store.ExternalSurface)
 	if err != nil {
 		return store.Principal{}, store.Credential{}, err
 	}
-	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: h.assertionExpiry(identity)}, nil
+	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: h.assertionExpiry(r, identity)}, nil
 }
 
-func (h *host) assertionExpiry(identity store.ExternalIdentity) time.Time {
-	return minTime(identity.ValidUntil, h.deps.Now().Add(h.proxy.SocketLifetime))
-}
-
-func minTime(a, b time.Time) time.Time {
-	if a.Before(b) {
-		return a
+func (h *host) assertionExpiry(r *http.Request, identity store.ExternalIdentity) time.Time {
+	if isLiveUpgrade(r) {
+		return h.deps.Now().Add(h.proxy.SocketLifetime)
 	}
-	return b
+	return identity.ValidUntil
 }
 
 func (h *host) assertedMCPVerifier() auth.TokenVerifier {

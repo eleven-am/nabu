@@ -1,12 +1,12 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "physical_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-  "contractFingerprint": "a3b135f8989fd11a9a1897a4f3e09d8e644c395250c6daf560f30d61b4b0b587",
+  "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+  "contractFingerprint": "127fb67c39a43868c89a391e274e0eabfe34c895b247063373576dfe386c71c7",
   "provider": "sqlite",
-  "physicalFingerprint": "9c2e3606ca7a70f750a7cba29b424b1fff746a060493d90455d7cfc7ae181e19",
+  "physicalFingerprint": "332bd307144e039af7cf6e9c1c3007d6b0ccecfe36402ec9030c2a3efe9c96ea",
   "systemFingerprint": "d6708a47301ee066206197e42da408ead766812d75190dbd32b281392c80245e",
-  "generationDigest": "01d236c6f74b51a531d1e70383042ac7907628047839de34d72828e1c5042990",
+  "generationDigest": "c5620458f33d4d160d00b54955ad88427dc66f17a87a68d4d6d12c8147b6e5ca",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -24879,9 +24879,51 @@
             "RequiredCapabilities": null
           },
           {
+            "ID": "5ea78a919567dd872312bddbfc01ec28",
+            "Name": "external_issuer",
+            "Ordinal": 6,
+            "Storage": {
+              "Kind": "sqlite.text",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 512,
+              "Symbol": null
+            },
+            "Nullable": true,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "5de0a351779f88bbfab15d824715556e",
+            "Name": "external_subject",
+            "Ordinal": 7,
+            "Storage": {
+              "Kind": "sqlite.text",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 255,
+              "Symbol": null
+            },
+            "Nullable": true,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
             "ID": "91d32cafb6747d9a44ce723d6f5fcd46",
             "Name": "created_at",
-            "Ordinal": 6,
+            "Ordinal": 8,
             "Storage": {
               "Kind": "sqlite.integer",
               "Precision": 0,
@@ -24902,7 +24944,7 @@
           {
             "ID": "840935b8389f60a6e309e78a3d5bfbf3",
             "Name": "updated_at",
-            "Ordinal": 7,
+            "Ordinal": 9,
             "Storage": {
               "Kind": "sqlite.integer",
               "Precision": 0,
@@ -24943,6 +24985,15 @@
             "Name": "uq_users_username",
             "Columns": [
               "0389d32fa602075b2f5a84cb4bc34392"
+            ],
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "ae4f12cc63d8a2ddafaa1c744b553842",
+            "Name": "uq_users_external_identity",
+            "Columns": [
+              "5ea78a919567dd872312bddbfc01ec28",
+              "5de0a351779f88bbfab15d824715556e"
             ],
             "RequiredCapabilities": null
           }
@@ -25042,6 +25093,65 @@
                   "Literal": {
                     "kind": "integer",
                     "canonical": "254"
+                  },
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "7e6f27e08f4d27b3b776d9a0be43b4b9",
+            "Name": "ck_users_external_subject_string_length_7e6f27e08f",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.max-length",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.text",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 255,
+                    "Symbol": null
+                  },
+                  "Nullable": true,
+                  "Symbol": null,
+                  "Column": "5de0a351779f88bbfab15d824715556e",
+                  "Literal": null,
+                  "Operands": []
+                },
+                {
+                  "Kind": "literal",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": null,
+                  "Literal": {
+                    "kind": "integer",
+                    "canonical": "255"
                   },
                   "Operands": []
                 }
@@ -25178,6 +25288,65 @@
                   "Literal": {
                     "kind": "integer",
                     "canonical": "2147483647"
+                  },
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "b3dea6d6abd89c6ddd467b0c7d7583b5",
+            "Name": "ck_users_external_issuer_string_length_b3dea6d6ab",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.max-length",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.text",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 512,
+                    "Symbol": null
+                  },
+                  "Nullable": true,
+                  "Symbol": null,
+                  "Column": "5ea78a919567dd872312bddbfc01ec28",
+                  "Literal": null,
+                  "Operands": []
+                },
+                {
+                  "Kind": "literal",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": null,
+                  "Literal": {
+                    "kind": "integer",
+                    "canonical": "512"
                   },
                   "Operands": []
                 }

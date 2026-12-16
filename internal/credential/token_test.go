@@ -247,3 +247,47 @@ func TestTokenReportsTheSameWholeSecondExpiryItCarries(t *testing.T) {
 		t.Fatalf("token reports expiry %v, carries %v", token.ExpiresAt, claims.ExpiresAt)
 	}
 }
+
+func TestAnExternalSessionRecordsItsSignInAndNeverOutlivesTheMaximumAge(t *testing.T) {
+	now := testNow
+	issuer := newTestIssuer(t, testSecret, func() time.Time { return now })
+	signedInAt := now
+
+	first, err := issuer.IssueExternalSession("user-1", 3, signedInAt, 90*time.Minute)
+	if err != nil {
+		t.Fatalf("IssueExternalSession: %v", err)
+	}
+	now = now.Add(50 * time.Minute)
+	renewed, err := issuer.IssueExternalSession("user-1", 3, signedInAt, 90*time.Minute)
+	if err != nil {
+		t.Fatalf("IssueExternalSession: %v", err)
+	}
+	claims, err := issuer.Parse(renewed.Value)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+
+	if !first.ExpiresAt.Equal(signedInAt.Add(time.Hour)) {
+		t.Fatalf("first session expires %s, want one hour after sign-in", first.ExpiresAt)
+	}
+	if !renewed.ExpiresAt.Equal(signedInAt.Add(90 * time.Minute)) {
+		t.Fatalf("renewed session expires %s, want the maximum age after sign-in", renewed.ExpiresAt)
+	}
+	if !claims.ExternalSignInAt.Equal(signedInAt) {
+		t.Fatalf("sign-in time %s, want %s", claims.ExternalSignInAt, signedInAt)
+	}
+}
+
+func TestABuiltinTokenCarriesNoExternalSignIn(t *testing.T) {
+	issuer := newTestIssuer(t, testSecret, func() time.Time { return testNow })
+	token, err := issuer.Issue("user-1", 1)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+
+	claims, err := issuer.Parse(token.Value)
+
+	if err != nil || !claims.ExternalSignInAt.IsZero() {
+		t.Fatalf("claims %+v, err %v", claims, err)
+	}
+}

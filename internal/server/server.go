@@ -24,10 +24,10 @@ import (
 	"github.com/eleven-am/nabu/internal/notify"
 	"github.com/eleven-am/nabu/internal/oauth"
 	"github.com/eleven-am/nabu/internal/oidc"
-	"github.com/eleven-am/nabu/internal/proxyauth"
 	"github.com/eleven-am/nabu/internal/publicaddress"
 	"github.com/eleven-am/nabu/internal/secrets"
 	"github.com/eleven-am/nabu/internal/store"
+	"github.com/eleven-am/nabu/internal/tokenidentity"
 	"github.com/eleven-am/nabu/internal/webui"
 )
 
@@ -217,7 +217,7 @@ func (p *process) externalAuthentication(ctx context.Context) (httpapi.Assertion
 	client := &http.Client{Timeout: issuerHTTPTimeout}
 	switch p.cfg.Auth.Mode {
 	case config.AuthProxy:
-		verifier, err := proxyauth.New(ctx, p.cfg.Proxy, client, p.deps.Now)
+		verifier, err := tokenidentity.New(ctx, proxyIdentitySettings(p.cfg.Proxy), client, p.deps.Now)
 		if err != nil {
 			return nil, nil, fmt.Errorf("prepare proxy authentication: %w", err)
 		}
@@ -226,6 +226,20 @@ func (p *process) externalAuthentication(ctx context.Context) (httpapi.Assertion
 		return p.oidcAuthentication(ctx, client)
 	default:
 		return nil, nil, nil
+	}
+}
+
+func proxyIdentitySettings(proxy config.Proxy) tokenidentity.Settings {
+	return tokenidentity.Settings{
+		Issuer:    proxy.Issuer,
+		Audience:  proxy.Audience,
+		TokenType: proxy.TokenType,
+		Claims: tokenidentity.ClaimNames{
+			Email:  proxy.EmailClaim,
+			Name:   proxy.NameClaim,
+			Groups: proxy.GroupsClaim,
+			Scope:  proxy.ScopeClaim,
+		},
 	}
 }
 

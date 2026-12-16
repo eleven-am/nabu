@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/eleven-am/golem/go/golem"
 	"github.com/stretchr/testify/require"
@@ -25,7 +26,7 @@ func externalEnv(t *testing.T, auth config.Auth) *storetest.Env {
 }
 
 func externalPerson(subject, email string) store.ExternalIdentity {
-	return store.ExternalIdentity{Issuer: externalIssuer, Subject: subject, Email: email, EmailVerified: true, Name: "Ada Lovelace"}
+	return store.ExternalIdentity{Issuer: externalIssuer, Subject: subject, Email: email, EmailVerified: true, Name: "Ada Lovelace", Unscoped: true}
 }
 
 func signInExternal(t *testing.T, env *storetest.Env, identity store.ExternalIdentity) (store.Principal, error) {
@@ -201,24 +202,25 @@ func TestScopesMapToTheCredentialScope(t *testing.T) {
 	env := externalEnv(t, externalAuth())
 	cases := map[string]struct {
 		scopes   []string
-		asserted bool
+		unscoped bool
 		surface  store.ExternalSurface
 		want     store.Scope
 		refused  bool
 	}{
-		"write implies read and write": {scopes: []string{"nabu:write", "nabu:read"}, asserted: true, surface: store.SurfaceMCP, want: store.ScopeReadWrite},
-		"write alone":                  {scopes: []string{"nabu:write"}, asserted: true, surface: store.SurfaceMCP, want: store.ScopeReadWrite},
-		"read alone":                   {scopes: []string{"nabu:read"}, asserted: true, surface: store.SurfaceAPI, want: store.ScopeRead},
-		"no scope claim for the api":   {surface: store.SurfaceAPI, want: store.ScopeReadWrite},
-		"no scope claim for mcp":       {surface: store.SurfaceMCP, refused: true},
-		"unrelated scopes for the api": {scopes: []string{"openid"}, asserted: true, surface: store.SurfaceAPI, refused: true},
-		"empty scope claim for mcp":    {asserted: true, surface: store.SurfaceMCP, refused: true},
+		"write implies read and write": {scopes: []string{"nabu:write", "nabu:read"}, surface: store.SurfaceMCP, want: store.ScopeReadWrite},
+		"write alone":                  {scopes: []string{"nabu:write"}, surface: store.SurfaceMCP, want: store.ScopeReadWrite},
+		"read alone":                   {scopes: []string{"nabu:read"}, surface: store.SurfaceAPI, want: store.ScopeRead},
+		"absent scope claim for api":   {surface: store.SurfaceAPI, refused: true},
+		"absent scope claim for mcp":   {surface: store.SurfaceMCP, refused: true},
+		"unrelated scopes for the api": {scopes: []string{"openid"}, surface: store.SurfaceAPI, refused: true},
+		"no scope claim for the api":   {unscoped: true, surface: store.SurfaceAPI, want: store.ScopeReadWrite},
+		"no scope claim for mcp":       {unscoped: true, surface: store.SurfaceMCP, refused: true},
 	}
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			identity := externalPerson("sub-1", "ada@example.test")
-			identity.Scopes, identity.ScopesAsserted = c.scopes, c.asserted
+			identity.Scopes, identity.Unscoped = c.scopes, c.unscoped
 
 			principal, err := store.SignInExternal(context.Background(), env.System, env.Deps, identity, c.surface)
 
@@ -274,4 +276,115 @@ func TestSetupStatusReportsTheAuthMode(t *testing.T) {
 	require.NotNil(t, status.SignOutURL)
 	require.Equal(t, "https://idp.test/sign-out", *status.SignOutURL)
 	require.False(t, status.NeedsAdmin)
+}
+
+func knownExternal(t *testing.T, env *storetest.Env, identity store.ExternalIdentity) (store.Principal, error) {
+	t.Helper()
+	identity.Scopes, identity.Unscoped = []string{"nabu:write"}, false
+	return store.SignInKnownExternal(context.Background(), env.System, env.Deps, identity, store.SurfaceMCP)
+}
+
+func TestAKnownExternalIdentityWithoutGroupsIsRefusedWhenAGroupIsRequired(t *testing.T) {
+	auth := externalAuth()
+	auth.RequiredGroup = "nabu-users"
+	env := externalEnv(t, auth)
+	member := externalPerson("sub-1", "ada@example.test")
+	member.Groups = []string{"nabu-users"}
+	_, err := signInExternal(t, env, member)
+	require.NoError(t, err)
+
+	member.Groups = nil
+	_, absent := knownExternal(t, env, member)
+	member.Groups = []string{"other"}
+	_, outside := knownExternal(t, env, member)
+
+	require.ErrorIs(t, absent, store.ErrExternalAccessDenied)
+	require.ErrorIs(t, outside, store.ErrExternalAccessDenied)
+}
+
+func TestAKnownExternalIdentityHasItsAdminRoleSynced(t *testing.T) {
+	env := externalEnv(t, externalAuth())
+	person := externalPerson("sub-1", "ada@example.test")
+	person.Groups = []string{"nabu-admins"}
+	first, err := signInExternal(t, env, person)
+	require.NoError(t, err)
+	require.Equal(t, store.RoleAdmin, externalRowOf(t, env, first.UserID).role)
+
+	person.Groups = []string{"staff"}
+	_, err = knownExternal(t, env, person)
+	require.NoError(t, err)
+	require.Equal(t, store.RoleMember, externalRowOf(t, env, first.UserID).role)
+
+	person.Groups = []string{"nabu-admins"}
+	_, err = knownExternal(t, env, person)
+	require.NoError(t, err)
+	require.Equal(t, store.RoleAdmin, externalRowOf(t, env, first.UserID).role)
+}
+
+func oidcAuth() config.Auth {
+	return config.Auth{Mode: config.AuthOIDC, ReadScope: "nabu:read", WriteScope: "nabu:write", ExternalIssuer: externalIssuer, SessionMaxAge: 12 * time.Hour}
+}
+
+func authenticateSession(t *testing.T, env *storetest.Env, token store.AccessToken) (store.Principal, store.Credential, error) {
+	t.Helper()
+	return store.AuthenticateBearer(context.Background(), env.System, env.Deps, token.Token)
+}
+
+func signedInExternally(t *testing.T, env *storetest.Env) (store.Principal, store.AccessToken) {
+	t.Helper()
+	principal, err := signInExternal(t, env, externalPerson("sub-1", "ada@example.test"))
+	require.NoError(t, err)
+	token, err := store.StartExternalBrowserSession(context.Background(), env.System, env.Deps, principal.UserID)
+	require.NoError(t, err)
+	return principal, token
+}
+
+func TestInOidcModeOnlySessionsFromTheSignInAreAccepted(t *testing.T) {
+	env := externalEnv(t, oidcAuth())
+	principal, issued := signedInExternally(t, env)
+	builtin, err := env.Deps.Tokens.Issue(principal.UserID.String(), 0)
+	require.NoError(t, err)
+
+	_, _, accepted := authenticateSession(t, env, issued)
+	_, _, refused := authenticateSession(t, env, store.AccessToken{Token: builtin.Value})
+
+	require.NoError(t, accepted)
+	require.ErrorIs(t, refused, store.ErrCredentialRejected)
+}
+
+func TestInOidcModeASessionOfAnUnlinkedUserIsRefused(t *testing.T) {
+	env := externalEnv(t, oidcAuth())
+	local := env.AddUser(t, "local", store.RoleMember)
+	token, err := store.StartExternalBrowserSession(context.Background(), env.System, env.Deps, local.ID)
+	require.NoError(t, err)
+
+	_, _, err = authenticateSession(t, env, token)
+
+	require.ErrorIs(t, err, store.ErrCredentialRejected)
+}
+
+func TestAnExternalSessionCannotBeRenewedPastTheMaximumAge(t *testing.T) {
+	env := externalEnv(t, oidcAuth())
+	principal, issued := signedInExternally(t, env)
+	maxAge := env.Deps.Auth.SessionMaxAge
+	start := env.Clock.Now()
+	renewals := 0
+	for env.Clock.Now().Before(start.Add(maxAge + 2*time.Hour)) {
+		env.Clock.Advance(40 * time.Minute)
+		sessionPrincipal, credential, err := authenticateSession(t, env, issued)
+		if err != nil {
+			require.ErrorIs(t, err, store.ErrCredentialRejected)
+			require.GreaterOrEqual(t, env.Clock.Now().Sub(start), maxAge)
+			require.Positive(t, renewals)
+			return
+		}
+		renewed, due, err := store.RenewBrowserSession(env.Deps, sessionPrincipal, credential)
+		require.NoError(t, err)
+		if due {
+			renewals++
+			require.False(t, renewed.ExpiresAt.After(start.Add(maxAge)), "renewed to %s", renewed.ExpiresAt)
+			issued = renewed
+		}
+	}
+	require.Fail(t, "the session outlived its maximum age", "user %s", principal.UserID)
 }

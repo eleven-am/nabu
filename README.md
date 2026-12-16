@@ -171,7 +171,9 @@ With `oidc` or `proxy`, nabu's password sign-in, sign-up, invites, API keys and 
 | `NABU_MCP_READ_SCOPE` | Scope an AI assistant's token needs to read. | `nabu:read` |
 | `NABU_MCP_WRITE_SCOPE` | Scope it needs to change things (categorise, tabs). | `nabu:write` |
 
-The first time someone signs in, nabu matches them to an existing account by their verified email address; otherwise it creates one. Accounts from before you switched keep their banks and history.
+The first time someone signs in, nabu matches them to an existing account by their verified email address; otherwise it creates one. An email only counts as verified when the provider's token says `email_verified: true`; a token without that claim is treated as unverified. Accounts from before you switched keep their banks and history.
+
+Each account is linked to the issuer it signed in through (`NABU_OIDC_ISSUER` or `NABU_PROXY_ISSUER`). If you change the issuer address, people linked to the old one can no longer sign in, so treat it as fixed.
 
 ### OpenID Connect (`oidc`)
 
@@ -179,6 +181,7 @@ In your provider, create an OIDC application for nabu with:
 
 - **Redirect (callback) URL:** `<NABU_PUBLIC_URL>/v1/auth/oidc/callback`, for example `https://nabu.example.com/v1/auth/oidc/callback`.
 - **Scopes:** `openid`, `profile` and `email`, plus `groups` if you use the group settings above.
+- **Post-logout redirect URI:** `<NABU_PUBLIC_URL>/`, for example `https://nabu.example.com/`, so **Sign out** can bring people back to nabu.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -188,6 +191,7 @@ In your provider, create an OIDC application for nabu with:
 | `NABU_OIDC_SCOPES` | Scopes nabu asks for, space or comma separated. Must include `openid`. | `openid profile email groups` |
 | `NABU_OIDC_GROUPS_CLAIM` | Token claim that lists the person's groups. | `groups` |
 | `NABU_OIDC_PROVIDER_NAME` | Name on the button: "Sign in with ...". | `single sign-on` |
+| `NABU_OIDC_SESSION_MAX_AGE` | The longest a browser stays signed in, counted from the moment of sign-in (between `1m` and `720h`). After it, nabu sends people back to the sign-in button, which signs them straight in again if their provider session is still alive. Groups and the admin role are re-read at every sign-in. | `12h` |
 
 If sign-in fails, nabu returns to its sign-in page with a short reason, for example that your account isn't allowed to use nabu.
 
@@ -205,9 +209,9 @@ nabu sits behind a gateway that authenticates people and adds a signed JWT to ev
 | `NABU_PROXY_EMAIL_CLAIM` | Claim holding the person's email. | `email` |
 | `NABU_PROXY_NAME_CLAIM` | Claim holding their display name. | `name` |
 | `NABU_PROXY_GROUPS_CLAIM` | Claim listing their groups. | `groups` |
-| `NABU_PROXY_SCOPE_CLAIM` | Claim listing the scopes an AI assistant's token was granted. | `scope` |
+| `NABU_PROXY_SCOPE_CLAIM` | Claim listing the scopes the token was granted. Set it to nothing (`NABU_PROXY_SCOPE_CLAIM=`) if your gateway has no scope claim. | `scope` |
 | `NABU_PROXY_SIGN_OUT_URL` | Where **Sign out** sends people, normally the gateway's logout address. | none: back to the front page |
-| `NABU_PROXY_AUTHORIZATION_SERVER` | The authorization server AI assistants should get their tokens from. | none |
+| `NABU_PROXY_AUTHORIZATION_SERVER` | The authorization server AI assistants should get their tokens from. Leave it unset when the gateway serves the protected-resource metadata itself, as an isis-style gateway does. | none |
 | `NABU_PROXY_SOCKET_LIFETIME` | How long a live-updates connection stays open before the gateway session is checked again (minimum `1m`). | `10m` |
 
 If the gateway session ends while nabu is open, nabu reloads the page once so the gateway can send you to sign in. If you are still signed out after that, it stops and shows a **Reload** button instead of looping.
@@ -222,7 +226,12 @@ NABU_PROXY_ISSUER=https://auth.example/application/o/nabu/
 NABU_PROXY_AUDIENCE=<the provider's client ID>
 ```
 
-The issuer needs its trailing slash. For AI assistants, add a scope property mapping to the provider that puts `nabu:read` and `nabu:write` in the token's `scope` claim.
+The issuer needs its trailing slash. Authentik's tokens carry no `scope` claim by default, so choose one of:
+
+- Set `NABU_PROXY_SCOPE_CLAIM=` (empty). Everyone your provider admits (and who is in `NABU_AUTH_REQUIRED_GROUP`, if set) gets full access in the browser, and AI assistants are refused because there is no scope to grant them.
+- Or add a scope property mapping to the provider that puts `nabu:read` and `nabu:write` in the token's `scope` claim. People get what the claim grants, and AI assistants work.
+
+**How the scope claim is read.** While a scope claim is named (the default `scope`), a token without it grants no access at all, to the browser or to AI assistants. Only an empty `NABU_PROXY_SCOPE_CLAIM` means "this gateway has no scopes": then everyone admitted gets full access in the browser and AI assistants are refused.
 
 **Example: an isis-style gateway** that signs an assertion on each request:
 
@@ -238,7 +247,7 @@ The issuer is the gateway's origin (scheme and host, no path).
 
 ### AI assistants (MCP) with `oidc` or `proxy`
 
-nabu's own OAuth approval and API keys are off, so assistants authenticate with a token your provider issues, carrying the `nabu:read` scope (and `nabu:write` to let them change things). Each person must sign in to nabu in the browser once before their assistant can act as them.
+nabu's own OAuth approval and API keys are off (keys and sessions from before you switched are refused too), so assistants authenticate with a token your provider issues, carrying the `nabu:read` scope (and `nabu:write` to let them change things). Each person must sign in to nabu in the browser once before their assistant can act as them.
 
 ## Settings
 

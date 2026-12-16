@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DataError } from './failures'
-import { signIn, signOut, signUp } from './sessionHttp'
+import { endProviderSession, signIn, signOut, signUp } from './sessionHttp'
 
 function respond(status: number, body?: unknown) {
   return new Response(body === undefined ? null : JSON.stringify(body), { status })
@@ -35,6 +35,17 @@ describe('session HTTP', () => {
     const fetchMock = stubFetch(respond(204))
     await signOut()
     expect(fetchMock).toHaveBeenCalledWith('/v1/session', { method: 'DELETE', headers: undefined, body: undefined })
+  })
+
+  it('posts to the provider sign-out route and returns the location to leave for', async () => {
+    const fetchMock = stubFetch(respond(200, { location: 'https://idp.test/end' }))
+    await expect(endProviderSession('/v1/auth/oidc/sign-out')).resolves.toBe('https://idp.test/end')
+    expect(fetchMock).toHaveBeenCalledWith('/v1/auth/oidc/sign-out', { method: 'POST', headers: undefined, body: undefined })
+  })
+
+  it('refuses a provider sign-out answer without a location', async () => {
+    stubFetch(respond(200, {}))
+    await expect(endProviderSession('/v1/auth/oidc/sign-out')).rejects.toBeInstanceOf(DataError)
   })
 
   it('shows wrong credentials as an input failure, not as an expired session', async () => {

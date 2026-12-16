@@ -1,4 +1,4 @@
-package proxyauth_test
+package tokenidentity_test
 
 import (
 	"context"
@@ -16,8 +16,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 
-	"github.com/eleven-am/nabu/internal/config"
-	"github.com/eleven-am/nabu/internal/proxyauth"
+	"github.com/eleven-am/nabu/internal/tokenidentity"
 )
 
 const (
@@ -59,17 +58,16 @@ func newIdP(t *testing.T) *idp {
 	return provider
 }
 
-func (p *idp) settings() config.Proxy {
-	return config.Proxy{
+func (p *idp) settings() tokenidentity.Settings {
+	return tokenidentity.Settings{
 		Issuer: p.issuer, Audience: audience,
-		EmailClaim: "email", NameClaim: "name", GroupsClaim: "groups", ScopeClaim: "scope",
-		SocketLifetime: 10 * time.Minute,
+		Claims: tokenidentity.ClaimNames{Email: "email", Name: "name", Groups: "groups", Scope: "scope"},
 	}
 }
 
-func (p *idp) verifier(t *testing.T, settings config.Proxy) *proxyauth.Verifier {
+func (p *idp) verifier(t *testing.T, settings tokenidentity.Settings) *tokenidentity.Verifier {
 	t.Helper()
-	verifier, err := proxyauth.New(t.Context(), settings, p.server.Client(), func() time.Time { return epoch })
+	verifier, err := tokenidentity.New(t.Context(), settings, p.server.Client(), func() time.Time { return epoch })
 	require.NoError(t, err)
 	return verifier
 }
@@ -110,7 +108,7 @@ func signWith(t *testing.T, key *rsa.PrivateKey, kid string, claims jwt.MapClaim
 func TestAGoodAssertionBecomesAnExternalIdentity(t *testing.T) {
 	provider := newIdP(t)
 	verifier := provider.verifier(t, provider.settings())
-	claims := provider.claims(jwt.MapClaims{"groups": []string{"staff", "nabu-admins"}, "scope": "nabu:read nabu:write"})
+	claims := provider.claims(jwt.MapClaims{"groups": []string{"staff", "nabu-admins"}, "scope": "nabu:read nabu:write", "email_verified": true})
 
 	identity, err := verifier.Verify(t.Context(), provider.sign(t, claims, nil))
 
@@ -122,7 +120,7 @@ func TestAGoodAssertionBecomesAnExternalIdentity(t *testing.T) {
 	require.Equal(t, "Ada", identity.Name)
 	require.Equal(t, []string{"staff", "nabu-admins"}, identity.Groups)
 	require.Equal(t, []string{"nabu:read", "nabu:write"}, identity.Scopes)
-	require.True(t, identity.ScopesAsserted)
+	require.False(t, identity.Unscoped)
 	require.False(t, identity.Machine)
 	require.True(t, identity.ValidUntil.Equal(epoch.Add(5*time.Minute+30*time.Second)), "valid until %s", identity.ValidUntil)
 }
@@ -148,7 +146,7 @@ func TestARejectedAssertionIsInvalid(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := verifier.Verify(context.Background(), assertion)
 
-			require.ErrorIs(t, err, proxyauth.ErrInvalidAssertion)
+			require.ErrorIs(t, err, tokenidentity.ErrInvalidToken)
 		})
 	}
 }
@@ -161,7 +159,7 @@ func TestClockLeewayAcceptsAnAssertionThatJustExpired(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = verifier.Verify(t.Context(), provider.sign(t, provider.claims(jwt.MapClaims{"exp": epoch.Add(-40 * time.Second).Unix()}), nil))
-	require.ErrorIs(t, err, proxyauth.ErrInvalidAssertion)
+	require.ErrorIs(t, err, tokenidentity.ErrInvalidToken)
 }
 
 func TestTheTokenTypeIsCheckedOnlyWhenConfigured(t *testing.T) {
@@ -178,7 +176,7 @@ func TestTheTokenTypeIsCheckedOnlyWhenConfigured(t *testing.T) {
 	_, err = verifier.Verify(t.Context(), typed)
 	require.NoError(t, err)
 	_, err = verifier.Verify(t.Context(), untyped)
-	require.ErrorIs(t, err, proxyauth.ErrInvalidAssertion)
+	require.ErrorIs(t, err, tokenidentity.ErrInvalidToken)
 	_, err = verifier.Verify(t.Context(), provider.sign(t, provider.claims(nil), map[string]any{"typ": "application/AT+JWT"}))
 	require.NoError(t, err, "a media type may be written with its application/ prefix in any case")
 }
@@ -186,7 +184,7 @@ func TestTheTokenTypeIsCheckedOnlyWhenConfigured(t *testing.T) {
 func TestCustomClaimNamesAndListShapesAreRead(t *testing.T) {
 	provider := newIdP(t)
 	settings := provider.settings()
-	settings.EmailClaim, settings.NameClaim, settings.GroupsClaim, settings.ScopeClaim = "mail", "display", "roles", "scp"
+	settings.Claims = tokenidentity.ClaimNames{Email: "mail", Name: "display", Groups: "roles", Scope: "scp"}
 	verifier := provider.verifier(t, settings)
 	cases := map[string]struct {
 		roles any
@@ -209,23 +207,51 @@ func TestCustomClaimNamesAndListShapesAreRead(t *testing.T) {
 			require.Equal(t, "Grace", identity.Name)
 			require.Equal(t, c.want, identity.Groups)
 			require.Equal(t, c.scope, identity.Scopes)
-			require.True(t, identity.ScopesAsserted)
+			require.False(t, identity.Unscoped)
 		})
 	}
 }
 
-func TestAMissingScopeClaimIsNotAnEmptyOne(t *testing.T) {
+func TestAnAbsentScopeClaimGrantsNoScopes(t *testing.T) {
 	provider := newIdP(t)
 	verifier := provider.verifier(t, provider.settings())
 
-	absent, err := verifier.Verify(t.Context(), provider.sign(t, provider.claims(nil), nil))
-	require.NoError(t, err)
-	empty, err := verifier.Verify(t.Context(), provider.sign(t, provider.claims(jwt.MapClaims{"scope": ""}), nil))
-	require.NoError(t, err)
+	identity, err := verifier.Verify(t.Context(), provider.sign(t, provider.claims(nil), nil))
 
-	require.False(t, absent.ScopesAsserted)
-	require.True(t, empty.ScopesAsserted)
-	require.Empty(t, empty.Scopes)
+	require.NoError(t, err)
+	require.Empty(t, identity.Scopes)
+	require.False(t, identity.Unscoped)
+}
+
+func TestWithoutAConfiguredScopeClaimTheIdentityIsUnscoped(t *testing.T) {
+	provider := newIdP(t)
+	settings := provider.settings()
+	settings.Claims.Scope = ""
+	verifier := provider.verifier(t, settings)
+
+	identity, err := verifier.Verify(t.Context(), provider.sign(t, provider.claims(jwt.MapClaims{"scope": "nabu:write"}), nil))
+
+	require.NoError(t, err)
+	require.True(t, identity.Unscoped)
+	require.Empty(t, identity.Scopes)
+}
+
+func TestEmailIsVerifiedOnlyWhenTheTokenSaysSo(t *testing.T) {
+	provider := newIdP(t)
+	verifier := provider.verifier(t, provider.settings())
+	cases := map[string]struct {
+		claim any
+		want  bool
+	}{"absent": {nil, false}, "false": {false, false}, "true": {true, true}}
+
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			identity, err := verifier.Verify(t.Context(), provider.sign(t, provider.claims(jwt.MapClaims{"email_verified": c.claim}), nil))
+
+			require.NoError(t, err)
+			require.Equal(t, c.want, identity.EmailVerified)
+		})
+	}
 }
 
 func TestMachineAssertionsAreMarked(t *testing.T) {
@@ -276,7 +302,7 @@ func TestAnUndiscoverableIssuerFailsToStart(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			break_()
 
-			_, err := proxyauth.New(t.Context(), settings, provider.server.Client(), func() time.Time { return epoch })
+			_, err := tokenidentity.New(t.Context(), settings, provider.server.Client(), func() time.Time { return epoch })
 
 			require.Error(t, err)
 		})
@@ -300,7 +326,7 @@ func TestAnAssertionShapedLikeTheIsisGateIsAccepted(t *testing.T) {
 	require.Equal(t, []string{"nabu:read", "nabu:write"}, identity.Scopes)
 	require.Equal(t, []string{"family"}, identity.Groups)
 	require.False(t, identity.Machine)
-	require.True(t, identity.EmailVerified)
+	require.False(t, identity.EmailVerified)
 }
 
 func TestAnAssertionShapedLikeAnAuthentikOutpostTokenIsAccepted(t *testing.T) {
@@ -319,7 +345,7 @@ func TestAnAssertionShapedLikeAnAuthentikOutpostTokenIsAccepted(t *testing.T) {
 	second, err := verifier.Verify(t.Context(), token)
 	require.NoError(t, err)
 
-	require.False(t, first.ScopesAsserted)
+	require.Empty(t, first.Scopes)
 	require.False(t, first.EmailVerified)
 	require.Equal(t, first, second)
 }
@@ -337,7 +363,7 @@ func TestAnIssuerWithOrWithoutAPathIsDiscovered(t *testing.T) {
 			t.Cleanup(server.Close)
 			base = server.URL
 
-			_, err := proxyauth.New(t.Context(), config.Proxy{Issuer: base + path, Audience: "a"}, server.Client(), func() time.Time { return epoch })
+			_, err := tokenidentity.New(t.Context(), tokenidentity.Settings{Issuer: base + path, Audience: "a"}, server.Client(), func() time.Time { return epoch })
 
 			require.NoError(t, err)
 		})

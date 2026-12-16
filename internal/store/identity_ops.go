@@ -10,6 +10,7 @@ import (
 
 	"github.com/eleven-am/golem/go/golem"
 
+	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/credential"
 )
 
@@ -360,15 +361,30 @@ func issueAccessToken(deps Dependencies, userID golem.UUID, credentialVersion in
 	return AccessToken{Token: token.Value, ExpiresAt: token.ExpiresAt}, nil
 }
 
+func issueExternalSessionToken(deps Dependencies, userID golem.UUID, credentialVersion int32, signedInAt time.Time) (AccessToken, error) {
+	token, err := deps.Tokens.IssueExternalSession(userID.String(), credentialVersion, signedInAt, deps.Auth.SessionMaxAge)
+	if err != nil {
+		return AccessToken{}, err
+	}
+	return AccessToken{Token: token.Value, ExpiresAt: token.ExpiresAt}, nil
+}
+
 func RenewBrowserSession(deps Dependencies, principal Principal, credential Credential) (AccessToken, bool, error) {
 	if principal.Credential != CredentialJWT || !deps.Tokens.RenewalDue(credential.ExpiresAt) {
 		return AccessToken{}, false, nil
 	}
-	token, err := issueAccessToken(deps, principal.UserID, principal.CredentialVersion)
+	token, err := renewedSessionToken(deps, principal, credential)
 	if err != nil {
 		return AccessToken{}, false, err
 	}
-	return token, true, nil
+	return token, token.ExpiresAt.After(credential.ExpiresAt), nil
+}
+
+func renewedSessionToken(deps Dependencies, principal Principal, credential Credential) (AccessToken, error) {
+	if credential.ExternalSignInAt.IsZero() {
+		return issueAccessToken(deps, principal.UserID, principal.CredentialVersion)
+	}
+	return issueExternalSessionToken(deps, principal.UserID, principal.CredentialVersion, credential.ExternalSignInAt)
 }
 
 func inviteReturned() golem.Projection[Invite] {
@@ -531,7 +547,27 @@ func authenticateJWT(ctx context.Context, system System[Principal], deps Depende
 	if _, err := recheckCredential(ctx, system, principal); err != nil {
 		return Principal{}, Credential{}, err
 	}
-	return principal, Credential{Kind: CredentialJWT, ExpiresAt: claims.ExpiresAt}, nil
+	if err = requireIssuerSession(ctx, system, deps, principal.UserID, claims); err != nil {
+		return Principal{}, Credential{}, err
+	}
+	return principal, Credential{Kind: CredentialJWT, ExpiresAt: claims.ExpiresAt, ExternalSignInAt: claims.ExternalSignInAt}, nil
+}
+
+func requireIssuerSession(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID, claims credential.Claims) error {
+	if deps.Auth.Mode != config.AuthOIDC {
+		return nil
+	}
+	if claims.ExternalSignInAt.IsZero() {
+		return fmt.Errorf("%w: the session was not issued by single sign-on", ErrCredentialRejected)
+	}
+	user, found, err := system.Users.FindFirst(ctx, Users.Where(Users.ID.Eq(userID)), Users.Select(Users.ExternalIssuer))
+	if err != nil {
+		return err
+	}
+	if issuer, _ := golem.Value(user, Users.ExternalIssuer).Get(); !found || issuer != deps.Auth.ExternalIssuer {
+		return fmt.Errorf("%w: the user is not linked to the configured issuer", ErrCredentialRejected)
+	}
+	return nil
 }
 
 func authenticateAPIKey(ctx context.Context, system System[Principal], now time.Time, raw string) (Principal, Credential, error) {

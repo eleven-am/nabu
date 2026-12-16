@@ -46,9 +46,12 @@ const (
 	oidcScopesKey       = "NABU_OIDC_SCOPES"
 	oidcGroupsClaimKey  = "NABU_OIDC_GROUPS_CLAIM"
 	oidcProviderNameKey = "NABU_OIDC_PROVIDER_NAME"
+	oidcSessionMaxKey   = "NABU_OIDC_SESSION_MAX_AGE"
 
 	defaultOIDCScopes       = "openid profile email groups"
 	defaultOIDCProviderName = "single sign-on"
+	defaultOIDCSessionMax   = 12 * time.Hour
+	minOIDCSessionMax       = time.Minute
 	openIDScope             = "openid"
 )
 
@@ -61,6 +64,9 @@ type Auth struct {
 	SignInURL     string
 	SignOutURL    string
 	ProviderName  string
+
+	ExternalIssuer string
+	SessionMaxAge  time.Duration
 }
 
 func (a Auth) Builtin() bool {
@@ -98,7 +104,7 @@ func (r *reader) proxy(origin string, trusted []netip.Prefix) Proxy {
 		EmailClaim:     r.text(proxyEmailClaimKey, defaultEmailClaim),
 		NameClaim:      r.text(proxyNameClaimKey, defaultNameClaim),
 		GroupsClaim:    r.text(proxyGroupsClaimKey, defaultGroupsClaim),
-		ScopeClaim:     r.text(proxyScopeClaimKey, defaultScopeClaim),
+		ScopeClaim:     r.explicitText(proxyScopeClaimKey, defaultScopeClaim),
 		TokenType:      r.text(proxyTokenTypeKey, ""),
 		SocketLifetime: r.duration(proxySocketLifeKey, defaultSocketLife, minSocketLife),
 	}

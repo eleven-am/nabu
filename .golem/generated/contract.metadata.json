@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "contract_metadata",
   "formatVersion": 1,
-  "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-  "contractFingerprint": "a3b135f8989fd11a9a1897a4f3e09d8e644c395250c6daf560f30d61b4b0b587",
-  "generationDigest": "01d236c6f74b51a531d1e70383042ac7907628047839de34d72828e1c5042990",
+  "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+  "contractFingerprint": "127fb67c39a43868c89a391e274e0eabfe34c895b247063373576dfe386c71c7",
+  "generationDigest": "c5620458f33d4d160d00b54955ad88427dc66f17a87a68d4d6d12c8147b6e5ca",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -2297,6 +2297,22 @@
           {
             "fieldId": "37db886c5298be1630833f4537a5b907",
             "graphqlName": "passwordHash",
+            "modes": [
+              "internal",
+              "system"
+            ]
+          },
+          {
+            "fieldId": "5de0a351779f88bbfab15d824715556e",
+            "graphqlName": "externalSubject",
+            "modes": [
+              "internal",
+              "system"
+            ]
+          },
+          {
+            "fieldId": "5ea78a919567dd872312bddbfc01ec28",
+            "graphqlName": "externalIssuer",
             "modes": [
               "internal",
               "system"
@@ -17116,6 +17132,15 @@
         },
         "fields": [
           {
+            "name": "authMode",
+            "goName": "AuthMode",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": false
+            }
+          },
+          {
             "name": "mailConfigured",
             "goName": "MailConfigured",
             "type": {
@@ -17131,6 +17156,33 @@
               "kind": "scalar",
               "name": "Boolean",
               "nullable": false
+            }
+          },
+          {
+            "name": "providerName",
+            "goName": "ProviderName",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
+            }
+          },
+          {
+            "name": "signInUrl",
+            "goName": "SignInURL",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
+            }
+          },
+          {
+            "name": "signOutUrl",
+            "goName": "SignOutURL",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
             }
           }
         ]

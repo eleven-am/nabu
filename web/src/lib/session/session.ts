@@ -99,7 +99,8 @@ class SessionNotifier extends Notifier<SessionState> {
   }
 
   async signOut(): Promise<SignOutOutcome> {
-    if (this.setup !== null && this.setup.authMode !== 'builtin') return this.signOutThroughProvider(this.setup)
+    if (this.setup?.authMode === 'oidc') return this.signOutOfOidc(this.setup)
+    if (this.setup !== null && this.setup.authMode !== 'builtin') return this.signOutThroughGateway(this.setup)
     await sessionHttp.signOut()
     await this.leave('signedOut')
     this.endings.postMessage('signedOut' satisfies SessionEnding)
@@ -132,7 +133,14 @@ class SessionNotifier extends Notifier<SessionState> {
     this.scoped.add(store)
   }
 
-  private signOutThroughProvider(setup: SetupStatus): SignOutOutcome {
+  private async signOutOfOidc(setup: SetupStatus): Promise<SignOutOutcome> {
+    const location = await sessionHttp.endProviderSession(setup.signOutUrl ?? '/')
+    this.endings.postMessage('signedOut' satisfies SessionEnding)
+    leaveTo(location)
+    return 'handedToProvider'
+  }
+
+  private signOutThroughGateway(setup: SetupStatus): SignOutOutcome {
     this.endings.postMessage('signedOut' satisfies SessionEnding)
     leaveTo(setup.signOutUrl ?? '/')
     return 'handedToProvider'
