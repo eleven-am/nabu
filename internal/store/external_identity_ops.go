@@ -40,6 +40,7 @@ type ExternalIdentity struct {
 	EmailVerified bool
 	Name          string
 	Groups        []string
+	GroupsStated  bool
 	Scopes        []string
 	Unscoped      bool
 	Machine       bool
@@ -146,6 +147,7 @@ func SignInKnownExternal(ctx context.Context, system System[Principal], deps Dep
 		return Principal{}, err
 	}
 	role, roleSet := assignedRole(deps.Auth, identity)
+	roleSet = roleSet && identity.GroupsStated
 	var userID golem.UUID
 	err = system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		user, found, err := findExternalUser(ctx, tx, Users.ExternalIssuer.Eq(identity.Issuer).And(Users.ExternalSubject.Eq(identity.Subject)))

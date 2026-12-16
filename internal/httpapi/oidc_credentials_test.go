@@ -100,3 +100,15 @@ func TestAnAccessTokenSyncsTheAdminRole(t *testing.T) {
 
 	require.Equal(t, store.RoleMember, userBySubject(t, f.fixture, "sub-1").role)
 }
+
+func TestAnAccessTokenWithoutGroupsLeavesTheAdminRoleAlone(t *testing.T) {
+	f := newOIDCFixture(t, "")
+	f.env.AddUser(t, "first", store.RoleAdmin)
+	f.provider.idToken = jwt.MapClaims{"groups": []string{oidcAdminGroup}}
+	f.signedIn()
+	require.Equal(t, store.RoleAdmin, userBySubject(t, f.fixture, "sub-1").role)
+
+	f.mcpStatus(f.provider.accessToken(jwt.MapClaims{}, "at+jwt"))
+
+	require.Equal(t, store.RoleAdmin, userBySubject(t, f.fixture, "sub-1").role)
+}
