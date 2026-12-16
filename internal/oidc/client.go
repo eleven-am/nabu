@@ -13,8 +13,8 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/eleven-am/nabu/internal/config"
-	"github.com/eleven-am/nabu/internal/proxyauth"
 	"github.com/eleven-am/nabu/internal/store"
+	"github.com/eleven-am/nabu/internal/tokenidentity"
 )
 
 const (
@@ -51,12 +51,16 @@ func New(ctx context.Context, settings config.OIDC, httpClient *http.Client, now
 	if err = provider.Claims(&metadata); err != nil {
 		return nil, fmt.Errorf("read oidc issuer metadata: %w", err)
 	}
+	endpoint := provider.Endpoint()
+	if settings.ClientSecret == "" {
+		endpoint.AuthStyle = oauth2.AuthStyleInParams
+	}
 	return &Client{
 		settings: settings,
 		oauth: oauth2.Config{
 			ClientID:     settings.ClientID,
 			ClientSecret: settings.ClientSecret,
-			Endpoint:     provider.Endpoint(),
+			Endpoint:     endpoint,
 			RedirectURL:  settings.RedirectURL,
 			Scopes:       settings.Scopes,
 		},
@@ -109,28 +113,22 @@ func (c *Client) identityOf(ctx context.Context, token *oauth2.Token, nonce stri
 	if err = idToken.Claims(&claims); err != nil {
 		return store.ExternalIdentity{}, fmt.Errorf("%w: %w", ErrIdentityToken, err)
 	}
-	verified, _ := claims["email_verified"].(bool)
-	return store.ExternalIdentity{
-		Issuer:        c.settings.Issuer,
-		Subject:       idToken.Subject,
-		Email:         proxyauth.TextClaim(claims[emailClaim]),
-		EmailVerified: verified,
-		Name:          displayName(claims),
-		Groups:        groupsOf(claims[c.settings.GroupsClaim]),
-		ValidUntil:    idToken.Expiry,
-	}, nil
+	identity := c.claimNames().Identity(c.settings.Issuer, claims)
+	identity.Subject = idToken.Subject
+	identity.Name = displayName(identity.Name, claims)
+	identity.ValidUntil = idToken.Expiry
+	return identity, nil
 }
 
-func displayName(claims map[string]any) string {
-	if name := proxyauth.TextClaim(claims[nameClaim]); name != "" {
+func (c *Client) claimNames() tokenidentity.ClaimNames {
+	return tokenidentity.ClaimNames{Email: emailClaim, Name: nameClaim, Groups: c.settings.GroupsClaim}
+}
+
+func displayName(name string, claims map[string]any) string {
+	if name != "" {
 		return name
 	}
-	return proxyauth.TextClaim(claims[usernameClaim])
-}
-
-func groupsOf(value any) []string {
-	groups, _ := proxyauth.ListClaim(value)
-	return groups
+	return tokenidentity.TextClaim(claims[usernameClaim])
 }
 
 func (c *Client) EndSessionURL(returnTo string) string {
@@ -148,14 +146,13 @@ func (c *Client) EndSessionURL(returnTo string) string {
 	return target.String()
 }
 
-func (c *Client) AccessTokens(ctx context.Context, resource string) (*proxyauth.Verifier, error) {
-	return proxyauth.New(ctx, config.Proxy{
-		Issuer:      c.settings.Issuer,
-		Audience:    resource,
-		TokenType:   accessTokenType,
-		EmailClaim:  emailClaim,
-		NameClaim:   nameClaim,
-		GroupsClaim: c.settings.GroupsClaim,
-		ScopeClaim:  scopeClaim,
+func (c *Client) AccessTokens(ctx context.Context, resource string) (*tokenidentity.Verifier, error) {
+	names := c.claimNames()
+	names.Scope = scopeClaim
+	return tokenidentity.New(ctx, tokenidentity.Settings{
+		Issuer:    c.settings.Issuer,
+		Audience:  resource,
+		TokenType: accessTokenType,
+		Claims:    names,
 	}, c.http, c.now)
 }

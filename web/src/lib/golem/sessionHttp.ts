@@ -48,3 +48,11 @@ export function signUp(email: string, username: string, password: string, invite
 export function signOut() {
   return send('DELETE', '/v1/session')
 }
+
+export async function endProviderSession(signOutUrl: string): Promise<string> {
+  const { response, body } = await request('POST', signOutUrl)
+  if (!response.ok) throw new DataError(failureFromResponse(response.status, body))
+  const location = (body as { location?: unknown } | null)?.location
+  if (typeof location !== 'string' || location === '') throw new DataError({ kind: 'unknown' })
+  return location
+}

@@ -93,7 +93,7 @@ func requireNotAnswered(t *testing.T, response *httptest.ResponseRecorder) {
 }
 
 func personIdentity(subject, email string) store.ExternalIdentity {
-	return store.ExternalIdentity{Subject: subject, Email: email, Name: "Ada"}
+	return store.ExternalIdentity{Subject: subject, Email: email, Name: "Ada", Unscoped: true}
 }
 
 func TestAnAssertionFromAnUntrustedPeerIsRefused(t *testing.T) {
@@ -221,9 +221,9 @@ func TestAMissingRequiredGroupIsForbidden(t *testing.T) {
 func TestAReadOnlyScopeCannotMutateButAFullScopeCan(t *testing.T) {
 	f := newProxyFixture(t, proxyAuth(), trustedLoopback(), 10*time.Minute)
 	readOnly := personIdentity("sub-1", "ada@example.test")
-	readOnly.Scopes, readOnly.ScopesAsserted = []string{"nabu:read"}, true
+	readOnly.Scopes, readOnly.Unscoped = []string{"nabu:read"}, false
 	writer := personIdentity("sub-2", "grace@example.test")
-	writer.Scopes, writer.ScopesAsserted = []string{"nabu:read", "nabu:write"}, true
+	writer.Scopes, writer.Unscoped = []string{"nabu:read", "nabu:write"}, false
 	f.assert("read", readOnly)
 	f.assert("write", writer)
 	f.assert("browser", personIdentity("sub-3", "linus@example.test"))
@@ -323,9 +323,9 @@ func connectMCP(t *testing.T, f proxyFixture, token string) (*mcp.ClientSession,
 func TestMCPTakesItsPrincipalAndScopeFromTheAssertion(t *testing.T) {
 	f := newProxyFixture(t, proxyAuth(), trustedLoopback(), 10*time.Minute)
 	readOnly := personIdentity("sub-1", "ada@example.test")
-	readOnly.Scopes, readOnly.ScopesAsserted = []string{"nabu:read"}, true
+	readOnly.Scopes, readOnly.Unscoped = []string{"nabu:read"}, false
 	writer := personIdentity("sub-2", "grace@example.test")
-	writer.Scopes, writer.ScopesAsserted = []string{"nabu:write"}, true
+	writer.Scopes, writer.Unscoped = []string{"nabu:write"}, false
 	f.assert("read", readOnly)
 	f.assert("write", writer)
 	f.assert("browser", personIdentity("sub-3", "linus@example.test"))
@@ -387,4 +387,43 @@ func rowOf(row golem.Row[store.User]) linkedUser {
 	role, _ := golem.Value(row, store.Users.Role).Get()
 	subject, _ := golem.Value(row, store.Users.ExternalSubject).Get()
 	return linkedUser{role: role, subject: subject}
+}
+
+func TestAnAssertionWithoutTheConfiguredScopeClaimGrantsNoAccess(t *testing.T) {
+	f := newProxyFixture(t, proxyAuth(), trustedLoopback(), 10*time.Minute)
+	scopeless := personIdentity("sub-1", "ada@example.test")
+	scopeless.Unscoped = false
+	f.assert("scopeless", scopeless)
+
+	response := f.graphQLAs("scopeless", viewerQuery)
+
+	require.Equal(t, http.StatusForbidden, response.Code)
+}
+
+func TestAnUpgradeLastsTheSocketLifetimeWhileOtherRequestsKeepTheAssertionExpiry(t *testing.T) {
+	const assertionLife = 90 * time.Second
+	assertions := stubAssertions{}
+	var remaining time.Duration
+	f := newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithAuth(proxyAuth()), storetest.WithClockStart(time.Now())}, func(c *httpapi.Config) {
+		c.Assertions = assertions
+		c.Proxy = config.Proxy{AssertionHeader: assertionHeader, SocketLifetime: 10 * time.Minute}
+		c.TrustedProxies = trustedLoopback()
+		c.GraphQL = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			deadline, _ := r.Context().Deadline()
+			remaining = time.Until(deadline)
+			w.WriteHeader(http.StatusNoContent)
+		})
+	})
+	identity := personIdentity("sub-1", "ada@example.test")
+	identity.Issuer, identity.ValidUntil = proxyIssuer, f.env.Clock.Now().Add(assertionLife)
+	assertions["isis"] = identity
+	upgrade := map[string]string{assertionHeader: "isis", "Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="}
+
+	f.send(http.MethodGet, "/graphql", upgrade, "")
+	socket := remaining
+	f.send(http.MethodPost, "/graphql", map[string]string{assertionHeader: "isis"}, "{}")
+	request := remaining
+
+	require.Greater(t, socket, 9*time.Minute)
+	require.LessOrEqual(t, request, assertionLife)
 }

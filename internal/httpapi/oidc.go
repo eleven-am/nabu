@@ -35,7 +35,7 @@ type BrowserSignIn interface {
 func (h *host) mountOIDC(mux *http.ServeMux) {
 	mux.Handle("GET "+config.OIDCStartPath, h.anonymous.throttle(http.HandlerFunc(h.startOIDC)))
 	mux.Handle("GET "+config.OIDCCallbackPath, h.anonymous.throttle(http.HandlerFunc(h.finishOIDC)))
-	mux.HandleFunc("GET "+config.OIDCSignOutPath, h.signOutOIDC)
+	mux.Handle("POST "+config.OIDCSignOutPath, h.requireOwnOrigin(http.HandlerFunc(h.signOutOIDC)))
 }
 
 func (h *host) startOIDC(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +69,7 @@ func (h *host) finishOIDC(w http.ResponseWriter, r *http.Request) {
 		h.refuseOIDCSignIn(w, r, err)
 		return
 	}
-	token, err := store.StartBrowserSession(r.Context(), h.system, h.deps, principal.UserID)
+	token, err := store.StartExternalBrowserSession(r.Context(), h.system, h.deps, principal.UserID)
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "starting the browser session failed", "error", err)
 		redirectWithOIDCError(w, r, oidcSignInFailed)
@@ -112,7 +112,11 @@ func (h *host) signOutOIDC(w http.ResponseWriter, r *http.Request) {
 	if destination == "" {
 		destination = appRoot
 	}
-	http.Redirect(w, r, destination, http.StatusSeeOther)
+	writeJSON(w, http.StatusOK, signOutResponse{Location: destination})
+}
+
+type signOutResponse struct {
+	Location string `json:"location"`
 }
 
 func (h *host) holdFlow(w http.ResponseWriter, flow oidc.Flow) error {

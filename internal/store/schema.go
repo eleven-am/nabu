@@ -40,8 +40,9 @@ const (
 )
 
 type Credential struct {
-	Kind      CredentialKind
-	ExpiresAt time.Time
+	Kind             CredentialKind
+	ExpiresAt        time.Time
+	ExternalSignInAt time.Time
 }
 
 type Principal struct {

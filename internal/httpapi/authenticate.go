@@ -31,10 +31,18 @@ func (p presentedCredential) anonymous() bool {
 	return p.raw == ""
 }
 
-func (h *host) authenticated(allowed ...store.CredentialKind) func(http.Handler) http.Handler {
+func (h *host) permittedKinds(requested []store.CredentialKind) []store.CredentialKind {
+	if h.deps.Auth.Mode != config.AuthOIDC {
+		return requested
+	}
+	return slices.DeleteFunc(slices.Clone(requested), func(kind store.CredentialKind) bool { return kind != store.CredentialJWT })
+}
+
+func (h *host) authenticated(requested ...store.CredentialKind) func(http.Handler) http.Handler {
 	if h.deps.Auth.Mode == config.AuthProxy {
 		return h.assertionAuthenticated
 	}
+	allowed := h.permittedKinds(requested)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			presented, ok := h.presentedCredential(w, r, allowed)

@@ -34,16 +34,16 @@ var (
 )
 
 type ExternalIdentity struct {
-	Issuer         string
-	Subject        string
-	Email          string
-	EmailVerified  bool
-	Name           string
-	Groups         []string
-	Scopes         []string
-	ScopesAsserted bool
-	Machine        bool
-	ValidUntil     time.Time
+	Issuer        string
+	Subject       string
+	Email         string
+	EmailVerified bool
+	Name          string
+	Groups        []string
+	Scopes        []string
+	Unscoped      bool
+	Machine       bool
+	ValidUntil    time.Time
 }
 
 func denyExternal(format string, args ...any) error {
@@ -84,7 +84,7 @@ func externalScope(auth config.Auth, identity ExternalIdentity, surface External
 		return ScopeReadWrite, nil
 	case slices.Contains(identity.Scopes, auth.ReadScope):
 		return ScopeRead, nil
-	case !identity.ScopesAsserted && surface == SurfaceAPI:
+	case identity.Unscoped && surface == SurfaceAPI:
 		return ScopeReadWrite, nil
 	default:
 		return "", denyExternal("the assertion grants neither %q nor %q", auth.ReadScope, auth.WriteScope)
@@ -102,15 +102,19 @@ func admitExternal(auth config.Auth, identity ExternalIdentity) (externalSignIn,
 	if err = requireRequiredGroup(auth, identity); err != nil {
 		return externalSignIn{}, err
 	}
-	signIn := externalSignIn{identity: identity, email: email}
-	if auth.AdminGroup != "" {
-		signIn.roleSet = true
-		signIn.role = RoleMember
-		if slices.Contains(identity.Groups, auth.AdminGroup) {
-			signIn.role = RoleAdmin
-		}
+	role, roleSet := assignedRole(auth, identity)
+	return externalSignIn{identity: identity, email: email, role: role, roleSet: roleSet}, nil
+}
+
+func assignedRole(auth config.Auth, identity ExternalIdentity) (Role, bool) {
+	switch {
+	case auth.AdminGroup == "":
+		return "", false
+	case slices.Contains(identity.Groups, auth.AdminGroup):
+		return RoleAdmin, true
+	default:
+		return RoleMember, true
 	}
-	return signIn, nil
 }
 
 func requireEligible(identity ExternalIdentity) error {
@@ -138,25 +142,37 @@ func SignInKnownExternal(ctx context.Context, system System[Principal], deps Dep
 	if err = requireEligible(identity); err != nil {
 		return Principal{}, err
 	}
-	if identity.Groups != nil {
-		if err = requireRequiredGroup(deps.Auth, identity); err != nil {
-			return Principal{}, err
-		}
+	if err = requireRequiredGroup(deps.Auth, identity); err != nil {
+		return Principal{}, err
 	}
-	user, found, err := system.Users.FindFirst(ctx,
-		Users.Where(Users.ExternalIssuer.Eq(identity.Issuer).And(Users.ExternalSubject.Eq(identity.Subject))),
-		Users.Select(Users.ID))
+	role, roleSet := assignedRole(deps.Auth, identity)
+	var userID golem.UUID
+	err = system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
+		user, found, err := findExternalUser(ctx, tx, Users.ExternalIssuer.Eq(identity.Issuer).And(Users.ExternalSubject.Eq(identity.Subject)))
+		if err != nil {
+			return err
+		}
+		if !found {
+			return ErrExternalIdentityUnknown
+		}
+		userID = user.id
+		if roleSet && user.role != role {
+			return setUserRole(ctx, tx, user.id, role)
+		}
+		return nil
+	}, golem.RetryConflicts(identityConflictRetries))
 	if err != nil {
 		return Principal{}, err
 	}
-	if !found {
-		return Principal{}, ErrExternalIdentityUnknown
-	}
-	userID, _ := golem.Value(user, Users.ID).Get()
 	return Principal{UserID: userID, Scope: scope, Authenticated: true, Credential: CredentialExternal}, nil
 }
 
-func StartBrowserSession(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID) (AccessToken, error) {
+func setUserRole(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, role Role) error {
+	_, err := tx.Users.Update(ctx, Users.ByID.Value(userID), Users.Update(Users.System().Role.Set(role)), Users.Select(Users.ID))
+	return err
+}
+
+func StartExternalBrowserSession(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID) (AccessToken, error) {
 	user, found, err := system.Users.FindFirst(ctx, Users.Where(Users.ID.Eq(userID)), Users.Select(Users.CredentialVersion))
 	if err != nil {
 		return AccessToken{}, err
@@ -165,7 +181,7 @@ func StartBrowserSession(ctx context.Context, system System[Principal], deps Dep
 		return AccessToken{}, fmt.Errorf("%w: unknown user", ErrCredentialRejected)
 	}
 	version, _ := golem.Value(user, Users.CredentialVersion).Get()
-	return issueAccessToken(deps, userID, version)
+	return issueExternalSessionToken(deps, userID, version, deps.Now())
 }
 
 type externalUser struct {

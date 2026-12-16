@@ -116,6 +116,8 @@ func LoadFrom(lookup Lookup) (Config, error) {
 		cfg.Auth.SignInURL = cfg.Endpoints.OIDCStart
 		cfg.Auth.SignOutURL = cfg.Endpoints.OIDCSignOut
 		cfg.Auth.ProviderName = r.text(oidcProviderNameKey, defaultOIDCProviderName)
+		cfg.Auth.ExternalIssuer = cfg.OIDC.Issuer
+		cfg.Auth.SessionMaxAge = r.durationWithin(oidcSessionMaxKey, defaultOIDCSessionMax, minOIDCSessionMax, SessionCookieLifetime)
 	}
 
 	if err := errors.Join(r.errs...); err != nil {
@@ -139,6 +141,13 @@ func (r *reader) raw(key string) (string, bool) {
 		return "", false
 	}
 	return value, true
+}
+
+func (r *reader) explicitText(key, fallback string) string {
+	if value, ok := r.lookup(key); ok {
+		return strings.TrimSpace(value)
+	}
+	return fallback
 }
 
 func (r *reader) required(key string) (string, bool) {

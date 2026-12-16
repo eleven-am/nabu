@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "model_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-  "contractFingerprint": "a3b135f8989fd11a9a1897a4f3e09d8e644c395250c6daf560f30d61b4b0b587",
-  "generationDigest": "01d236c6f74b51a531d1e70383042ac7907628047839de34d72828e1c5042990",
+  "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+  "contractFingerprint": "127fb67c39a43868c89a391e274e0eabfe34c895b247063373576dfe386c71c7",
+  "generationDigest": "c5620458f33d4d160d00b54955ad88427dc66f17a87a68d4d6d12c8147b6e5ca",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -4117,11 +4117,47 @@
             }
           },
           {
+            "id": "5de0a351779f88bbfab15d824715556e",
+            "canonicalIdentity": "5851e2b9eb6243d6f4f746c1cd4c244e\u0000ExternalSubject",
+            "goName": "ExternalSubject",
+            "logicalName": "ExternalSubject",
+            "declarationOrder": 7,
+            "kind": "scalar",
+            "scalar": {
+              "column": "external_subject",
+              "type": {
+                "kind": "string",
+                "maxLength": 255
+              },
+              "nullable": true,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "5ea78a919567dd872312bddbfc01ec28",
+            "canonicalIdentity": "5851e2b9eb6243d6f4f746c1cd4c244e\u0000ExternalIssuer",
+            "goName": "ExternalIssuer",
+            "logicalName": "ExternalIssuer",
+            "declarationOrder": 6,
+            "kind": "scalar",
+            "scalar": {
+              "column": "external_issuer",
+              "type": {
+                "kind": "string",
+                "maxLength": 512
+              },
+              "nullable": true,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
             "id": "840935b8389f60a6e309e78a3d5bfbf3",
             "canonicalIdentity": "5851e2b9eb6243d6f4f746c1cd4c244e\u0000UpdatedAt",
             "goName": "UpdatedAt",
             "logicalName": "UpdatedAt",
-            "declarationOrder": 7,
+            "declarationOrder": 9,
             "kind": "scalar",
             "scalar": {
               "column": "updated_at",
@@ -4139,7 +4175,7 @@
             "canonicalIdentity": "5851e2b9eb6243d6f4f746c1cd4c244e\u0000CreatedAt",
             "goName": "CreatedAt",
             "logicalName": "CreatedAt",
-            "declarationOrder": 6,
+            "declarationOrder": 8,
             "kind": "scalar",
             "scalar": {
               "column": "created_at",
@@ -4202,6 +4238,16 @@
             "fields": [
               "0389d32fa602075b2f5a84cb4bc34392"
             ]
+          },
+          {
+            "id": "ae4f12cc63d8a2ddafaa1c744b553842",
+            "kind": "unique",
+            "logicalName": "ExternalIssuer_ExternalSubject",
+            "physicalName": "uq_users_external_identity",
+            "fields": [
+              "5ea78a919567dd872312bddbfc01ec28",
+              "5de0a351779f88bbfab15d824715556e"
+            ]
           }
         ],
         "indexes": [],
@@ -4216,6 +4262,11 @@
             "fieldId": "11763e1fcf65b453e8f0d770efa15a41",
             "kind": "key",
             "keyId": "0ae15784588cea195de9db7b786b4045"
+          },
+          {
+            "fieldId": "5ea78a919567dd872312bddbfc01ec28",
+            "kind": "key",
+            "keyId": "ae4f12cc63d8a2ddafaa1c744b553842"
           },
           {
             "fieldId": "f22445b520196ad6585638d0f90488c5",

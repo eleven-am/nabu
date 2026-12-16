@@ -9,6 +9,8 @@ const proxy = { needsAdmin: false, mailConfigured: true, authMode: 'proxy', sign
 const proxyWithoutLogout = { ...proxy, signOutUrl: null }
 const viewer = { id: '11111111-1111-4111-8111-111111111111', username: 'leo', role: 'admin', email: null }
 
+const providerLocation = 'https://auth.example/end-session?client_id=nabu'
+
 function stubServer(setupStatus: object) {
   const calls: string[] = []
   const server = { signedIn: true }
@@ -17,6 +19,7 @@ function stubServer(setupStatus: object) {
     vi.fn((input: string, init?: RequestInit) => {
       const path = new URL(input, location.origin).pathname
       calls.push(`${init?.method ?? 'GET'} ${path}`)
+      if (path === '/v1/auth/oidc/sign-out') return Promise.resolve(new Response(JSON.stringify({ location: providerLocation }), { status: 200 }))
       const body = stampedBody({ data: { setupStatus, viewer: server.signedIn ? viewer : null } })
       return Promise.resolve(discoveryReply(init) ?? new Response(JSON.stringify(body), { status: 200 }))
     }),
@@ -46,15 +49,16 @@ afterEach(() => {
 })
 
 describe('signing out of a provider-managed session', () => {
-  it('leaves for the provider sign-out URL without calling nabu first', async () => {
+  it('posts to nabu to end the session, then leaves for the location it returns', async () => {
     const { calls } = stubServer(oidc)
     const session = await signedInSession()
 
     const outcome = await session.signOut()
 
     expect(outcome).toBe('handedToProvider')
-    expect(navigation.leaveTo).toHaveBeenCalledWith('https://nabu.example/v1/auth/oidc/sign-out')
+    expect(calls).toContain('POST /v1/auth/oidc/sign-out')
     expect(calls).not.toContain('DELETE /v1/session')
+    expect(navigation.leaveTo).toHaveBeenCalledWith(providerLocation)
   })
 
   it('leaves for the gateway sign-out URL', async () => {

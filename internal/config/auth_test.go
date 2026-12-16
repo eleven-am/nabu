@@ -152,10 +152,12 @@ func TestLoadTakesCustomOIDCSettingsAndAllowsAPublicClient(t *testing.T) {
 
 func TestLoadRefusesIncompleteOIDCSettings(t *testing.T) {
 	cases := map[string]map[string]string{
-		"no issuer":             {"NABU_OIDC_ISSUER": ""},
-		"a relative issuer":     {"NABU_OIDC_ISSUER": "idp"},
-		"no client id":          {"NABU_OIDC_CLIENT_ID": ""},
-		"scopes without openid": {"NABU_OIDC_SCOPES": "email profile"},
+		"no issuer":                     {"NABU_OIDC_ISSUER": ""},
+		"a relative issuer":             {"NABU_OIDC_ISSUER": "idp"},
+		"no client id":                  {"NABU_OIDC_CLIENT_ID": ""},
+		"scopes without openid":         {"NABU_OIDC_SCOPES": "email profile"},
+		"a session age below a minute":  {"NABU_OIDC_SESSION_MAX_AGE": "30s"},
+		"a session age past the cookie": {"NABU_OIDC_SESSION_MAX_AGE": "800h"},
 	}
 
 	for name, overrides := range cases {
@@ -165,4 +167,28 @@ func TestLoadRefusesIncompleteOIDCSettings(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestLoadTiesOIDCSessionsToTheIssuerAndABoundedAge(t *testing.T) {
+	defaults, err := load(oidcEnv(nil))
+	require.NoError(t, err)
+	custom, err := load(oidcEnv(map[string]string{"NABU_OIDC_SESSION_MAX_AGE": "2h"}))
+	require.NoError(t, err)
+
+	assert.Equal(t, "https://idp.example.com/application/o/nabu/", defaults.Auth.ExternalIssuer)
+	assert.Equal(t, 12*time.Hour, defaults.Auth.SessionMaxAge)
+	assert.Equal(t, 2*time.Hour, custom.Auth.SessionMaxAge)
+}
+
+func TestTheScopeClaimDefaultsButMayBeExplicitlyEmpty(t *testing.T) {
+	unset, err := load(proxyEnv(nil))
+	require.NoError(t, err)
+	empty, err := load(proxyEnv(map[string]string{"NABU_PROXY_SCOPE_CLAIM": ""}))
+	require.NoError(t, err)
+	named, err := load(proxyEnv(map[string]string{"NABU_PROXY_SCOPE_CLAIM": "scp"}))
+	require.NoError(t, err)
+
+	assert.Equal(t, "scope", unset.Proxy.ScopeClaim)
+	assert.Empty(t, empty.Proxy.ScopeClaim)
+	assert.Equal(t, "scp", named.Proxy.ScopeClaim)
 }

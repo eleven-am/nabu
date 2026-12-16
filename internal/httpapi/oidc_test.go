@@ -33,6 +33,8 @@ const (
 	oidcBasePath   = "/application/o/nabu/"
 	oidcAdminGroup = "nabu-admins"
 	mcpResource    = publicURL + "/mcp"
+
+	oidcSessionMaxAge = 3 * time.Hour
 )
 
 type authorization struct {
@@ -157,12 +159,13 @@ type oidcFixture struct {
 	provider *fakeProvider
 }
 
-func oidcAuth(required string) config.Auth {
+func oidcAuth(required, issuer string) config.Auth {
 	endpoints := config.NewEndpoints(publicURL)
 	return config.Auth{
 		Mode: config.AuthOIDC, AdminGroup: oidcAdminGroup, RequiredGroup: required,
 		ReadScope: "nabu:read", WriteScope: "nabu:write",
 		SignInURL: endpoints.OIDCStart, SignOutURL: endpoints.OIDCSignOut, ProviderName: "Acme SSO",
+		ExternalIssuer: issuer, SessionMaxAge: oidcSessionMaxAge,
 	}
 }
 
@@ -174,7 +177,7 @@ func newOIDCFixture(t *testing.T, required string) oidcFixture {
 		Scopes: []string{"openid", "profile", "email", "groups"}, GroupsClaim: "groups",
 		RedirectURL: publicURL + config.OIDCCallbackPath,
 	}
-	f := newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithAuth(oidcAuth(required)), storetest.WithClockStart(time.Now())}, func(c *httpapi.Config) {
+	f := newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithAuth(oidcAuth(required, provider.issuer)), storetest.WithClockStart(time.Now())}, func(c *httpapi.Config) {
 		client, err := oidc.New(t.Context(), settings, provider.server.Client(), time.Now)
 		require.NoError(t, err)
 		tokens, err := client.AccessTokens(t.Context(), mcpResource)
@@ -372,10 +375,14 @@ func TestSigningOutEndsTheSessionAndLeavesThroughTheProvider(t *testing.T) {
 	f := newOIDCFixture(t, "")
 	session := f.signedIn()
 
-	response := f.send(http.MethodGet, config.OIDCSignOutPath, map[string]string{"Cookie": session.Name + "=" + session.Value}, "")
+	response := f.send(http.MethodPost, config.OIDCSignOutPath, map[string]string{"Origin": publicURL, "Cookie": session.Name + "=" + session.Value}, "")
 
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	location, err := url.Parse(response.Header().Get("Location"))
+	require.Equal(t, http.StatusOK, response.Code)
+	var left struct {
+		Location string `json:"location"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(bodyOf(t, response)), &left))
+	location, err := url.Parse(left.Location)
 	require.NoError(t, err)
 	require.Equal(t, f.provider.server.URL+"/end-session", location.Scheme+"://"+location.Host+location.Path)
 	require.Equal(t, oidcClientID, location.Query().Get("client_id"))
