@@ -80,6 +80,7 @@ type Dependencies struct {
 	LogoDev          logodev.Config
 	Descriptor       descriptorapi.Config
 	Endpoints        config.Endpoints
+	Auth             config.Auth
 	SyncJob          queue.Type[SyncPayload]
 	BankSyncJob      queue.Type[SyncPayload]
 	NotifyJob        queue.Type[NotifyPayload]

@@ -1,6 +1,7 @@
 import { readFragment, type FragmentOf, type ResultOf, type VariablesOf } from 'gql.tada'
 import type {
   Account,
+  AuthMode,
   AccountOption,
   BankLine,
   ApiKey,
@@ -28,6 +29,7 @@ import type {
   MonthlyTotals,
   MonthTotal,
   OAuthGrant,
+  SetupStatus,
   RecurringPayment,
   RecurringSeries,
   Alert,
@@ -54,6 +56,7 @@ import {
   RecurringSeriesFields,
   AlertFields,
   SyncRunFields,
+  SetupFields,
   ViewerFields,
   EventFields,
   AccountFields,
@@ -100,6 +103,18 @@ export function directionOf(wire: WireDirection): Direction {
 export function required<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new DataError({ kind: 'contractMismatch' })
   return value
+}
+
+const authModes: ReadonlySet<string> = new Set<AuthMode>(['builtin', 'oidc', 'proxy'])
+
+function authModeOf(wire: string): AuthMode {
+  if (!authModes.has(wire)) throw new DataError({ kind: 'contractMismatch' })
+  return wire as AuthMode
+}
+
+export function setupOf(fragment: FragmentOf<typeof SetupFields>): SetupStatus {
+  const { needsAdmin, mailConfigured, authMode, signInUrl, signOutUrl, providerName } = readFragment(SetupFields, fragment)
+  return { needsAdmin, mailConfigured, authMode: authModeOf(authMode), signInUrl, signOutUrl, providerName }
 }
 
 export function viewerOf(fragment: FragmentOf<typeof ViewerFields> | null): Viewer | null {

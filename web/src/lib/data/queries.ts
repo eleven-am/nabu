@@ -1,8 +1,9 @@
-import type { InfiniteData, QueryFunctionContext } from '@tanstack/react-query'
+import { CancelledError, type InfiniteData, type QueryFunctionContext } from '@tanstack/react-query'
 import { readFragment, type ResultOf } from 'gql.tada'
 import type { GolemClient } from '@eleven-am/golem-client'
 import { golem } from '@/lib/golem/client'
-import { failureOf } from '@/lib/golem/failures'
+import { DataError, failureOf } from '@/lib/golem/failures'
+import { unauthorizedReports } from '@/lib/golem/unauthorized'
 import { signOut } from '@/lib/golem/sessionHttp'
 import { mutationSpecs, pagedQuerySpecs, querySpecs } from './catalog'
 import type { Uuid } from '@/lib/contract/types'
@@ -40,13 +41,31 @@ export function loadQuery<N extends PlainQueryName>(client: GolemClient, name: N
 
 const BOOTSTRAP_POLICY: LoadPolicy = { staleTime: 5_000, retry: false }
 
-export async function loadBootstrap() {
+async function loadBootstrapOnce() {
+  const reportsBefore = unauthorizedReports()
   try {
     return await loadQuery(golem, 'bootstrap', undefined, BOOTSTRAP_POLICY)
   } catch (error) {
-    if (failureOf(error).kind !== 'unauthorized') throw error
+    if (error instanceof CancelledError && unauthorizedReports() > reportsBefore) throw new DataError({ kind: 'unauthorized' })
+    throw error
+  }
+}
+
+async function clearStaleSession() {
+  try {
     await signOut()
-    return loadQuery(golem, 'bootstrap', undefined, BOOTSTRAP_POLICY)
+  } catch (error) {
+    if (failureOf(error).kind !== 'unauthorized') throw error
+  }
+}
+
+export async function loadBootstrap() {
+  try {
+    return await loadBootstrapOnce()
+  } catch (error) {
+    if (failureOf(error).kind !== 'unauthorized') throw error
+    await clearStaleSession()
+    return loadBootstrapOnce()
   }
 }
 

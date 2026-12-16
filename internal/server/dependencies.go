@@ -50,6 +50,7 @@ func newDependencies(cfg config.Config, jobs jobTypes, log *slog.Logger) (store.
 		PSURequirements:  enablebanking.NewPSURequirements(psuRequirementsFresh),
 		BankLists:        enablebanking.NewBankCatalogue(bankListsFresh),
 		Endpoints:        cfg.Endpoints,
+		Auth:             cfg.Auth,
 		LogoDev:          logodev.DefaultConfig(),
 		Descriptor:       descriptorapi.DefaultConfig(),
 		SyncJob:          jobs.sync,

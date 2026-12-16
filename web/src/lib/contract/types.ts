@@ -557,9 +557,15 @@ export interface OAuthGrant {
   revokedAt: IsoDateTime | null
 }
 
+export type AuthMode = 'builtin' | 'oidc' | 'proxy'
+
 export interface SetupStatus {
   needsAdmin: boolean
   mailConfigured: boolean
+  authMode: AuthMode
+  signInUrl: string | null
+  signOutUrl: string | null
+  providerName: string | null
 }
 
 export interface Bootstrap {

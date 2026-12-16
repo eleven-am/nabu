@@ -214,6 +214,9 @@ func TestLoadDerivesURLsFromPublicURL(t *testing.T) {
 		MCPResource:   "https://nabu.example.com/mcp",
 		MCPMetadata:   "https://nabu.example.com/.well-known/oauth-protected-resource/mcp",
 		BankRedirect:  "https://nabu.example.com/v1/auth/callback",
+		OIDCStart:     "https://nabu.example.com/v1/auth/oidc/start",
+		OIDCCallback:  "https://nabu.example.com/v1/auth/oidc/callback",
+		OIDCSignOut:   "https://nabu.example.com/v1/auth/oidc/sign-out",
 		SessionCookie: SessionCookie{Name: "__Host-nabu_session", Secure: true},
 	}, cfg.Endpoints)
 }

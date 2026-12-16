@@ -662,8 +662,12 @@ type RecurringView {
 }
 
 type SetupStatus {
+  authMode: String!
   mailConfigured: Boolean!
   needsAdmin: Boolean!
+  providerName: String
+  signInUrl: String
+  signOutUrl: String
 }
 
 type ShownDirection {

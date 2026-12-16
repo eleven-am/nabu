@@ -57,7 +57,7 @@ function stubServerThatNeverAnswersReads() {
   const send = vi.fn((input: string, init?: RequestInit) => {
     if (new URL(input, location.origin).pathname === '/v1/session') return Promise.resolve(new Response(null, { status: 204 }))
     const body = typeof init?.body === 'string' ? init.body : ''
-    if (body.includes('Viewer')) return Promise.resolve(new Response(JSON.stringify({ data: { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: '11111111-1111-4111-8111-111111111111', username: 'alice', role: 'admin', email: null } } }), { status: 200 }))
+    if (body.includes('Viewer')) return Promise.resolve(new Response(JSON.stringify({ data: { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: '11111111-1111-4111-8111-111111111111', username: 'alice', role: 'admin', email: null } } }), { status: 200 }))
     return new Promise<Response>(() => undefined)
   })
   vi.stubGlobal('fetch', withIncarnation(send))

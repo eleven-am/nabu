@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -35,16 +36,20 @@ type Route struct {
 }
 
 type Config struct {
-	Logger      *slog.Logger
-	App         *store.App[store.Principal]
-	System      store.System[store.Principal]
-	Deps        store.Dependencies
-	GraphQL     http.Handler
-	MCP         http.Handler
-	MCPVerifier auth.TokenVerifier
-	OAuth       []Route
-	UI          http.Handler
-	Healthy     func() bool
+	Logger        *slog.Logger
+	App           *store.App[store.Principal]
+	System        store.System[store.Principal]
+	Deps          store.Dependencies
+	GraphQL       http.Handler
+	MCP           http.Handler
+	MCPVerifier   auth.TokenVerifier
+	Assertions    AssertionVerifier
+	BrowserSignIn BrowserSignIn
+	Proxy         config.Proxy
+	OIDC          config.OIDC
+	OAuth         []Route
+	UI            http.Handler
+	Healthy       func() bool
 
 	TrustedProxies []netip.Prefix
 	NetworkAddress NetworkAddress
@@ -64,6 +69,12 @@ type host struct {
 	oauth     *requestLimiter
 	healthy   func() bool
 
+	assertions   AssertionVerifier
+	signIn       BrowserSignIn
+	proxy        config.Proxy
+	oidc         config.OIDC
+	principalCap time.Duration
+
 	networkAddress      NetworkAddress
 	untrustedForwarding sync.Once
 }
@@ -80,13 +91,24 @@ func New(cfg Config) http.Handler {
 		oauth:     newOAuthLimiter(clients),
 		healthy:   cfg.Healthy,
 
+		assertions:   cfg.Assertions,
+		signIn:       cfg.BrowserSignIn,
+		proxy:        cfg.Proxy,
+		oidc:         cfg.OIDC,
+		principalCap: principalCapFor(cfg),
+
 		networkAddress: cfg.NetworkAddress,
 	}
 	mux := http.NewServeMux()
 	graphQL := h.authenticated(store.CredentialJWT, store.CredentialAPIKey)(withViewerZoneHeader(cfg.GraphQL))
 	mux.Handle("POST "+graphQLPath, graphQL)
 	mux.Handle("GET "+graphQLPath, graphQL)
-	h.mountSession(mux)
+	if h.deps.Auth.Builtin() {
+		h.mountSession(mux)
+	}
+	if h.deps.Auth.Mode == config.AuthOIDC {
+		h.mountOIDC(mux)
+	}
 	h.mountBankCallback(mux)
 	mux.HandleFunc("GET "+healthPath, h.health)
 	h.mountMCP(mux, cfg)
@@ -96,8 +118,10 @@ func New(cfg Config) http.Handler {
 	for _, route := range h.documentRoutes() {
 		mux.Handle(route.Pattern, h.routeHandler(route))
 	}
-	for _, route := range cfg.OAuth {
-		mux.Handle(route.Pattern, h.routeHandler(route))
+	if h.deps.Auth.Builtin() {
+		for _, route := range cfg.OAuth {
+			mux.Handle(route.Pattern, h.routeHandler(route))
+		}
 	}
 	if cfg.UI != nil {
 		mux.Handle("/", uiMount(cfg.UI))
@@ -106,6 +130,22 @@ func New(cfg Config) http.Handler {
 }
 
 func (h *host) mountMCP(mux *http.ServeMux, cfg Config) {
+	metadataURL := h.mountProtectedResourceMetadata(mux)
+	verifier, guard := cfg.MCPVerifier, func(next http.Handler) http.Handler { return next }
+	switch h.deps.Auth.Mode {
+	case config.AuthProxy:
+		verifier, guard = h.assertedMCPVerifier(), withBearerShape
+	case config.AuthOIDC:
+		mux.Handle(config.MCPPath, h.oidcMCPAuthenticated(metadataURL)(cfg.MCP))
+		return
+	}
+	require := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
+		ResourceMetadataURL: metadataURL,
+	})
+	mux.Handle(config.MCPPath, guard(require(cfg.MCP)))
+}
+
+func (h *host) mountProtectedResourceMetadata(mux *http.ServeMux) string {
 	endpoints := h.deps.Endpoints
 	metadata := &oauthex.ProtectedResourceMetadata{
 		Resource:               endpoints.MCPResource,
@@ -113,14 +153,28 @@ func (h *host) mountMCP(mux *http.ServeMux, cfg Config) {
 		ScopesSupported:        []string{string(store.ScopeRead), string(store.ScopeReadWrite)},
 		BearerMethodsSupported: []string{"header"},
 	}
-	metadataHandler := auth.ProtectedResourceMetadataHandler(metadata)
-	mux.Handle(config.ProtectedResourceMetadataPath, metadataHandler)
-	mux.Handle(config.ProtectedResourceMetadataPath+config.MCPPath, metadataHandler)
+	if h.deps.Auth.Mode == config.AuthProxy {
+		if h.proxy.AuthorizationServer == "" {
+			return ""
+		}
+		metadata.AuthorizationServers = []string{h.proxy.AuthorizationServer}
+		metadata.ScopesSupported = []string{h.deps.Auth.ReadScope, h.deps.Auth.WriteScope}
+	}
+	if h.deps.Auth.Mode == config.AuthOIDC {
+		metadata.AuthorizationServers = []string{h.oidc.Issuer}
+		metadata.ScopesSupported = []string{h.deps.Auth.ReadScope, h.deps.Auth.WriteScope}
+	}
+	handler := auth.ProtectedResourceMetadataHandler(metadata)
+	mux.Handle(config.ProtectedResourceMetadataPath, handler)
+	mux.Handle(config.ProtectedResourceMetadataPath+config.MCPPath, handler)
+	return endpoints.MCPMetadata
+}
 
-	require := auth.RequireBearerToken(cfg.MCPVerifier, &auth.RequireBearerTokenOptions{
-		ResourceMetadataURL: endpoints.MCPMetadata,
-	})
-	mux.Handle(config.MCPPath, require(cfg.MCP))
+func principalCapFor(cfg Config) time.Duration {
+	if cfg.Deps.Auth.Mode == config.AuthProxy {
+		return cfg.Proxy.SocketLifetime
+	}
+	return maxPrincipalWindow
 }
 
 func (h *host) routeHandler(route Route) http.Handler {

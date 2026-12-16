@@ -299,14 +299,14 @@ func TestSetupStatusAnswersAnonymouslyWithTwoFlags(t *testing.T) {
 	env := storetest.New(t)
 
 	empty, err := store.Query(ctx, env.Anonymous(t), store.SetupStatus, store.SetupStatusArgs{})
-	if err != nil || empty != (store.SetupStatusResult{NeedsAdmin: true}) {
+	if err != nil || empty != (store.SetupStatusResult{NeedsAdmin: true, AuthMode: "builtin"}) {
 		t.Fatalf("empty instance status = %+v, error %v", empty, err)
 	}
 
 	admin := env.AddUser(t, "owner", store.RoleAdmin)
 	env.ConfigureMail(t, admin, smtpfake.New(t))
 	configured, err := store.Query(ctx, env.Anonymous(t), store.SetupStatus, store.SetupStatusArgs{})
-	if err != nil || configured != (store.SetupStatusResult{MailConfigured: true}) {
+	if err != nil || configured != (store.SetupStatusResult{MailConfigured: true, AuthMode: "builtin"}) {
 		t.Fatalf("configured instance status = %+v, error %v", configured, err)
 	}
 }

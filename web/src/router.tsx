@@ -1,6 +1,8 @@
 import { createRouter } from '@tanstack/react-router'
 import { routeTree } from './routeTree.gen'
+import type { SetupStatus } from '@/lib/contract/types'
 import { session, type SessionState } from '@/lib/session/session'
+import { failureOf } from '@/lib/golem/failures'
 import { golem } from '@/lib/golem/client'
 import { loadBootstrap, prefetchPages, prefetchQuery } from '@/lib/data/queries'
 import type { PagedQueryName, PagedVariables, PlainQueryName, Queries } from '@/lib/data/operations'
@@ -9,14 +11,20 @@ import { sheetRoute } from '@/ui/sheetRoute'
 
 interface Arrival {
   session: SessionState
-  needsAdmin: boolean | null
+  setup: SetupStatus | null
+  gateRefused: boolean
 }
 
 async function arrival(): Promise<Arrival> {
   const state = await session.resolve()
-  if (state.status === 'unreachable') return { session: state, needsAdmin: null }
-  const { setup } = await loadBootstrap()
-  return { session: state, needsAdmin: setup.needsAdmin }
+  if (state.status === 'unreachable') return { session: state, setup: null, gateRefused: false }
+  try {
+    const { setup } = await loadBootstrap()
+    return { session: state, setup, gateRefused: false }
+  } catch (error) {
+    if (failureOf(error).kind !== 'unauthorized') throw error
+    return { session: state, setup: null, gateRefused: true }
+  }
 }
 
 const prefetch = {

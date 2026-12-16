@@ -1,11 +1,13 @@
 import { Notifier } from '@eleven-am/notifier'
 import { CancelledError } from '@tanstack/react-query'
-import type { Role } from '@/lib/contract/types'
+import type { Role, SetupStatus } from '@/lib/contract/types'
 import { forgetBootstrap, loadBootstrap } from '@/lib/data/queries'
 import { DataError, failureOf, retryDelayOf, type DataFailure } from '@/lib/golem/failures'
 import { golem, queryClient } from '@/lib/golem/client'
 import * as sessionHttp from '@/lib/golem/sessionHttp'
 import { onUnauthorized } from '@/lib/golem/unauthorized'
+import { gateRecovered, reloadForGate } from './gate'
+import { leaveTo } from './navigation'
 
 export interface SessionViewer {
   username: string
@@ -23,6 +25,8 @@ export interface SessionState {
 
 type SessionEnding = 'signedOut' | 'expired'
 
+export type SignOutOutcome = 'signedOut' | 'handedToProvider'
+
 const SESSION_ENDINGS_CHANNEL = 'nabu-session-endings'
 
 function isSessionEnding(message: unknown): message is SessionEnding {
@@ -38,6 +42,7 @@ class SessionNotifier extends Notifier<SessionState> {
   private unreachableAttempts = 0
   private resolving: Promise<SessionState> | null = null
   private leaving = false
+  private setup: SetupStatus | null = null
   private cacheGeneration = 0
   private cacheDiscard: Promise<void> = Promise.resolve()
   private readonly endings = new BroadcastChannel(SESSION_ENDINGS_CHANNEL)
@@ -93,13 +98,16 @@ class SessionNotifier extends Notifier<SessionState> {
     await this.establish()
   }
 
-  async signOut() {
+  async signOut(): Promise<SignOutOutcome> {
+    if (this.setup !== null && this.setup.authMode !== 'builtin') return this.signOutThroughProvider(this.setup)
     await sessionHttp.signOut()
     await this.leave('signedOut')
     this.endings.postMessage('signedOut' satisfies SessionEnding)
+    return 'signedOut'
   }
 
   async expire() {
+    if (this.setup?.authMode === 'proxy' && this.state.status === 'signedIn' && reloadForGate()) return
     if (await this.end('expired')) this.endings.postMessage('expired' satisfies SessionEnding)
   }
 
@@ -124,6 +132,12 @@ class SessionNotifier extends Notifier<SessionState> {
     this.scoped.add(store)
   }
 
+  private signOutThroughProvider(setup: SetupStatus): SignOutOutcome {
+    this.endings.postMessage('signedOut' satisfies SessionEnding)
+    leaveTo(setup.signOutUrl ?? '/')
+    return 'handedToProvider'
+  }
+
   private async end(status: SessionEnding) {
     if (this.state.status !== 'signedIn' || this.leaving) return false
     await this.leave(status)
@@ -139,7 +153,8 @@ class SessionNotifier extends Notifier<SessionState> {
 
   private async fetchViewer(): Promise<SessionViewer | null> {
     try {
-      const { viewer } = await loadBootstrap()
+      const { setup, viewer } = await loadBootstrap()
+      this.setup = setup
       return viewer?.username && viewer.role ? { username: viewer.username, role: viewer.role } : null
     } catch (error) {
       if (failureOf(error).kind === 'unauthorized') return null
@@ -148,6 +163,7 @@ class SessionNotifier extends Notifier<SessionState> {
   }
 
   private enter(viewer: SessionViewer) {
+    gateRecovered()
     this.reached()
     this.updateState({ status: 'signedIn', viewer })
   }

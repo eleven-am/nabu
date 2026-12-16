@@ -4,7 +4,7 @@ import { discoveryReply, stampedBody } from '@/testing/incarnation'
 
 vi.mock('@/ui/motion/reducedMotion', () => ({ prefersReducedMotion: () => true, useReducedMotion: () => true }))
 
-const signedOut = { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: null }
+const signedOut = { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: null }
 
 function stubSignedOutServer() {
   vi.stubGlobal(

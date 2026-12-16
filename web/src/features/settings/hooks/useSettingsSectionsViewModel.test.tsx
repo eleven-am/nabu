@@ -152,3 +152,25 @@ describe('price alert emails', () => {
     expect(spoken.map((entry) => entry.text)).toEqual(['The server refused that'])
   })
 })
+
+describe('settings sections by sign-in mode', () => {
+  const setupOf = (authMode: string) => ({ setup: { authMode }, viewer: null })
+
+  it.each([
+    ['builtin', true],
+    ['oidc', false],
+    ['proxy', false],
+  ])('in %s mode manages credentials: %s', (authMode, expected) => {
+    queried.data = { bootstrap: setupOf(authMode) }
+
+    const { result } = renderHook(() => useSettingsSectionsViewModel())
+
+    expect(result.current.managesCredentials).toBe(expected)
+  })
+
+  it('does not show credential sections while the mode is still unknown', () => {
+    const { result } = renderHook(() => useSettingsSectionsViewModel())
+
+    expect(result.current.managesCredentials).toBe(false)
+  })
+})

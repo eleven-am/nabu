@@ -8,6 +8,7 @@ import (
 
 type User struct {
 	_ struct{} `golem:"model;id=nabu.User;table=users;graphql=User"`
+	_ struct{} `golem:"unique=uq_users_external_identity(external_issuer,external_subject)"`
 
 	ID                golem.UUID         `db:"id" golem:"id=nabu.User.ID;pk;default=uuid"`
 	Username          string             `db:"username" golem:"unique;type=varchar(64)"`
@@ -15,6 +16,8 @@ type User struct {
 	PasswordHash      string             `db:"password_hash" golem:"internal;system;type=varchar(255)"`
 	Role              Role               `db:"role" golem:"system;default=member"`
 	CredentialVersion int32              `db:"credential_version" golem:"internal;system;default=0"`
+	ExternalIssuer    golem.Null[string] `db:"external_issuer" golem:"internal;system;type=varchar(512)"`
+	ExternalSubject   golem.Null[string] `db:"external_subject" golem:"internal;system;type=varchar(255)"`
 	CreatedAt         time.Time          `db:"created_at" golem:"default=now;readonly"`
 	UpdatedAt         time.Time          `db:"updated_at" golem:"updated;readonly"`
 }

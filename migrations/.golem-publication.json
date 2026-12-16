@@ -1,15 +1,15 @@
 {
   "formatVersion": 2,
-  "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-  "contractFingerprint": "a3b135f8989fd11a9a1897a4f3e09d8e644c395250c6daf560f30d61b4b0b587",
+  "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+  "contractFingerprint": "f4766bd857770a43a4b12da34a4ba7ba801e2cbc9bf011f563024003980abe98",
   "providerFingerprints": [
     {
       "provider": "sqlite",
-      "fingerprint": "9c2e3606ca7a70f750a7cba29b424b1fff746a060493d90455d7cfc7ae181e19",
+      "fingerprint": "332bd307144e039af7cf6e9c1c3007d6b0ccecfe36402ec9030c2a3efe9c96ea",
       "systemFingerprint": "d6708a47301ee066206197e42da408ead766812d75190dbd32b281392c80245e"
     }
   ],
-  "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+  "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
   "generatorVersion": "golem-p1-migration-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "artifacts": [
@@ -17,8 +17,8 @@
       "path": "migrations/models/0001_init.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "841523b2915d36af33d5256bcba41d8ceb2b373b57d6f18c604356d91e642daa",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -26,8 +26,8 @@
       "path": "migrations/models/0001_init.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "78fc884004f307854a337c5a8507913e81cd9fc3166e65ad3695ba0c02c9e746",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -35,8 +35,8 @@
       "path": "migrations/models/0002_tabs.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "48fae6ce699cc1297a5534f257a4687987d86e0d2c98972cd87dbcdd0cc28b62",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -44,8 +44,8 @@
       "path": "migrations/models/0002_tabs.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "841523b2915d36af33d5256bcba41d8ceb2b373b57d6f18c604356d91e642daa",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -53,8 +53,8 @@
       "path": "migrations/models/0003_drop_record_source_and_open_category_reason.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "b0baa2dd58057be2d7378b87a5b1c01378f837a0a68c518d1cdea7b63bdc775d",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -62,8 +62,8 @@
       "path": "migrations/models/0003_drop_record_source_and_open_category_reason.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "48fae6ce699cc1297a5534f257a4687987d86e0d2c98972cd87dbcdd0cc28b62",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -71,8 +71,8 @@
       "path": "migrations/models/0004_redecide_known_name_categories.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "b0baa2dd58057be2d7378b87a5b1c01378f837a0a68c518d1cdea7b63bdc775d",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -80,8 +80,8 @@
       "path": "migrations/models/0004_redecide_known_name_categories.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "b0baa2dd58057be2d7378b87a5b1c01378f837a0a68c518d1cdea7b63bdc775d",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -89,8 +89,8 @@
       "path": "migrations/models/0005_restrict_category_reasons.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "3f5c374a3895e65473c9504d989facffc9a35f6ede323bb72da9fbfccf24bd0d",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -98,8 +98,26 @@
       "path": "migrations/models/0005_restrict_category_reasons.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "b0baa2dd58057be2d7378b87a5b1c01378f837a0a68c518d1cdea7b63bdc775d",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
+      "generatorVersion": "golem-p1-migration-v1",
+      "immutable": true
+    },
+    {
+      "path": "migrations/models/0006_external_identity.after.snapshot.json",
+      "kind": "migration_snapshot",
+      "contentSha256": "a5529c8d16ccbbddd0f3e979422341ff1de74265d7d571a404c66cfa09aa2af7",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
+      "generatorVersion": "golem-p1-migration-v1",
+      "immutable": true
+    },
+    {
+      "path": "migrations/models/0006_external_identity.before.snapshot.json",
+      "kind": "migration_snapshot",
+      "contentSha256": "3f5c374a3895e65473c9504d989facffc9a35f6ede323bb72da9fbfccf24bd0d",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -107,8 +125,8 @@
       "path": "migrations/sqlite/0001_init.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "13fd845ff297a72eb541dc0fa43cc2d2a986d1b2f4abeef0bdb654bb6c302ec4",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -116,8 +134,8 @@
       "path": "migrations/sqlite/0001_init.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "9a9cdc4b12049bfab457392727823eeaf2f655c51ec5998cb1681a088e1c91dd",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -125,8 +143,8 @@
       "path": "migrations/sqlite/0001_init.sql",
       "kind": "migration_sql",
       "contentSha256": "c6fa1622db1b10bfefdc437e10460d7a8d3479466c24103bca1d7827ff2fe384",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -134,8 +152,8 @@
       "path": "migrations/sqlite/0002_tabs.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "106a57fa82eec65c91e3d5980181e18a8429fecc8fca9d91eb3df1582f8b614d",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -143,8 +161,8 @@
       "path": "migrations/sqlite/0002_tabs.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "13fd845ff297a72eb541dc0fa43cc2d2a986d1b2f4abeef0bdb654bb6c302ec4",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -152,8 +170,8 @@
       "path": "migrations/sqlite/0002_tabs.sql",
       "kind": "migration_sql",
       "contentSha256": "69919d2fc5e219de33a593f1c2f350d7346cc9a556872cf01d383c265ffe03ae",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -161,8 +179,8 @@
       "path": "migrations/sqlite/0003_drop_record_source_and_open_category_reason.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "6e42af3a85391bbf8d400d538ced8a6fe92a314a03d8d68ce43c50392b6c36f3",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -170,8 +188,8 @@
       "path": "migrations/sqlite/0003_drop_record_source_and_open_category_reason.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "106a57fa82eec65c91e3d5980181e18a8429fecc8fca9d91eb3df1582f8b614d",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -179,8 +197,8 @@
       "path": "migrations/sqlite/0003_drop_record_source_and_open_category_reason.sql",
       "kind": "migration_sql",
       "contentSha256": "0ad4018970a41dc0032e87f285572b2c3ce5dcb7a94d869c36550647a412b48a",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -188,8 +206,8 @@
       "path": "migrations/sqlite/0004_redecide_known_name_categories.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "6e42af3a85391bbf8d400d538ced8a6fe92a314a03d8d68ce43c50392b6c36f3",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -197,8 +215,8 @@
       "path": "migrations/sqlite/0004_redecide_known_name_categories.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "6e42af3a85391bbf8d400d538ced8a6fe92a314a03d8d68ce43c50392b6c36f3",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -206,8 +224,8 @@
       "path": "migrations/sqlite/0004_redecide_known_name_categories.data.sql",
       "kind": "migration_sql",
       "contentSha256": "565a886d16f35bba092e11eb961e468fb7f541acc2859a213dbb426c7e9a7f6c",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -215,8 +233,8 @@
       "path": "migrations/sqlite/0004_redecide_known_name_categories.sql",
       "kind": "migration_sql",
       "contentSha256": "c5b7ff18c661d23be8d8f3e736a39e85255689c0976d60ec097da8dfd468df5d",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -224,8 +242,8 @@
       "path": "migrations/sqlite/0005_restrict_category_reasons.after.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "c6faf7ad13722fd0ca3c2909e524c8e47cfb5fce08d06a393211740f42f23d4f",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -233,8 +251,8 @@
       "path": "migrations/sqlite/0005_restrict_category_reasons.before.snapshot.json",
       "kind": "migration_snapshot",
       "contentSha256": "6e42af3a85391bbf8d400d538ced8a6fe92a314a03d8d68ce43c50392b6c36f3",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
@@ -242,17 +260,44 @@
       "path": "migrations/sqlite/0005_restrict_category_reasons.sql",
       "kind": "migration_sql",
       "contentSha256": "fd71c1f48719165e31aceaf007fc5a9fe7efe030e273fbc2a418609af98b9369",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
+      "generatorVersion": "golem-p1-migration-v1",
+      "immutable": true
+    },
+    {
+      "path": "migrations/sqlite/0006_external_identity.after.snapshot.json",
+      "kind": "migration_snapshot",
+      "contentSha256": "0f5c3f73a6c4b1a957123e4de41feaa850080ca1ceb9d5668fb559ac3c0c88ff",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
+      "generatorVersion": "golem-p1-migration-v1",
+      "immutable": true
+    },
+    {
+      "path": "migrations/sqlite/0006_external_identity.before.snapshot.json",
+      "kind": "migration_snapshot",
+      "contentSha256": "c6faf7ad13722fd0ca3c2909e524c8e47cfb5fce08d06a393211740f42f23d4f",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
+      "generatorVersion": "golem-p1-migration-v1",
+      "immutable": true
+    },
+    {
+      "path": "migrations/sqlite/0006_external_identity.sql",
+      "kind": "migration_sql",
+      "contentSha256": "1fe236d7f9b7ba2a4b5754875fa5da22ff5145c436895ab2343349cf1151d620",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1",
       "immutable": true
     },
     {
       "path": "migrations/sqlite/manifest.json",
       "kind": "migration_manifest",
-      "contentSha256": "db6741a5927384ca5e6d6c08041ece8770e4a6ffef103aeede9e12b8e3a9d3e7",
-      "modelFingerprint": "08f86d1d2350e209c0dabe2631f4b8b81d6224bd4d1a25f3ae386c7496322981",
-      "generationDigest": "a10a63761298a039e659d00881549bd16240ab1e104be5eab01339990a905bca",
+      "contentSha256": "65faf9559ae215fa83a9c0733ce71906a2ea66470f172318a0ab32a5a7c2bc98",
+      "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
+      "generationDigest": "502b37b11132a0b0096664bbb34121cdf92ca796f48a6ffe7ccf683bb9f1f8ba",
       "generatorVersion": "golem-p1-migration-v1"
     }
   ]

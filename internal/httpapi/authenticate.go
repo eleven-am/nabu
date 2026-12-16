@@ -11,6 +11,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/enablebanking"
 	"github.com/eleven-am/nabu/internal/store"
 )
@@ -31,6 +32,9 @@ func (p presentedCredential) anonymous() bool {
 }
 
 func (h *host) authenticated(allowed ...store.CredentialKind) func(http.Handler) http.Handler {
+	if h.deps.Auth.Mode == config.AuthProxy {
+		return h.assertionAuthenticated
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			presented, ok := h.presentedCredential(w, r, allowed)
@@ -60,7 +64,7 @@ func (h *host) authenticated(allowed ...store.CredentialKind) func(http.Handler)
 func (h *host) serveAuthenticated(w http.ResponseWriter, r *http.Request, next http.Handler, presented presentedCredential, principal store.Principal, credential store.Credential) {
 	ctx, cancel := context.WithTimeout(withPrincipal(r.Context(), principal), h.principalWindow(credential))
 	defer cancel()
-	if credential.Kind == store.CredentialJWT {
+	if credential.Kind == store.CredentialJWT || credential.Kind == store.CredentialExternal {
 		ctx = store.WithPresentUser(ctx, h.presentUser(r))
 	}
 	if presented.sessionCookie && !isLiveUpgrade(r) {
@@ -145,7 +149,7 @@ func (h *host) resolve(ctx context.Context, presented presentedCredential) (stor
 }
 
 func (h *host) principalWindow(credential store.Credential) time.Duration {
-	return min(maxPrincipalWindow, credential.ExpiresAt.Sub(h.deps.Now()))
+	return min(h.principalCap, credential.ExpiresAt.Sub(h.deps.Now()))
 }
 
 func (h *host) fromOwnOrigin(r *http.Request) bool {

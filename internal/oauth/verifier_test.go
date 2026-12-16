@@ -14,6 +14,7 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
+	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/oauth"
 	"github.com/eleven-am/nabu/internal/store"
 )
@@ -41,7 +42,7 @@ func TestVerifierDescribesAnOAuthTokenForTheMCPHandler(t *testing.T) {
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
-	principal, ok := info.Extra[oauth.PrincipalExtraKey].(store.Principal)
+	principal, ok := httpapi.PrincipalOfToken(info)
 	if !ok || principal.UserID != f.user.ID || principal.Scope != store.ScopeReadWrite || !principal.Authenticated {
 		t.Fatalf("principal = %+v (ok=%v), want alice with read_write", principal, ok)
 	}
@@ -59,7 +60,7 @@ func TestVerifierAcceptsAnAPIKey(t *testing.T) {
 
 	info, err := newVerifier(f)(t.Context(), created.Key, nil)
 
-	principal, _ := info.Extra[oauth.PrincipalExtraKey].(store.Principal)
+	principal, _ := httpapi.PrincipalOfToken(info)
 	if err != nil || principal.Scope != store.ScopeRead || principal.UserID != f.user.ID {
 		t.Fatalf("principal = %+v err=%v, want alice with read", principal, err)
 	}

@@ -17,6 +17,7 @@ import {
   categoryOf,
   grantOf,
   holdingsOf,
+  setupOf,
   inviteOf,
   mailSettingsOf,
   monthlyHistoryOf,
@@ -92,8 +93,8 @@ export const pagedQuerySpecs: PagedQuerySpecs = {
 }
 
 export const querySpecs: QuerySpecs = {
-  bootstrap: { transport: 'static', plan: () => plan(documents.BOOTSTRAP, {}, (data) => ({ setup: data.setupStatus, viewer: viewerOf(data.viewer) })) },
-  setupStatus: { transport: 'static', plan: () => plan(documents.SETUP_STATUS, {}, (data) => data.setupStatus) },
+  bootstrap: { transport: 'static', plan: () => plan(documents.BOOTSTRAP, {}, (data) => ({ setup: setupOf(data.setupStatus), viewer: viewerOf(data.viewer) })) },
+  setupStatus: { transport: 'static', plan: () => plan(documents.SETUP_STATUS, {}, (data) => setupOf(data.setupStatus)) },
   viewer: { transport: 'static', plan: () => plan(documents.VIEWER, {}, (data) => viewerOf(data.viewer)) },
   holdings: { transport: 'live', plan: () => plan(documents.HOLDINGS, {}, holdingsOf), expiresAt: turnsOverAtLocalMidnight },
   transactionGroups: { transport: 'live', plan: transactionGroupPlan, standsInWhileUnchanged: ['currency'] },

@@ -4,7 +4,7 @@ import { discoveryReply, stampedBody } from '@/testing/incarnation'
 
 vi.mock('@/ui/motion/reducedMotion', () => ({ prefersReducedMotion: () => true, useReducedMotion: () => true }))
 
-const setupStatus = { needsAdmin: false, mailConfigured: true }
+const setupStatus = { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }
 const signedOut = { setupStatus, viewer: null }
 const signedIn = { setupStatus, viewer: { id: '11111111-1111-4111-8111-111111111111', username: 'leo', role: 'admin', email: null } }
 

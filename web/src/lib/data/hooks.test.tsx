@@ -19,7 +19,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 function stubServer() {
   const send = vi.fn(() => {
-    const body = { data: { holdings: [], setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } } }
+    const body = { data: { holdings: [], setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } } }
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
   })
   vi.stubGlobal('fetch', withIncarnation(send))
@@ -103,7 +103,7 @@ describe('useNabuQuery when its inputs change', () => {
         ? { flowTotals: [{ bucket: null, direction: 'DBIT', total: variables.from === '2026-10-01' ? '20' : '10' }] }
         : sent.query?.includes('banks')
           ? { banks: [{ name: `${variables.country} bank`, country: variables.country }] }
-          : { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
+          : { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
       return new Response(JSON.stringify({ data }), { status: 200 })
     })
     vi.stubGlobal('fetch', withIncarnation(send))
@@ -175,7 +175,7 @@ describe('useNabuMutation', () => {
         ? { createCategory: rent }
         : body.includes('categories')
           ? { categories: created ? [food, rent] : [food] }
-          : { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
+          : { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
       const reply = new Response(JSON.stringify({ data }), { status: 200 })
       if (body.includes('createCategory')) setTimeout(() => CategoryEventsLiveSocket.announceCreated(rent.id), 10)
       return created ? new Promise<Response>((resolve) => setTimeout(() => resolve(reply), 50)) : Promise.resolve(reply)
@@ -230,7 +230,7 @@ describe('useNabuPages', () => {
         ? { mergeRecords: true }
         : body.includes('transactionFeed')
           ? { transactionFeed: { items: [], _golemNext: null } }
-          : { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
+          : { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
       const reply = new Response(JSON.stringify({ data }), { status: 200 })
       return body.includes('transactionFeed') ? new Promise<Response>((resolve) => setTimeout(() => resolve(reply), 50)) : Promise.resolve(reply)
     })
@@ -260,7 +260,7 @@ describe('useNabuPages', () => {
 })
 
 describe('useNabuPages past the first page', () => {
-  const signedIn = { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
+  const signedIn = { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
 
   function alertNumbered(index: number) {
     return { id: `a${index}`, kind: 'invite_locked', inviteEmail: `x${index}@nabu.test`, name: '', currency: null, fromAmount: null, toAmount: null, changedOn: null, readAt: null, logo: null }
@@ -384,7 +384,7 @@ describe('useNabuPages when its filter changes', () => {
       if (sent.variables?.text !== undefined || sent.variables?.payee === 'aldi') await held
       const data = sent.query?.includes('transactionFeed')
         ? { transactionFeed: { items: [], _golemNext: null } }
-        : { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
+        : { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
       return new Response(JSON.stringify({ data }), { status: 200 })
     })
     vi.stubGlobal('fetch', withIncarnation(send))

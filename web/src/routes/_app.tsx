@@ -44,7 +44,8 @@ function followSheets({ search }: { search: SheetSearch }) {
 export const Route = createFileRoute('/_app')({
   validateSearch: sheetSearch,
   beforeLoad: async ({ context, location }) => {
-    const { session, needsAdmin } = await context.arrival()
+    const { session, setup } = await context.arrival()
+    const needsAdmin = setup?.needsAdmin ?? null
     if (needsAdmin) throw redirect({ to: '/setup' })
     if (session.status !== 'signedIn') throw redirect({ to: '/login', search: { redirect: location.href } })
   },

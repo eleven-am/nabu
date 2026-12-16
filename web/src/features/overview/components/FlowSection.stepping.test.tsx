@@ -45,7 +45,7 @@ function stubServer() {
     if (request.query.includes('categoryTotals')) return { categoryTotals: { categories: [], coverage: null } }
     if (request.query.includes('activityStart')) return { activityStart: { month: '2026-01' } }
     if (request.query.includes('monthlyHistory')) return { monthlyHistory: [] }
-    return { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
+    return { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
   }
   const send = vi.fn(async (_input: string, init?: RequestInit) => {
     const sent = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Partial<Request>

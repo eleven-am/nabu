@@ -8,7 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/eleven-am/nabu/internal/oauth"
+	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/store"
 )
 
@@ -60,12 +60,7 @@ func NewServer(app *store.App[store.Principal], principal store.Principal, log *
 }
 
 func principalOf(request *http.Request) (store.Principal, bool) {
-	info := auth.TokenInfoFromContext(request.Context())
-	if info == nil {
-		return store.Principal{}, false
-	}
-	principal, ok := info.Extra[oauth.PrincipalExtraKey].(store.Principal)
-	return principal, ok && principal.Authenticated
+	return httpapi.PrincipalOfToken(auth.TokenInfoFromContext(request.Context()))
 }
 
 type operation[In, Out any] func(ctx context.Context, caller *store.Caller[store.Principal], input In) (Out, error)
