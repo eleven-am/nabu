@@ -95,6 +95,17 @@ func requireAdmin(ctx context.Context, operation string) error {
 	return notGranted(operation, operation+" is for administrators")
 }
 
+func installedForBuiltinAuth(operation string) (Dependencies, error) {
+	deps, err := installed()
+	if err != nil {
+		return Dependencies{}, err
+	}
+	if !deps.Auth.Builtin() {
+		return Dependencies{}, notGranted(operation, operation+" is unavailable: nabu's sign-in is managed by an external identity provider")
+	}
+	return deps, nil
+}
+
 func notGranted(operation, message string) error {
 	return golem.RuntimeOperationErrorWithReason(golem.CodeForbidden, golem.ReasonNotGranted, operation, golem.ModelID{}, golem.FieldID{}, message, nil)
 }
@@ -160,7 +171,7 @@ func SignUp(ctx context.Context, caller *Caller[Principal], args SignUpArgs) (Ac
 	if err := requireAnonymous(ctx, refuseAuthenticatedSignUp); err != nil {
 		return AccessToken{}, err
 	}
-	deps, err := installed()
+	deps, err := installedForBuiltinAuth("signUp")
 	if err != nil {
 		return AccessToken{}, err
 	}
@@ -218,6 +229,10 @@ func createUser(ctx context.Context, system *SystemTx[Principal], pending regist
 		Users.System().PasswordHash.Create(pending.passwordHash),
 		Users.System().Role.Create(role),
 	), Users.Select(Users.ID))
+	return createdUserID(ctx, system, row, err)
+}
+
+func createdUserID(ctx context.Context, system *SystemTx[Principal], row golem.Row[User], err error) (golem.UUID, error) {
 	if errors.Is(err, golem.CodeConflict) {
 		return golem.UUID{}, refuseUsernameTaken(err)
 	}
@@ -238,16 +253,22 @@ type userFinder interface {
 	FindFirst(ctx context.Context, options ...golem.ReadOption[User]) (golem.Row[User], bool, error)
 }
 
-func requireEmailAvailable(ctx context.Context, users userFinder, operation, email string, except golem.UUID) error {
+func emailHolder(ctx context.Context, users userFinder, email string) (golem.UUID, bool, error) {
 	holder, found, err := users.FindFirst(ctx,
 		Users.Where(Users.Email.Compare(golem.DefaultComparison()).Eq(email)),
 		Users.Select(Users.ID),
 	)
 	if err != nil || !found {
-		return err
+		return golem.UUID{}, false, err
 	}
-	if holderID, _ := golem.Value(holder, Users.ID).Get(); holderID == except {
-		return nil
+	holderID, _ := golem.Value(holder, Users.ID).Get()
+	return holderID, true, nil
+}
+
+func requireEmailAvailable(ctx context.Context, users userFinder, operation, email string, except golem.UUID) error {
+	holderID, held, err := emailHolder(ctx, users, email)
+	if err != nil || !held || holderID == except {
+		return err
 	}
 	return refuseEmailTaken(operation)
 }
@@ -267,7 +288,7 @@ func claimInvite(ctx context.Context, system *SystemTx[Principal], now time.Time
 }
 
 func Login(ctx context.Context, caller *Caller[Principal], args LoginArgs) (AccessToken, error) {
-	deps, err := installed()
+	deps, err := installedForBuiltinAuth("login")
 	if err != nil {
 		return AccessToken{}, err
 	}
@@ -287,7 +308,7 @@ func authenticateAccount(ctx context.Context, caller *Caller[Principal], usernam
 	if err := requireAnonymous(ctx, refuseAuthenticatedLogin); err != nil {
 		return loginAccount{}, err
 	}
-	deps, err := installed()
+	deps, err := installedForBuiltinAuth("login")
 	if err != nil {
 		return loginAccount{}, err
 	}
@@ -362,7 +383,7 @@ func CreateInvite(ctx context.Context, caller *Caller[Principal], args CreateInv
 	if err := requireWritable(ctx, "createInvite"); err != nil {
 		return CreatedInvite{}, err
 	}
-	deps, err := installed()
+	deps, err := installedForBuiltinAuth("createInvite")
 	if err != nil {
 		return CreatedInvite{}, err
 	}
@@ -432,7 +453,7 @@ func CreateApiKey(ctx context.Context, caller *Caller[Principal], args CreateApi
 	if err := requireWritable(ctx, "createApiKey"); err != nil {
 		return CreatedApiKey{}, err
 	}
-	deps, err := installed()
+	deps, err := installedForBuiltinAuth("createApiKey")
 	if err != nil {
 		return CreatedApiKey{}, err
 	}
@@ -568,7 +589,7 @@ func recheckCredential(ctx context.Context, system System[Principal], principal 
 	}
 	role, _ := golem.Value(user, Users.Role).Get()
 	switch principal.Credential {
-	case CredentialInternal:
+	case CredentialInternal, CredentialExternal:
 		return role, nil
 	case CredentialJWT:
 		if version, _ := golem.Value(user, Users.CredentialVersion).Get(); version != principal.CredentialVersion {
@@ -603,7 +624,7 @@ func ChangePassword(ctx context.Context, caller *Caller[Principal], args ChangeP
 	if err := requireWritable(ctx, "changePassword"); err != nil {
 		return false, err
 	}
-	deps, err := installed()
+	deps, err := installedForBuiltinAuth("changePassword")
 	if err != nil {
 		return false, err
 	}
@@ -709,8 +730,12 @@ func SetMyEmail(ctx context.Context, caller *Caller[Principal], args SetMyEmailA
 }
 
 func SetupStatus(ctx context.Context, caller *Caller[Principal], _ SetupStatusArgs) (SetupStatusResult, error) {
+	deps, err := installed()
+	if err != nil {
+		return SetupStatusResult{}, err
+	}
 	var status SetupStatusResult
-	err := caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
 		system := SystemEscape(tx)
 		users, err := system.Users.Count(ctx)
 		if err != nil {
@@ -720,8 +745,18 @@ func SetupStatus(ctx context.Context, caller *Caller[Principal], _ SetupStatusAr
 		if err != nil {
 			return err
 		}
-		status = SetupStatusResult{NeedsAdmin: users == 0, MailConfigured: mailSettings > 0}
+		status = SetupStatusResult{NeedsAdmin: deps.Auth.Builtin() && users == 0, MailConfigured: mailSettings > 0, AuthMode: string(deps.Auth.Mode)}
+		status.SignInURL = optionalText(deps.Auth.SignInURL)
+		status.SignOutURL = optionalText(deps.Auth.SignOutURL)
+		status.ProviderName = optionalText(deps.Auth.ProviderName)
 		return nil
 	})
 	return status, err
+}
+
+func optionalText(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }

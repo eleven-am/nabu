@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "a3b135f8989fd11a9a1897a4f3e09d8e644c395250c6daf560f30d61b4b0b587",
+  "contract": "127fb67c39a43868c89a391e274e0eabfe34c895b247063373576dfe386c71c7",
   "models": {
     "Account": {
       "primaryKey": [
@@ -3029,6 +3029,11 @@ export const golemClientManifest = {
     "SetupStatus": {
       "kind": "object",
       "fields": {
+        "authMode": {
+          "kind": "scalar",
+          "name": "String",
+          "nullable": false
+        },
         "mailConfigured": {
           "kind": "scalar",
           "name": "Boolean",
@@ -3038,6 +3043,21 @@ export const golemClientManifest = {
           "kind": "scalar",
           "name": "Boolean",
           "nullable": false
+        },
+        "providerName": {
+          "kind": "scalar",
+          "name": "String",
+          "nullable": true
+        },
+        "signInUrl": {
+          "kind": "scalar",
+          "name": "String",
+          "nullable": true
+        },
+        "signOutUrl": {
+          "kind": "scalar",
+          "name": "String",
+          "nullable": true
         }
       }
     },

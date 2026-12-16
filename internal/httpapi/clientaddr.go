@@ -46,6 +46,11 @@ func (c clientResolver) address(r *http.Request) (netip.Addr, error) {
 	return peerAddr, nil
 }
 
+func (c clientResolver) fromTrustedPeer(r *http.Request) bool {
+	peer, err := peerOf(r)
+	return err == nil && c.isTrusted(peer)
+}
+
 func (c clientResolver) forwardedByUntrustedPeer(r *http.Request) bool {
 	peer, err := peerOf(r)
 	if err != nil || c.isTrusted(peer) {

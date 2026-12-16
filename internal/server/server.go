@@ -23,6 +23,8 @@ import (
 	"github.com/eleven-am/nabu/internal/mcpapi"
 	"github.com/eleven-am/nabu/internal/notify"
 	"github.com/eleven-am/nabu/internal/oauth"
+	"github.com/eleven-am/nabu/internal/oidc"
+	"github.com/eleven-am/nabu/internal/proxyauth"
 	"github.com/eleven-am/nabu/internal/publicaddress"
 	"github.com/eleven-am/nabu/internal/secrets"
 	"github.com/eleven-am/nabu/internal/store"
@@ -41,6 +43,7 @@ const (
 	httpIdleTimeout       = 2 * time.Minute
 	httpShutdownTimeout   = 10 * time.Second
 	notifyHTTPTimeout     = 15 * time.Second
+	issuerHTTPTimeout     = 15 * time.Second
 	liveQueriesPerTab     = 128
 	liveSignInRecheck     = time.Minute
 )
@@ -96,7 +99,7 @@ func open(ctx context.Context, cfg config.Config, log *slog.Logger, bundle fs.FS
 	if p.graphql, err = p.app.GraphQL(httpapi.GraphQLConfig(log)); err != nil {
 		return nil, fmt.Errorf("build graphql: %w", err)
 	}
-	if p.handler, err = p.newHandler(); err != nil {
+	if p.handler, err = p.newHandler(ctx); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -175,7 +178,11 @@ func newPushover(cfg config.Config) *notify.Pushover {
 	return notify.NewPushover(notify.DefaultBaseURL, httpClient, cfg.PushoverUserKey, cfg.PushoverAPIToken)
 }
 
-func (p *process) newHandler() (http.Handler, error) {
+func (p *process) newHandler(ctx context.Context) (http.Handler, error) {
+	assertions, browserSignIn, err := p.externalAuthentication(ctx)
+	if err != nil {
+		return nil, err
+	}
 	authorization, err := oauth.New(oauth.Config{
 		App:    p.app,
 		Deps:   p.deps,
@@ -192,13 +199,46 @@ func (p *process) newHandler() (http.Handler, error) {
 		GraphQL:     p.graphql.Handler(),
 		MCP:         mcpapi.NewHandler(p.app, p.log),
 		MCPVerifier: oauth.NewVerifier(p.app.System(), p.deps, p.log),
-		OAuth:       oauthRoutes(authorization),
-		UI:          p.ui,
-		Healthy:     p.healthy.Load,
+		Assertions:  assertions,
+		Proxy:       p.cfg.Proxy,
+		OIDC:        p.cfg.OIDC,
+
+		BrowserSignIn: browserSignIn,
+		OAuth:         oauthRoutes(authorization),
+		UI:            p.ui,
+		Healthy:       p.healthy.Load,
 
 		TrustedProxies: p.cfg.TrustedProxies,
 		NetworkAddress: p.networkAddress,
 	}), nil
+}
+
+func (p *process) externalAuthentication(ctx context.Context) (httpapi.AssertionVerifier, httpapi.BrowserSignIn, error) {
+	client := &http.Client{Timeout: issuerHTTPTimeout}
+	switch p.cfg.Auth.Mode {
+	case config.AuthProxy:
+		verifier, err := proxyauth.New(ctx, p.cfg.Proxy, client, p.deps.Now)
+		if err != nil {
+			return nil, nil, fmt.Errorf("prepare proxy authentication: %w", err)
+		}
+		return verifier, nil, nil
+	case config.AuthOIDC:
+		return p.oidcAuthentication(ctx, client)
+	default:
+		return nil, nil, nil
+	}
+}
+
+func (p *process) oidcAuthentication(ctx context.Context, client *http.Client) (httpapi.AssertionVerifier, httpapi.BrowserSignIn, error) {
+	signIn, err := oidc.New(ctx, p.cfg.OIDC, client, p.deps.Now)
+	if err != nil {
+		return nil, nil, fmt.Errorf("prepare oidc sign-in: %w", err)
+	}
+	accessTokens, err := signIn.AccessTokens(ctx, p.cfg.Endpoints.MCPResource)
+	if err != nil {
+		return nil, nil, fmt.Errorf("prepare oidc access tokens: %w", err)
+	}
+	return accessTokens, signIn, nil
 }
 
 func oauthRoutes(authorization *oauth.Server) []httpapi.Route {

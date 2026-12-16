@@ -3,6 +3,7 @@ import type { AnchorHTMLAttributes, ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SettingsPage } from './SettingsPage'
 
+const sections = vi.hoisted(() => ({ managesCredentials: true }))
 const actions = vi.hoisted(() => ({ removeCategory: vi.fn(), editCategory: vi.fn(), revokeKey: vi.fn(), revokeGrant: vi.fn(), revokeInvite: vi.fn() }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -14,6 +15,7 @@ vi.mock('../hooks/useSettingsSectionsViewModel', () => ({
     ...actions,
     now: Date.UTC(2026, 11, 9),
     isAdmin: true,
+    managesCredentials: sections.managesCredentials,
     categories: { state: 'ready', rows: [{ id: 'c1', name: 'Pets', color: 'sand', label: { name: 'Pets', color: 'var(--color-cat-sand)' } }] },
     grants: { state: 'ready', rows: [{ id: 'g1', name: 'Claude', detail: 'Can read' }] },
     keys: { state: 'ready', rows: [{ id: 'k1', name: 'laptop', detail: 'nb_1… · read' }] },
@@ -31,7 +33,18 @@ describe('SettingsPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    sections.managesCredentials = true
     for (const action of Object.values(actions)) action.mockReset()
+  })
+
+  it('hides passwords, keys, invites and connected apps when the identity provider manages sign-in', () => {
+    sections.managesCredentials = false
+
+    render(<SettingsPage />)
+
+    for (const title of ['Password', 'API keys', 'Invites', 'Connected apps']) expect(screen.queryByText(title)).toBeNull()
+    expect(screen.getByText('Categories')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
   })
 
   it('links to the terms and privacy pages', () => {

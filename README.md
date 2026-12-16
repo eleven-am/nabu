@@ -150,6 +150,96 @@ nabu works without any of these.
 
 Keys and passwords entered in Settings are encrypted with `NABU_SECRET_KEY` before they are stored.
 
+## Signing in with your own identity provider (optional)
+
+By default nabu has its own accounts: the first person to open it becomes the admin, and everyone else joins by invite. If you already run something like Authentik, Authelia, Keycloak or Pocket ID, nabu can let that decide who gets in instead. Set `NABU_AUTH_MODE` to pick how people sign in:
+
+| `NABU_AUTH_MODE` | Who signs people in | Use it when |
+| --- | --- | --- |
+| `builtin` (default) | nabu, with a username and password. | You want nothing else to run. |
+| `oidc` | Your provider, through a "Sign in with ..." button (OpenID Connect). | You have an OIDC provider and nabu is reachable directly. |
+| `proxy` | A gateway in front of nabu that signs a JWT on every request. | You already put everything behind an authenticating gateway. |
+
+With `oidc` or `proxy`, nabu's password sign-in, sign-up, invites, API keys and connected-apps screens are switched off, and **Sign out** ends your session at the provider or gateway. Your data and existing accounts are untouched. If your provider is ever down, set `NABU_AUTH_MODE` back to `builtin` and restart: nothing was deleted, and the old accounts sign in with their passwords again.
+
+**Who gets in.** These apply to both modes:
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `NABU_AUTH_ADMIN_GROUP` | Members of this provider group are nabu admins. | none: the first person to sign in becomes the admin |
+| `NABU_AUTH_REQUIRED_GROUP` | Only members of this group may use nabu. | none: anyone your provider signs in |
+| `NABU_MCP_READ_SCOPE` | Scope an AI assistant's token needs to read. | `nabu:read` |
+| `NABU_MCP_WRITE_SCOPE` | Scope it needs to change things (categorise, tabs). | `nabu:write` |
+
+The first time someone signs in, nabu matches them to an existing account by their verified email address; otherwise it creates one. Accounts from before you switched keep their banks and history.
+
+### OpenID Connect (`oidc`)
+
+In your provider, create an OIDC application for nabu with:
+
+- **Redirect (callback) URL:** `<NABU_PUBLIC_URL>/v1/auth/oidc/callback`, for example `https://nabu.example.com/v1/auth/oidc/callback`.
+- **Scopes:** `openid`, `profile` and `email`, plus `groups` if you use the group settings above.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `NABU_OIDC_ISSUER` | **Required.** The provider's issuer address. | none |
+| `NABU_OIDC_CLIENT_ID` | **Required.** Client ID from the application. | none |
+| `NABU_OIDC_CLIENT_SECRET` | Client secret, if the application has one. | none |
+| `NABU_OIDC_SCOPES` | Scopes nabu asks for, space or comma separated. Must include `openid`. | `openid profile email groups` |
+| `NABU_OIDC_GROUPS_CLAIM` | Token claim that lists the person's groups. | `groups` |
+| `NABU_OIDC_PROVIDER_NAME` | Name on the button: "Sign in with ...". | `single sign-on` |
+
+If sign-in fails, nabu returns to its sign-in page with a short reason, for example that your account isn't allowed to use nabu.
+
+### Gateway (`proxy`)
+
+nabu sits behind a gateway that authenticates people and adds a signed JWT to every request it forwards. nabu checks that signature against the gateway's published keys and trusts nothing else: a plain `X-Forwarded-User` or `Remote-User` style header is ignored. Because the gateway must be the only way in, `NABU_TRUSTED_PROXIES` is **required** in this mode; set it to the address range of the gateway.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `NABU_TRUSTED_PROXIES` | **Required.** CIDRs of the gateway, e.g. `172.16.0.0/12`. | none |
+| `NABU_PROXY_ASSERTION_HEADER` | **Required.** Name of the header carrying the signed JWT. | none |
+| `NABU_PROXY_ISSUER` | **Required.** The `iss` the JWT must carry; also where nabu finds the signing keys. | none |
+| `NABU_PROXY_AUDIENCE` | The `aud` the JWT must carry. | your `NABU_PUBLIC_URL` address |
+| `NABU_PROXY_TOKEN_TYPE` | Required JWT `typ` header, if your gateway sets one. | any |
+| `NABU_PROXY_EMAIL_CLAIM` | Claim holding the person's email. | `email` |
+| `NABU_PROXY_NAME_CLAIM` | Claim holding their display name. | `name` |
+| `NABU_PROXY_GROUPS_CLAIM` | Claim listing their groups. | `groups` |
+| `NABU_PROXY_SCOPE_CLAIM` | Claim listing the scopes an AI assistant's token was granted. | `scope` |
+| `NABU_PROXY_SIGN_OUT_URL` | Where **Sign out** sends people, normally the gateway's logout address. | none: back to the front page |
+| `NABU_PROXY_AUTHORIZATION_SERVER` | The authorization server AI assistants should get their tokens from. | none |
+| `NABU_PROXY_SOCKET_LIFETIME` | How long a live-updates connection stays open before the gateway session is checked again (minimum `1m`). | `10m` |
+
+If the gateway session ends while nabu is open, nabu reloads the page once so the gateway can send you to sign in. If you are still signed out after that, it stops and shows a **Reload** button instead of looping.
+
+**Example: Authentik proxy provider.** Create a proxy provider and application for nabu, choose a signing key (RS256), then:
+
+```
+NABU_AUTH_MODE=proxy
+NABU_TRUSTED_PROXIES=172.16.0.0/12
+NABU_PROXY_ASSERTION_HEADER=X-authentik-jwt
+NABU_PROXY_ISSUER=https://auth.example/application/o/nabu/
+NABU_PROXY_AUDIENCE=<the provider's client ID>
+```
+
+The issuer needs its trailing slash. For AI assistants, add a scope property mapping to the provider that puts `nabu:read` and `nabu:write` in the token's `scope` claim.
+
+**Example: an isis-style gateway** that signs an assertion on each request:
+
+```
+NABU_AUTH_MODE=proxy
+NABU_TRUSTED_PROXIES=10.0.0.0/8
+NABU_PROXY_ASSERTION_HEADER=x-isis-assertion
+NABU_PROXY_ISSUER=https://isis.example
+NABU_PROXY_TOKEN_TYPE=isis-assertion+jwt
+```
+
+The issuer is the gateway's origin (scheme and host, no path).
+
+### AI assistants (MCP) with `oidc` or `proxy`
+
+nabu's own OAuth approval and API keys are off, so assistants authenticate with a token your provider issues, carrying the `nabu:read` scope (and `nabu:write` to let them change things). Each person must sign in to nabu in the browser once before their assistant can act as them.
+
 ## Settings
 
 Only the first two are required; everything else is optional.
@@ -164,7 +254,8 @@ Only the first two are required; everything else is optional.
 | `CONSENT_WARN_DAYS` | Days of warning before a bank connection expires (1 to 60). | `7` |
 | `PUSHOVER_USER_KEY` | Pushover user key. | none |
 | `PUSHOVER_API_TOKEN` | Pushover application token. | none |
-| `NABU_TRUSTED_PROXIES` | CIDRs of reverse proxies whose `X-Forwarded-For` is trusted, e.g. `172.16.0.0/12`. | none |
+| `NABU_TRUSTED_PROXIES` | CIDRs of reverse proxies whose `X-Forwarded-For` is trusted, e.g. `172.16.0.0/12`. Required when `NABU_AUTH_MODE=proxy`. | none |
+| `NABU_AUTH_MODE` | How people sign in: `builtin`, `oidc` or `proxy` (see above). | `builtin` |
 | `NABU_PSU_PUBLIC_ADDRESS` | Fixed public IP to report to your bank instead of detecting it. | none |
 | `NABU_PSU_DETECT_ADDRESS` | `false` disables public IP detection. | `true` |
 | `NABU_JWT_EXPIRY` | Sign-in session lifetime. | `1h` |

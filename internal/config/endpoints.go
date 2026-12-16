@@ -8,6 +8,9 @@ import (
 const (
 	MCPPath                       = "/mcp"
 	BankCallbackPath              = "/v1/auth/callback"
+	OIDCStartPath                 = "/v1/auth/oidc/start"
+	OIDCCallbackPath              = "/v1/auth/oidc/callback"
+	OIDCSignOutPath               = "/v1/auth/oidc/sign-out"
 	ProtectedResourceMetadataPath = "/.well-known/oauth-protected-resource"
 
 	AccountsPath     = "/accounts"
@@ -34,6 +37,9 @@ type Endpoints struct {
 	MCPResource   string
 	MCPMetadata   string
 	BankRedirect  string
+	OIDCStart     string
+	OIDCCallback  string
+	OIDCSignOut   string
 	SessionCookie SessionCookie
 }
 
@@ -50,6 +56,9 @@ func NewEndpoints(publicURL string) Endpoints {
 		MCPResource:   publicURL + MCPPath,
 		MCPMetadata:   publicURL + ProtectedResourceMetadataPath + MCPPath,
 		BankRedirect:  publicURL + BankCallbackPath,
+		OIDCStart:     publicURL + OIDCStartPath,
+		OIDCCallback:  publicURL + OIDCCallbackPath,
+		OIDCSignOut:   publicURL + OIDCSignOutPath,
 		SessionCookie: sessionCookieFor(scheme),
 	}
 }

@@ -74,6 +74,15 @@ type settings struct {
 	clockStart            time.Time
 	zone                  *time.Location
 	signInRecheck         time.Duration
+	auth                  config.Auth
+}
+
+func WithAuth(auth config.Auth) Option {
+	return func(s *settings) { s.auth = auth }
+}
+
+func BuiltinAuth() config.Auth {
+	return config.Auth{Mode: config.AuthBuiltin, ReadScope: "nabu:read", WriteScope: "nabu:write"}
 }
 
 func WithInviteCodes(generate func(key []byte) (credential.InviteCode, error)) Option {
@@ -118,7 +127,7 @@ func WithDescriptorAPI(config descriptorapi.Config) Option {
 
 func New(t *testing.T, options ...Option) *Env {
 	t.Helper()
-	cfg := settings{clockStart: epoch, zone: time.UTC, inviteCodes: credential.NewInviteCode, policy: store.SyncPolicy{
+	cfg := settings{auth: BuiltinAuth(), clockStart: epoch, zone: time.UTC, inviteCodes: credential.NewInviteCode, policy: store.SyncPolicy{
 		Interval:          6 * time.Hour,
 		ManualCooldown:    15 * time.Minute,
 		UnattendedPerDay:  4,
@@ -225,6 +234,7 @@ func New(t *testing.T, options ...Option) *Env {
 		PSURequirements:  enablebanking.NewPSURequirements(24 * time.Hour),
 		BankLists:        enablebanking.NewBankCatalogue(24 * time.Hour),
 		Endpoints:        config.NewEndpoints("https://nabu.test"),
+		Auth:             cfg.auth,
 		SyncJob:          syncJob,
 		BankSyncJob:      bankSyncJob,
 		NotifyJob:        notifyJob,

@@ -129,14 +129,27 @@ export const ViewerFields = graphql(`
   }
 `)
 
-export const SETUP_STATUS = graphql(`
-  query SetupStatus {
-    setupStatus {
-      needsAdmin
-      mailConfigured
-    }
+export const SetupFields = graphql(`
+  fragment SetupFields on SetupStatus {
+    needsAdmin
+    mailConfigured
+    authMode
+    signInUrl
+    signOutUrl
+    providerName
   }
 `)
+
+export const SETUP_STATUS = graphql(
+  `
+    query SetupStatus {
+      setupStatus {
+        ...SetupFields
+      }
+    }
+  `,
+  [SetupFields],
+)
 
 export const VIEWER = graphql(
   `
@@ -153,15 +166,14 @@ export const BOOTSTRAP = graphql(
   `
     query Bootstrap {
       setupStatus {
-        needsAdmin
-        mailConfigured
+        ...SetupFields
       }
       viewer {
         ...ViewerFields
       }
     }
   `,
-  [ViewerFields],
+  [SetupFields, ViewerFields],
 )
 
 export const HOLDINGS = graphql(`

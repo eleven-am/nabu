@@ -16,7 +16,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 )
 
 const cooldown = 90_000
-const viewer = { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
+const viewer = { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: 'u1', username: 'leo', role: 'admin', email: null } }
 
 const lastSyncedAt = new Date(Date.now() - 3 * 3_600_000).toISOString()
 

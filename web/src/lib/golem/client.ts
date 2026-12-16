@@ -20,7 +20,13 @@ export const queryClient = new QueryClient({
   },
 })
 
-export const golem = createExecutor(queryClient, new URL('/graphql', location.origin).href)
+async function fetchReportingRefusals(input: Parameters<typeof fetch>[0], init?: RequestInit) {
+  const response = await globalThis.fetch(input, init)
+  if (response.status === 401) reportUnauthorized()
+  return response
+}
+
+export const golem = createExecutor(queryClient, new URL('/graphql', location.origin).href, { fetch: fetchReportingRefusals })
 
 golem.live.start()
 golem.transport.onStatus((status) => {

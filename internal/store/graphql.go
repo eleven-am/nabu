@@ -197,8 +197,12 @@ type SyncAvailabilityResult struct {
 }
 
 type SetupStatusResult struct {
-	NeedsAdmin     bool `golem:"graphql=needsAdmin"`
-	MailConfigured bool `golem:"graphql=mailConfigured"`
+	NeedsAdmin     bool    `golem:"graphql=needsAdmin"`
+	MailConfigured bool    `golem:"graphql=mailConfigured"`
+	AuthMode       string  `golem:"graphql=authMode"`
+	SignInURL      *string `golem:"graphql=signInUrl"`
+	SignOutURL     *string `golem:"graphql=signOutUrl"`
+	ProviderName   *string `golem:"graphql=providerName"`
 }
 
 type PayeeMerge struct {

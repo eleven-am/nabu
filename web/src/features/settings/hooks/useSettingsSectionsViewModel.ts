@@ -15,9 +15,10 @@ export function useSettingsSectionsViewModel() {
   const { signOut } = useSessionActions()
   const isAdmin = useSessionState((state) => state.viewer?.role === 'admin')
   const categories = useNabuPages('categories', undefined)
-  const grants = useNabuPages('oauthGrants', undefined)
-  const keys = useNabuPages('apiKeys', undefined)
-  const invites = useNabuPages('invites', undefined, { enabled: isAdmin })
+  const managesCredentials = useNabuQuery('bootstrap', undefined).data?.setup.authMode === 'builtin'
+  const grants = useNabuPages('oauthGrants', undefined, { enabled: managesCredentials })
+  const keys = useNabuPages('apiKeys', undefined, { enabled: managesCredentials })
+  const invites = useNabuPages('invites', undefined, { enabled: isAdmin && managesCredentials })
   const credentials = useNabuQuery('bankingCredentials', undefined, isAdmin)
   const viewer = useNabuQuery('viewer', undefined)
   const mail = useNabuQuery('mailSettings', undefined, isAdmin)
@@ -59,8 +60,7 @@ export function useSettingsSectionsViewModel() {
   )
 
   const handleSignOut = useCallback(async () => {
-    await signOut()
-    await navigate({ to: '/login' })
+    if ((await signOut()) === 'signedOut') await navigate({ to: '/login' })
   }, [signOut, navigate])
 
   return {
@@ -83,6 +83,7 @@ export function useSettingsSectionsViewModel() {
     notifications: notificationsView,
     setPriceAlertEmails,
     isAdmin,
+    managesCredentials,
     categories: categoryList,
     hasMoreCategories: categories.hasMore,
     loadingMoreCategories: categories.loadingMore,

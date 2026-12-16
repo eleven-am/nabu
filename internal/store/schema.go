@@ -36,6 +36,7 @@ const (
 	CredentialAPIKey   CredentialKind = "api_key"
 	CredentialOAuth    CredentialKind = "oauth"
 	CredentialInternal CredentialKind = "internal"
+	CredentialExternal CredentialKind = "external"
 )
 
 type Credential struct {

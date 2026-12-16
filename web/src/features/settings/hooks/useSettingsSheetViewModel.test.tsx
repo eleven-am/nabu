@@ -22,7 +22,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 const apiKey = { id: '22222222-2222-4222-8222-222222222222', name: 'laptop', prefix: 'nb_1', scope: 'read', createdAt: '2026-12-09T10:00:00Z', expiresAt: null, revokedAt: null }
 
 function viewerOf(username: string) {
-  return { setupStatus: { needsAdmin: false, mailConfigured: true }, viewer: { id: '11111111-1111-4111-8111-111111111111', username, role: 'admin', email: null } }
+  return { setupStatus: { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }, viewer: { id: '11111111-1111-4111-8111-111111111111', username, role: 'admin', email: null } }
 }
 
 function stubServer() {

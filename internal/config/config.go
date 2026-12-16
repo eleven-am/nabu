@@ -52,6 +52,9 @@ type Config struct {
 
 	GolemBin string
 
+	Auth             Auth
+	Proxy            Proxy
+	OIDC             OIDC
 	TrustedProxies   []netip.Prefix
 	PSUPublicAddress netip.Addr
 	PSUDetectAddress bool
@@ -102,6 +105,17 @@ func LoadFrom(lookup Lookup) (Config, error) {
 
 	if publicURL, ok := r.publicURL("NABU_PUBLIC_URL"); ok {
 		cfg.Endpoints = NewEndpoints(publicURL)
+	}
+	cfg.Auth = r.auth()
+	switch cfg.Auth.Mode {
+	case AuthProxy:
+		cfg.Proxy = r.proxy(cfg.Endpoints.Origin, cfg.TrustedProxies)
+		cfg.Auth.SignOutURL = r.link(proxySignOutURLKey)
+	case AuthOIDC:
+		cfg.OIDC = r.oidc(cfg.Endpoints)
+		cfg.Auth.SignInURL = cfg.Endpoints.OIDCStart
+		cfg.Auth.SignOutURL = cfg.Endpoints.OIDCSignOut
+		cfg.Auth.ProviderName = r.text(oidcProviderNameKey, defaultOIDCProviderName)
 	}
 
 	if err := errors.Join(r.errs...); err != nil {

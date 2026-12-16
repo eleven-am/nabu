@@ -8,10 +8,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
+	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/store"
 )
-
-const PrincipalExtraKey = "principal"
 
 var errVerificationUnavailable = errors.New("token verification is unavailable")
 
@@ -25,11 +24,6 @@ func NewVerifier(system store.System[store.Principal], deps store.Dependencies, 
 			log.ErrorContext(ctx, "verify mcp bearer token", "error", err)
 			return nil, errVerificationUnavailable
 		}
-		return &auth.TokenInfo{
-			Scopes:     []string{string(principal.Scope)},
-			Expiration: credential.ExpiresAt,
-			UserID:     principal.UserID.String(),
-			Extra:      map[string]any{PrincipalExtraKey: principal},
-		}, nil
+		return httpapi.TokenInfoFor(principal, credential.ExpiresAt), nil
 	}
 }

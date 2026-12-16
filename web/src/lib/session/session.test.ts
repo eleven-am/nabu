@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { discoveryReply, stampedBody } from '@/testing/incarnation'
 import { UnauthenticatedLiveSocket } from '@/testing/liveSocket'
 
-const setupStatus = { needsAdmin: false, mailConfigured: true }
+const setupStatus = { needsAdmin: false, mailConfigured: true, authMode: 'builtin', signInUrl: null, signOutUrl: null, providerName: null }
 const adminViewer = { setupStatus, viewer: { id: '11111111-1111-4111-8111-111111111111', username: 'leo', role: 'admin', email: null } }
 
 type Handler = (init: RequestInit | undefined) => Response

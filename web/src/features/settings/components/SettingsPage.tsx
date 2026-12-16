@@ -53,39 +53,43 @@ export function SettingsPage() {
           <LoadMore hasMore={view.hasMoreCategories} loading={view.loadingMoreCategories} onLoad={view.loadMoreCategories} endLabel="" />
         </Section>
 
-        <Section className="rise" title="Connected apps">
-          <StateView view={view.grants} empty="Nothing is connected." compact>
-              {({ rows }) => (
-                <ul>
-                  {rows.map((grant) => (
-                    <Row key={grant.id} action={<ConfirmAction action="Disconnect" subject={grant.name} question={`Disconnect ${grant.name}?`} onConfirm={() => view.revokeGrant(grant.id)} />}>
-                      <p className="text-[14px] text-ink">{grant.name}</p>
-                      <p className="text-[12px] text-ink-3">{grant.detail}</p>
-                    </Row>
-                  ))}
-                </ul>
-              )}
-            </StateView>
-            <LoadMore hasMore={view.hasMoreGrants} loading={view.loadingMoreGrants} onLoad={view.loadMoreGrants} endLabel="" />
-        </Section>
+        {view.managesCredentials ? (
+          <Section className="rise" title="Connected apps">
+            <StateView view={view.grants} empty="Nothing is connected." compact>
+                {({ rows }) => (
+                  <ul>
+                    {rows.map((grant) => (
+                      <Row key={grant.id} action={<ConfirmAction action="Disconnect" subject={grant.name} question={`Disconnect ${grant.name}?`} onConfirm={() => view.revokeGrant(grant.id)} />}>
+                        <p className="text-[14px] text-ink">{grant.name}</p>
+                        <p className="text-[12px] text-ink-3">{grant.detail}</p>
+                      </Row>
+                    ))}
+                  </ul>
+                )}
+              </StateView>
+              <LoadMore hasMore={view.hasMoreGrants} loading={view.loadingMoreGrants} onLoad={view.loadMoreGrants} endLabel="" />
+          </Section>
+        ) : null}
 
-        <Section className="rise" title="API keys" aside={<Button tone="text" onClick={view.newKey}>New</Button>}>
-          <StateView view={view.keys} empty="No keys." compact>
-              {({ rows }) => (
-                <ul>
-                  {rows.map((key) => (
-                    <Row key={key.id} action={<ConfirmAction action="Revoke" subject={key.name} question={`Revoke ${key.name}?`} onConfirm={() => view.revokeKey(key.id)} />}>
-                      <p className="text-[14px] text-ink">{key.name}</p>
-                      <p className="text-[12px] text-ink-3">{key.detail}</p>
-                    </Row>
-                  ))}
-                </ul>
-              )}
-            </StateView>
-            <LoadMore hasMore={view.hasMoreKeys} loading={view.loadingMoreKeys} onLoad={view.loadMoreKeys} endLabel="" />
-        </Section>
+        {view.managesCredentials ? (
+          <Section className="rise" title="API keys" aside={<Button tone="text" onClick={view.newKey}>New</Button>}>
+            <StateView view={view.keys} empty="No keys." compact>
+                {({ rows }) => (
+                  <ul>
+                    {rows.map((key) => (
+                      <Row key={key.id} action={<ConfirmAction action="Revoke" subject={key.name} question={`Revoke ${key.name}?`} onConfirm={() => view.revokeKey(key.id)} />}>
+                        <p className="text-[14px] text-ink">{key.name}</p>
+                        <p className="text-[12px] text-ink-3">{key.detail}</p>
+                      </Row>
+                    ))}
+                  </ul>
+                )}
+              </StateView>
+              <LoadMore hasMore={view.hasMoreKeys} loading={view.loadingMoreKeys} onLoad={view.loadMoreKeys} endLabel="" />
+          </Section>
+        ) : null}
 
-        {view.isAdmin ? (
+        {view.isAdmin && view.managesCredentials ? (
           <Section className="rise" title="Invites" aside={<Button tone="text" onClick={view.newInvite}>New</Button>}>
             <StateView view={view.invites} empty="No open invites." compact>
               {({ rows }) => (
@@ -213,9 +217,11 @@ export function SettingsPage() {
           </Section>
         ) : null}
 
-        <Section className="rise" title="Password" aside={<Button tone="text" onClick={view.changePassword}>Change</Button>}>
-          <p className="py-3 text-[13px] text-ink-3">Changing it signs you out everywhere in the browser. Keys and connected apps keep working.</p>
-        </Section>
+        {view.managesCredentials ? (
+          <Section className="rise" title="Password" aside={<Button tone="text" onClick={view.changePassword}>Change</Button>}>
+            <p className="py-3 text-[13px] text-ink-3">Changing it signs you out everywhere in the browser. Keys and connected apps keep working.</p>
+          </Section>
+        ) : null}
       </div>
       <LegalNote className="mt-20" />
     </div>
