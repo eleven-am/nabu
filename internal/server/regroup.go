@@ -24,7 +24,7 @@ func regroupLedgers(ctx context.Context, log *slog.Logger, regroupEveryUser func
 	}
 	if err == nil {
 		log.InfoContext(ctx, "regrouped the ledger at startup", "users", users, "rowsWritten", written.Written(),
-			"eventsInserted", written.Inserted, "eventsUpdated", written.Updated, "eventsRemoved", written.Removed, "recordsRelinked", written.Relinked,
+			"eventsInserted", written.Inserted, "eventsUpdated", written.Updated, "eventsRemoved", written.Removed, "recordsRelinked", written.Relinked, "recordsMerged", written.Merged,
 			"duration", time.Since(started).String())
 	}
 }

@@ -178,6 +178,49 @@ func TestIngestRecordsUpgradesATransactionIDRowWhenTheBankAddsAnEntryReference(t
 	}
 }
 
+func TestIngestRecordsKeepsOneRowWhenTheBankMovesItsIDIntoTheEntryReference(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "BANK-1", "BOOK", "CARTE COFFEE")))
+	before := recordWithKey(t, storedRecords(t, fixture, fixture.accounts[0]), "txn:BANK-1")
+
+	result := ingestRecords(t, fixture, fetchedRecords(t, bankLine("BANK-1", "", "BOOK", "CARTE COFFEE")))
+
+	records := storedRecords(t, fixture, fixture.accounts[0])
+	if result != (store.RecordIngest{Updated: 1}) || len(records) != 1 {
+		t.Fatalf("ingest = %+v with %d records, want the one row updated", result, len(records))
+	}
+	if after := records[0]; after.id != before.id || after.identityKey != "ref:BANK-1" || after.entryReference != "BANK-1" {
+		t.Fatalf("record = %+v, want row %s keyed ref:BANK-1", after, before.id)
+	}
+}
+
+func TestIngestRecordsKeepsOneRowWhenTheBankMovesItsIDIntoTheTransactionID(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("BANK-1", "", "BOOK", "CARTE COFFEE")))
+	before := recordWithKey(t, storedRecords(t, fixture, fixture.accounts[0]), "ref:BANK-1")
+
+	result := ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "BANK-1", "BOOK", "CARTE COFFEE")))
+
+	records := storedRecords(t, fixture, fixture.accounts[0])
+	if result != (store.RecordIngest{Updated: 1}) || len(records) != 1 || records[0].id != before.id {
+		t.Fatalf("ingest = %+v with records %+v, want row %s updated in place", result, records, before.id)
+	}
+}
+
+func TestIngestRecordsKeepsTwoRowsWhenAnIDAppearsInTheOtherFieldOfARowThatHasItsOwn(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("ER-OWN", "BANK-1", "BOOK", "CARTE COFFEE")))
+
+	result := ingestRecords(t, fixture, fetchedRecords(t, bankLine("ER-OWN", "BANK-1", "BOOK", "CARTE COFFEE"), bankLine("BANK-1", "", "BOOK", "CARTE TEA")))
+
+	if records := storedRecords(t, fixture, fixture.accounts[0]); result.Inserted != 1 || len(records) != 2 {
+		t.Fatalf("ingest = %+v with %d records, want the second line stored separately", result, len(records))
+	}
+}
+
 func TestIngestRecordsKeepsThePendingRowWhenItIsBookedUnderTheSameIdentity(t *testing.T) {
 	env := newSyncEnv(t)
 	fixture := newSyncFixture(t, env, "alice", "acc-1")
@@ -343,5 +386,200 @@ func TestManualSyncCountsALineThatCannotBecomeARecordAsSkipped(t *testing.T) {
 	}
 	if records := storedRecords(t, fixture, fixture.accounts[0]); len(records) != 1 || records[0].identityKey != "txn:t-ok" {
 		t.Fatalf("records = %+v, want only the readable line", records)
+	}
+}
+
+func TestRegroupEveryUserMergesALineStoredTwiceBecauseItsBankIDMovedAndKeepsWhatWasAttached(t *testing.T) {
+	ctx := context.Background()
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "BANK-1", "BOOK", "CARTE COFFEE"), bankLine("BANK-1", "", "BOOK", "CARTE COFFEE")))
+	stored := storedRecords(t, fixture, fixture.accounts[0])
+	kept, repeated := recordWithKey(t, stored, "txn:BANK-1"), recordWithKey(t, stored, "ref:BANK-1")
+	category, err := env.System.Categories.Create(ctx, store.Categories.Create(store.Categories.UserID.Create(fixture.user.ID), store.Categories.Name.Create("Coffee"),
+		store.Categories.Color.Create(store.ColorAmber)), store.Categories.Select(store.Categories.ID))
+	if err != nil {
+		t.Fatalf("create a category: %v", err)
+	}
+	categoryID, _ := golem.Value(category, store.Categories.ID).Get()
+	if _, err := env.System.Corrections.Create(ctx, store.Corrections.Create(store.Corrections.UserID.Create(fixture.user.ID), store.Corrections.RecordID.Create(kept.id),
+		store.Corrections.Kind.Create(store.CorrectionCategory), store.Corrections.CategoryID.Create(categoryID))); err != nil {
+		t.Fatalf("set the category by hand: %v", err)
+	}
+	tab, err := env.System.Tabs.Create(ctx, store.Tabs.Create(store.Tabs.UserID.Create(fixture.user.ID), store.Tabs.Name.Create("Trip")), store.Tabs.Select(store.Tabs.ID))
+	if err != nil {
+		t.Fatalf("create a tab: %v", err)
+	}
+	tabID, _ := golem.Value(tab, store.Tabs.ID).Get()
+	if _, err := env.System.TabMembers.Create(ctx, store.TabMembers.Create(store.TabMembers.UserID.Create(fixture.user.ID), store.TabMembers.TabID.Create(tabID), store.TabMembers.RecordID.Create(repeated.id))); err != nil {
+		t.Fatalf("add the repeated line to the tab: %v", err)
+	}
+
+	if _, _, err := store.RegroupEveryUser(ctx, env.System); err != nil {
+		t.Fatalf("regroup: %v", err)
+	}
+
+	if records := storedRecords(t, fixture, fixture.accounts[0]); len(records) != 1 || records[0].id != kept.id {
+		t.Fatalf("records = %+v, want only the first stored line %s", records, kept.id)
+	}
+	corrections, err := env.System.Corrections.FindMany(ctx, store.Corrections.Where(store.Corrections.UserID.Eq(fixture.user.ID)), store.Corrections.Select(store.Corrections.RecordID, store.Corrections.CategoryID))
+	if err != nil || len(corrections) != 1 {
+		t.Fatalf("corrections = %d (%v), want the hand-set category kept", len(corrections), err)
+	}
+	if recordID, _ := golem.Value(corrections[0], store.Corrections.RecordID).Get(); recordID != kept.id {
+		t.Fatalf("category correction on %s, want %s", recordID, kept.id)
+	}
+	members, err := env.System.TabMembers.FindMany(ctx, store.TabMembers.Where(store.TabMembers.TabID.Eq(tabID)), store.TabMembers.Select(store.TabMembers.RecordID))
+	if err != nil || len(members) != 1 {
+		t.Fatalf("tab members = %d (%v), want the line still in the tab", len(members), err)
+	}
+	if recordID, _ := golem.Value(members[0], store.TabMembers.RecordID).Get(); recordID != kept.id {
+		t.Fatalf("tab holds %s, want %s", recordID, kept.id)
+	}
+
+	result := ingestRecords(t, fixture, fetchedRecords(t, bankLine("BANK-1", "", "BOOK", "CARTE COFFEE")))
+	if records := storedRecords(t, fixture, fixture.accounts[0]); result.Inserted != 0 || len(records) != 1 || records[0].identityKey != "ref:BANK-1" {
+		t.Fatalf("after the next sync: ingest %+v, records %+v, want the kept line rekeyed in place", result, records)
+	}
+}
+
+func TestIngestRecordsPrefersAnExactTransactionIDOverAnIDMovedFromTheOtherField(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "BANK-X", "BOOK", "CARTE COFFEE"), bankLine("", "BANK-Y", "BOOK", "CARTE TEA")))
+	stored := storedRecords(t, fixture, fixture.accounts[0])
+	untouched, exact := recordWithKey(t, stored, "txn:BANK-X"), recordWithKey(t, stored, "txn:BANK-Y")
+
+	result := ingestRecords(t, fixture, fetchedRecords(t, bankLine("BANK-X", "BANK-Y", "BOOK", "CARTE TEA")))
+
+	records := storedRecords(t, fixture, fixture.accounts[0])
+	if result != (store.RecordIngest{Updated: 1}) || len(records) != 2 {
+		t.Fatalf("ingest = %+v with %d records, want one row updated", result, len(records))
+	}
+	if updated := recordWithKey(t, records, "ref:BANK-X"); updated.id != exact.id {
+		t.Fatalf("the line updated %s, want the exact transaction ID match %s", updated.id, exact.id)
+	}
+	if still := recordWithKey(t, records, "txn:BANK-X"); still.id != untouched.id {
+		t.Fatalf("row %s changed, want it left alone", untouched.id)
+	}
+}
+
+func storedTwice(t *testing.T, fixture syncFixture, repeated enablebanking.TransactionEntry) (kept, again storedRecord) {
+	t.Helper()
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "BANK-1", "BOOK", "CARTE COFFEE"), repeated))
+	stored := storedRecords(t, fixture, fixture.accounts[0])
+	return recordWithKey(t, stored, "txn:BANK-1"), recordWithKey(t, stored, "ref:BANK-1")
+}
+
+func newCategory(t *testing.T, fixture syncFixture, name string) golem.UUID {
+	t.Helper()
+	row, err := fixture.env.System.Categories.Create(context.Background(), store.Categories.Create(store.Categories.UserID.Create(fixture.user.ID), store.Categories.Name.Create(name),
+		store.Categories.Color.Create(store.ColorAmber)), store.Categories.Select(store.Categories.ID))
+	if err != nil {
+		t.Fatalf("create category %s: %v", name, err)
+	}
+	id, _ := golem.Value(row, store.Categories.ID).Get()
+	return id
+}
+
+func setCategory(t *testing.T, fixture syncFixture, recordID, categoryID golem.UUID) {
+	t.Helper()
+	if _, err := fixture.env.System.Corrections.Create(context.Background(), store.Corrections.Create(store.Corrections.UserID.Create(fixture.user.ID), store.Corrections.RecordID.Create(recordID),
+		store.Corrections.Kind.Create(store.CorrectionCategory), store.Corrections.CategoryID.Create(categoryID))); err != nil {
+		t.Fatalf("set category: %v", err)
+	}
+}
+
+func categoryCorrections(t *testing.T, fixture syncFixture) map[golem.UUID]golem.UUID {
+	t.Helper()
+	rows, err := fixture.env.System.Corrections.FindMany(context.Background(), store.Corrections.Where(store.Corrections.UserID.Eq(fixture.user.ID)),
+		store.Corrections.Select(store.Corrections.RecordID, store.Corrections.CategoryID))
+	if err != nil {
+		t.Fatalf("read corrections: %v", err)
+	}
+	byRecord := map[golem.UUID]golem.UUID{}
+	for _, row := range rows {
+		recordID, _ := golem.Value(row, store.Corrections.RecordID).Get()
+		category, _ := golem.Value(row, store.Corrections.CategoryID).Get()
+		if _, twice := byRecord[recordID]; twice {
+			t.Fatalf("record %s has two category corrections", recordID)
+		}
+		byRecord[recordID] = category
+	}
+	return byRecord
+}
+
+func regroupEveryUser(t *testing.T, fixture syncFixture) store.LedgerRegroup {
+	t.Helper()
+	_, result, err := store.RegroupEveryUser(context.Background(), fixture.env.System)
+	if err != nil {
+		t.Fatalf("regroup: %v", err)
+	}
+	return result
+}
+
+func TestMergingALineStoredTwiceMovesTheRepeatedLinesCategoryAndRunsOnce(t *testing.T) {
+	fixture := newSyncFixture(t, newSyncEnv(t), "alice", "acc-1")
+	kept, again := storedTwice(t, fixture, bankLine("BANK-1", "", "BOOK", "CARTE COFFEE"))
+	coffee := newCategory(t, fixture, "Coffee")
+	setCategory(t, fixture, again.id, coffee)
+
+	first, second := regroupEveryUser(t, fixture), regroupEveryUser(t, fixture)
+
+	if first.Merged != 1 || second.Merged != 0 {
+		t.Fatalf("merged %d then %d, want 1 then 0", first.Merged, second.Merged)
+	}
+	if categories := categoryCorrections(t, fixture); len(categories) != 1 || categories[kept.id] != coffee {
+		t.Fatalf("categories = %v, want %s on the kept line %s", categories, coffee, kept.id)
+	}
+}
+
+func TestMergingALineStoredTwiceKeepsTheKeptLinesOwnCategory(t *testing.T) {
+	fixture := newSyncFixture(t, newSyncEnv(t), "alice", "acc-1")
+	kept, again := storedTwice(t, fixture, bankLine("BANK-1", "", "BOOK", "CARTE COFFEE"))
+	coffee, tea := newCategory(t, fixture, "Coffee"), newCategory(t, fixture, "Tea")
+	setCategory(t, fixture, kept.id, coffee)
+	setCategory(t, fixture, again.id, tea)
+
+	regroupEveryUser(t, fixture)
+
+	if categories := categoryCorrections(t, fixture); len(categories) != 1 || categories[kept.id] != coffee {
+		t.Fatalf("categories = %v, want only %s on the kept line", categories, coffee)
+	}
+}
+
+func TestLinesSharingABankIDButNotTheirAmountAreNotMerged(t *testing.T) {
+	fixture := newSyncFixture(t, newSyncEnv(t), "alice", "acc-1")
+	different := bankLine("BANK-1", "", "BOOK", "CARTE COFFEE")
+	different.TransactionAmount.Amount = "9.99"
+	storedTwice(t, fixture, different)
+
+	if result := regroupEveryUser(t, fixture); result.Merged != 0 || len(storedRecords(t, fixture, fixture.accounts[0])) != 2 {
+		t.Fatalf("merged %d, want both lines kept", result.Merged)
+	}
+}
+
+func TestMergingALineStoredTwiceMovesItsLinkToAnotherLine(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSyncFixture(t, newSyncEnv(t), "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "BANK-1", "BOOK", "CARTE COFFEE"), bankLine("BANK-1", "", "BOOK", "CARTE COFFEE"), bankLine("OTHER", "", "BOOK", "CARTE TEA")))
+	stored := storedRecords(t, fixture, fixture.accounts[0])
+	kept, again, other := recordWithKey(t, stored, "txn:BANK-1"), recordWithKey(t, stored, "ref:BANK-1"), recordWithKey(t, stored, "ref:OTHER")
+	if _, err := fixture.env.System.Corrections.Create(ctx, store.Corrections.Create(store.Corrections.UserID.Create(fixture.user.ID), store.Corrections.RecordID.Create(other.id),
+		store.Corrections.Kind.Create(store.CorrectionTogether), store.Corrections.OtherRecordID.Create(again.id))); err != nil {
+		t.Fatalf("link the lines: %v", err)
+	}
+
+	regroupEveryUser(t, fixture)
+
+	rows, err := fixture.env.System.Corrections.FindMany(ctx, store.Corrections.Where(store.Corrections.UserID.Eq(fixture.user.ID)),
+		store.Corrections.Select(store.Corrections.RecordID, store.Corrections.OtherRecordID))
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("corrections = %d (%v), want the one link kept", len(rows), err)
+	}
+	recordID, _ := golem.Value(rows[0], store.Corrections.RecordID).Get()
+	linked, _ := golem.Value(rows[0], store.Corrections.OtherRecordID).Get()
+	if recordID != other.id || linked != kept.id {
+		t.Fatalf("link %s -> %v, want %s -> %s", recordID, linked, other.id, kept.id)
 	}
 }

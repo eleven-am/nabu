@@ -26,6 +26,7 @@ type LedgerRegroup struct {
 	Updated  int32
 	Removed  int32
 	Relinked int32
+	Merged   int32
 }
 
 func (r LedgerRegroup) Written() int32 {
@@ -145,6 +146,11 @@ func RegroupEveryUser(ctx context.Context, system System[Principal]) (int, Ledge
 	var total LedgerRegroup
 	var failures []error
 	for _, userID := range users {
+		merged, err := mergeRecordsWhoseBankIDMoved(ctx, system, userID)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("merge the bank lines of user %s stored twice: %w", userID, err))
+		}
+		total.Merged += merged
 		result, err := mergePayeesAndRegroup(ctx, system, userID, followPayeeKeyChanges)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("regroup the ledger of user %s: %w", userID, err))

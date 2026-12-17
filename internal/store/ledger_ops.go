@@ -122,6 +122,24 @@ type knownRecords struct {
 }
 
 func (records knownRecords) match(record banking.IdentifiedRecord) (knownRecord, bool) {
+	if known, found := records.matchByBankID(record); found {
+		return known, true
+	}
+	if known, found := records.unclaimed(records.byIdentityKey[record.IdentityKey]); found {
+		return known, true
+	}
+	if _, _, keyedByFingerprint := banking.FingerprintOfKey(record.IdentityKey); keyedByFingerprint {
+		return knownRecord{}, false
+	}
+	for _, known := range records.byFingerprint[record.Fingerprint] {
+		if known, found := records.unclaimed(known); found {
+			return known, true
+		}
+	}
+	return knownRecord{}, false
+}
+
+func (records knownRecords) matchByBankID(record banking.IdentifiedRecord) (knownRecord, bool) {
 	if record.EntryReference != "" {
 		if known, found := records.unclaimed(records.byEntryReference[record.EntryReference]); found {
 			return known, true
@@ -132,14 +150,13 @@ func (records knownRecords) match(record banking.IdentifiedRecord) (knownRecord,
 			return known, true
 		}
 	}
-	if known, found := records.unclaimed(records.byIdentityKey[record.IdentityKey]); found {
-		return known, true
-	}
-	if _, _, keyedByFingerprint := banking.FingerprintOfKey(record.IdentityKey); keyedByFingerprint {
-		return knownRecord{}, false
-	}
-	for _, known := range records.byFingerprint[record.Fingerprint] {
-		if known, found := records.unclaimed(known); found {
+	switch {
+	case record.EntryReference != "" && record.TransactionID == "":
+		if known, found := records.unclaimed(records.byTransactionID[record.EntryReference]); found && known.entryReference == "" {
+			return known, true
+		}
+	case record.TransactionID != "" && record.EntryReference == "":
+		if known, found := records.unclaimed(records.byEntryReference[record.TransactionID]); found && known.transactionID == "" {
 			return known, true
 		}
 	}
@@ -226,27 +243,27 @@ func byFingerprintCounter(a, b knownRecord) int {
 }
 
 func ladderIdentifiersOf(chunk []banking.IdentifiedRecord) []golem.Predicate[Record] {
-	var entryReferences, transactionIDs []string
+	var bankIDs []string
 	identifiers := make([]golem.Predicate[Record], 0, len(chunk)+3)
 	identityKeys := make([]string, len(chunk))
 	for i, record := range chunk {
 		identityKeys[i] = record.IdentityKey
 		if record.EntryReference != "" {
-			entryReferences = append(entryReferences, record.EntryReference)
+			bankIDs = append(bankIDs, record.EntryReference)
 		}
 		if record.TransactionID != "" {
-			transactionIDs = append(transactionIDs, record.TransactionID)
+			bankIDs = append(bankIDs, record.TransactionID)
 		}
 		if _, _, keyedByFingerprint := banking.FingerprintOfKey(record.IdentityKey); !keyedByFingerprint {
 			identifiers = append(identifiers, Records.IdentityKey.Compare(golem.DefaultComparison()).StartsWith(banking.FingerprintKeyPrefix(record.Fingerprint)))
 		}
 	}
 	identifiers = append(identifiers, Records.IdentityKey.Compare(golem.DefaultComparison()).In(identityKeys...))
-	if len(entryReferences) > 0 {
-		identifiers = append(identifiers, Records.EntryReference.Compare(golem.DefaultComparison()).In(entryReferences...))
-	}
-	if len(transactionIDs) > 0 {
-		identifiers = append(identifiers, Records.TransactionID.Compare(golem.DefaultComparison()).In(transactionIDs...))
+	if len(bankIDs) > 0 {
+		identifiers = append(identifiers,
+			Records.EntryReference.Compare(golem.DefaultComparison()).In(bankIDs...),
+			Records.TransactionID.Compare(golem.DefaultComparison()).In(bankIDs...),
+		)
 	}
 	return identifiers
 }
