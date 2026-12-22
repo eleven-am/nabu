@@ -1,8 +1,11 @@
 package store_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"slices"
 	"strings"
@@ -10,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eleven-am/golem/go/golem"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/eleven-am/nabu/internal/enablebanking"
 	"github.com/eleven-am/nabu/internal/store"
@@ -388,4 +392,18 @@ func TestRegroupRemovesADuplicateEventForTheSameFace(t *testing.T) {
 	if events := fixture.events(t); len(events) != 1 || result.Removed != 1 {
 		t.Fatalf("after regroup %d events remain (%+v), want the duplicate removed", len(events), result)
 	}
+}
+
+func TestACommittedChangeWhoseRecountFailedIsLoggedForTheQueuedJobInsteadOfFailingTheCaller(t *testing.T) {
+	var logs bytes.Buffer
+	deps := store.Dependencies{Log: slog.New(slog.NewJSONHandler(&logs, nil))}
+	user := golem.NewUUID([16]byte{7})
+
+	store.ReportCommittedRecountFailure(context.Background(), deps, "setMerchantWebsite", user, nil)
+	assert.Empty(t, logs.String())
+
+	store.ReportCommittedRecountFailure(context.Background(), deps, "samePayee", user, errors.New("database is locked"))
+	assert.Contains(t, logs.String(), "the change is saved but recounting the ledger failed")
+	assert.Contains(t, logs.String(), "samePayee")
+	assert.Contains(t, logs.String(), "database is locked")
 }

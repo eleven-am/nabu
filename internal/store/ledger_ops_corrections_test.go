@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/eleven-am/golem/go/golem"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleven-am/nabu/internal/enablebanking"
 	"github.com/eleven-am/nabu/internal/store"
@@ -217,8 +219,8 @@ func TestAnotherUsersSamePayeeAndNotSamePayeeLeaveYourPayeesAlone(t *testing.T) 
 	_, notSameErr := store.Mutate(context.Background(), mallory, store.NotSamePayee, store.NotSamePayeeArgs{PayeeKey: key})
 	_, sameErr := store.Mutate(context.Background(), mallory, store.SamePayee, store.SamePayeeArgs{PayeeKey: "anthropic", SameAs: key})
 
-	if notSameErr != nil || sameErr != nil {
-		t.Fatalf("another user's payee corrections failed: not same %v, same %v", notSameErr, sameErr)
+	if notSameErr != nil || !errors.Is(sameErr, golem.Reason("UNKNOWN_PAYEE")) {
+		t.Fatalf("another user's payee corrections: not same %v, same %v, want the first to change nothing and the second refused as UNKNOWN_PAYEE", notSameErr, sameErr)
 	}
 	if sameAs, source, _ := fixture.payeeRule(t, key); sameAs.Value != "anthropic" || source != store.AliasUser {
 		t.Fatalf("your payee rule = %v/%s after another user's corrections, want same as anthropic by you", sameAs, source)
@@ -241,12 +243,18 @@ func TestAnotherUsersSamePayeeAndNotSamePayeeLeaveYourPayeesAlone(t *testing.T) 
 
 func TestSamePayeeAndNotSamePayeeWriteOnlyThroughTheirOwnOperationGrant(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
+	fixture.bankSends(t, fixture.current,
+		ledgerLine("ANT", "2026-11-01", "20.00", "DBIT", "ANTHROPIC PBC", "CARTE 01/11/26 ANTHROPIC"),
+		ledgerLine("CLAUDE", "2026-11-05", "20.00", "DBIT", "CLAUDE.AI SUBSCRIPTION", "CARTE 05/11/26 CLAUDE.AI"),
+	)
+	fixture.regroup(t)
+	claude := fixture.eventOf(t, fixture.recordID(t, fixture.current, "CLAUDE")).payeeKey
 	ctx := context.Background()
 	caller := fixture.env.Caller(t, fixture.user, store.ScopeReadWrite)
 
 	attempts := map[string]error{
-		"same payee":     store.SamePayeeOutsideItsOperation(ctx, caller, fixture.user.ID, store.SamePayeeArgs{PayeeKey: "claudeai", SameAs: "anthropic"}),
-		"not same payee": store.NotSamePayeeOutsideItsOperation(ctx, caller, fixture.user.ID, store.NotSamePayeeArgs{PayeeKey: "claudeai"}),
+		"same payee":     store.SamePayeeOutsideItsOperation(ctx, caller, fixture.user.ID, store.SamePayeeArgs{PayeeKey: claude, SameAs: "anthropic"}),
+		"not same payee": store.NotSamePayeeOutsideItsOperation(ctx, caller, fixture.user.ID, store.NotSamePayeeArgs{PayeeKey: claude}),
 	}
 
 	for operation, err := range attempts {
@@ -257,19 +265,64 @@ func TestSamePayeeAndNotSamePayeeWriteOnlyThroughTheirOwnOperationGrant(t *testi
 	if found, err := fixture.env.System.PayeeRules.Count(ctx, store.PayeeRules.Where(store.PayeeRules.UserID.Eq(fixture.user.ID))); err != nil || found != 0 {
 		t.Fatalf("payee rules written without the operation grant: %d, %v", found, err)
 	}
-	correct(t, fixture, store.SamePayee, store.SamePayeeArgs{PayeeKey: "claudeai", SameAs: "anthropic"})
+	correct(t, fixture, store.SamePayee, store.SamePayeeArgs{PayeeKey: claude, SameAs: "anthropic"})
 	correct(t, fixture, store.NotSamePayee, store.NotSamePayeeArgs{PayeeKey: "anthropic"})
-	if sameAs, source, _ := fixture.payeeRule(t, "claudeai"); sameAs.Value != "anthropic" || source != store.AliasUser {
+	if sameAs, source, _ := fixture.payeeRule(t, claude); sameAs.Value != "anthropic" || source != store.AliasUser {
 		t.Fatalf("your payee rule after Same payee = %v/%s, want same as anthropic by you", sameAs, source)
 	}
 }
 
 func TestSamePayeeRefusesToAliasAPayeeToItself(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
+	fixture.bankSends(t, fixture.current, ledgerLine("ANT", "2026-11-01", "20.00", "DBIT", "ANTHROPIC PBC", "CARTE 01/11/26 ANTHROPIC"))
+	fixture.regroup(t)
 	_, err := store.Mutate(context.Background(), fixture.env.Caller(t, fixture.user, store.ScopeReadWrite), store.SamePayee, store.SamePayeeArgs{PayeeKey: "anthropic", SameAs: "anthropic"})
 	if err == nil {
 		t.Fatal("aliasing a payee to itself was accepted")
 	}
+}
+
+func TestSamePayeeRefusesAPayeeNoPaymentGoesTo(t *testing.T) {
+	fixture := newLedgerFixture(t, "alice")
+	fixture.bankSends(t, fixture.current, ledgerLine("ANT", "2026-11-01", "20.00", "DBIT", "ANTHROPIC PBC", "CARTE 01/11/26 ANTHROPIC"))
+	fixture.regroup(t)
+	caller := fixture.env.Caller(t, fixture.user, store.ScopeReadWrite)
+
+	_, unknownSource := store.Mutate(context.Background(), caller, store.SamePayee, store.SamePayeeArgs{PayeeKey: "ghost", SameAs: "anthropic"})
+	_, unknownTarget := store.Mutate(context.Background(), caller, store.SamePayee, store.SamePayeeArgs{PayeeKey: "anthropic", SameAs: "ghost"})
+
+	assert.ErrorIs(t, unknownSource, golem.Reason("UNKNOWN_PAYEE"))
+	assert.ErrorIs(t, unknownTarget, golem.Reason("UNKNOWN_PAYEE"))
+	rules, err := fixture.env.System.PayeeRules.Count(context.Background(), store.PayeeRules.Where(store.PayeeRules.UserID.Eq(fixture.user.ID)))
+	require.NoError(t, err)
+	assert.Zero(t, rules)
+}
+
+func TestANameSharedByTwoPaidPayeesIsRefusedAsAmbiguous(t *testing.T) {
+	fixture := newLedgerFixture(t, "alice")
+	fixture.bankSends(t, fixture.current,
+		ledgerLine("A", "2026-11-01", "3.00", "DBIT", "Bakery", "CARTE 01/11/26 BAKERY"),
+		ledgerLine("B", "2026-11-02", "4.00", "DBIT", "Bread Shop", "CARTE 02/11/26 BREAD SHOP"),
+	)
+	fixture.regroup(t)
+	caller := fixture.env.Caller(t, fixture.user, store.ScopeRead)
+	named := func(name string) (string, error) {
+		return store.Query(context.Background(), caller, store.PayeeKeyNamed, store.PayeeNamedArgs{Operation: "link_payee", Name: name})
+	}
+	key, unique := named("Bakery")
+	require.NoError(t, unique)
+	breadShop := fixture.eventOf(t, fixture.recordID(t, fixture.current, "B")).payeeKey
+	_, err := fixture.env.System.PayeeIdentities.Create(context.Background(), store.PayeeIdentities.Create(
+		store.PayeeIdentities.UserID.Create(fixture.user.ID), store.PayeeIdentities.PayeeKey.Create(breadShop),
+		store.PayeeIdentities.DisplayName.Create("Bakery"), store.PayeeIdentities.NameSource.Create(store.PayeeNamedByBank),
+		store.PayeeIdentities.Domain.Create("")))
+	require.NoError(t, err)
+
+	_, shared := named("Bakery")
+
+	assert.Equal(t, fixture.eventOf(t, fixture.recordID(t, fixture.current, "A")).payeeKey, key)
+	assert.ErrorIs(t, shared, golem.Reason("AMBIGUOUS_PAYEE"))
+	assert.ErrorContains(t, shared, "several payees share this name")
 }
 
 func TestCorrectionsRefuseAnotherUsersRecord(t *testing.T) {

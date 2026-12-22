@@ -88,3 +88,19 @@ func TestDocumentToolsRefuseABadPeriodAndAnotherUsersRows(t *testing.T) {
 		t.Errorf("another user's transaction refused with %q", text)
 	}
 }
+
+func TestStatementToolsRefuseAPeriodLongerThan366Days(t *testing.T) {
+	env := storetest.New(t)
+	alice := env.AddUser(t, "alice", store.RoleMember)
+	l := seedLedger(t, env, alice, "Checking")
+	c := connect(t, env, alice, store.ScopeRead)
+
+	for name, arguments := range map[string]map[string]any{
+		"all accounts": {"from": "2025-01-01", "to": "2026-01-02"},
+		"one account":  {"from": "2025-01-01", "to": "2026-01-02", "account_id": l.accountID.String()},
+	} {
+		if text := c.refused(t, "get_statement", arguments); !strings.Contains(text, "the period must not exceed 366 days") {
+			t.Errorf("%s statement refused with %q", name, text)
+		}
+	}
+}

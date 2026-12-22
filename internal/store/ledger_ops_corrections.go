@@ -140,7 +140,10 @@ func samePayeeChange(ctx context.Context, args SamePayeeArgs) (ledgerChange, err
 		return nil, err
 	}
 	return func(tx *CallerTx[Principal], userID golem.UUID) error {
-		target, err := resolvedPayeeKey(ctx, tx.PayeeRules, userID, sameAs)
+		if _, err := knownPayeeKey(ctx, tx, userID, samePayeeOperation, "payeeKey", key); err != nil {
+			return err
+		}
+		target, err := knownPayeeKey(ctx, tx, userID, samePayeeOperation, "sameAs", sameAs)
 		if err != nil {
 			return err
 		}
@@ -191,10 +194,8 @@ func correctLedger(ctx context.Context, caller *Caller[Principal], operation str
 	if err != nil {
 		return false, err
 	}
-	if _, err := RegroupLedger(ctx, system, userID); err != nil {
-		deps.Log.WarnContext(ctx, "regroup after a correction failed, the queued regroup job will finish it",
-			"operation", operation, "user_id", userID.String(), "error", err.Error())
-	}
+	_, err = RegroupLedger(ctx, system, userID)
+	reportCommittedRecountFailure(ctx, deps, operation, userID, err)
 	return true, nil
 }
 

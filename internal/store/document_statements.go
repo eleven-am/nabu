@@ -18,7 +18,27 @@ const statementOperation = "accountStatement"
 var (
 	refuseUnknownStatementAccount = refusal{"UNKNOWN_ACCOUNT", statementOperation, "accountId", "the account does not exist"}.err
 	refuseBackwardsPeriod         = refusal{"INVALID_PERIOD", statementOperation, "to", "the period must end on or after its first day"}.err
+	refuseOverlongPeriod          = refusal{"INVALID_PERIOD", statementOperation, "to", "the period must not exceed 366 days"}.err
 )
+
+const (
+	maxStatementDays = 366
+	hoursPerDay      = 24
+)
+
+func checkStatementPeriod(from, to golem.Date) error {
+	switch days := periodDays(from, to); {
+	case days < 1:
+		return refuseBackwardsPeriod(nil)
+	case days > maxStatementDays:
+		return refuseOverlongPeriod(nil)
+	}
+	return nil
+}
+
+func periodDays(from, to golem.Date) int {
+	return int(dayOf(to).Sub(dayOf(from)).Hours()/hoursPerDay) + 1
+}
 
 type StatementBalance struct {
 	Amount golem.Decimal
@@ -78,8 +98,8 @@ type AllAccountsStatementView struct {
 }
 
 func AccountStatement(ctx context.Context, caller *Caller[Principal], accountID golem.UUID, from, to golem.Date) (AccountStatementView, error) {
-	if compareDays(to, from) < 0 {
-		return AccountStatementView{}, refuseBackwardsPeriod(nil)
+	if err := checkStatementPeriod(from, to); err != nil {
+		return AccountStatementView{}, err
 	}
 	account, err := statementAccountOf(ctx, caller, accountID)
 	if err != nil {
@@ -319,8 +339,8 @@ func (view AccountStatementView) withTotals() (AccountStatementView, error) {
 }
 
 func AllAccountsStatement(ctx context.Context, caller *Caller[Principal], from, to golem.Date) (AllAccountsStatementView, error) {
-	if compareDays(to, from) < 0 {
-		return AllAccountsStatementView{}, refuseBackwardsPeriod(nil)
+	if err := checkStatementPeriod(from, to); err != nil {
+		return AllAccountsStatementView{}, err
 	}
 	view := AllAccountsStatementView{From: from, To: to}
 	var err error
