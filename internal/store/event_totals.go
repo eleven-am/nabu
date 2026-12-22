@@ -17,6 +17,17 @@ type eventFlow struct {
 }
 
 func flowOf(row eventRow) eventFlow {
+	if row.duplicateCopy {
+		return eventFlow{}
+	}
+	return ownFlowOf(row)
+}
+
+func withheldAsCopy(row eventRow, isCopy bool) bool {
+	return isCopy && ownFlowOf(row).counted
+}
+
+func ownFlowOf(row eventRow) eventFlow {
 	if row.status != RecordBooked || row.doubt == DoubtPossibleMove {
 		return eventFlow{}
 	}

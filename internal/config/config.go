@@ -109,10 +109,10 @@ func LoadFrom(lookup Lookup) (Config, error) {
 	cfg.Auth = r.auth()
 	switch cfg.Auth.Mode {
 	case AuthProxy:
-		cfg.Proxy = r.proxy(cfg.Endpoints.Origin, cfg.TrustedProxies)
+		cfg.Proxy = r.proxy(cfg.Auth.Profile, cfg.Endpoints.Origin, cfg.TrustedProxies)
 		cfg.Auth.SignOutURL = r.link(proxySignOutURLKey)
 	case AuthOIDC:
-		cfg.OIDC = r.oidc(cfg.Endpoints)
+		cfg.OIDC = r.oidc(cfg.Auth.Profile, cfg.Endpoints)
 		cfg.Auth.SignInURL = cfg.Endpoints.OIDCStart
 		cfg.Auth.SignOutURL = cfg.Endpoints.OIDCSignOut
 		cfg.Auth.ProviderName = r.text(oidcProviderNameKey, defaultOIDCProviderName)
@@ -141,13 +141,6 @@ func (r *reader) raw(key string) (string, bool) {
 		return "", false
 	}
 	return value, true
-}
-
-func (r *reader) explicitText(key, fallback string) string {
-	if value, ok := r.lookup(key); ok {
-		return strings.TrimSpace(value)
-	}
-	return fallback
 }
 
 func (r *reader) required(key string) (string, bool) {

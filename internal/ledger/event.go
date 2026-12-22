@@ -52,6 +52,7 @@ type Event struct {
 	MoveKind         MoveKind
 	GroupedBy        GroupReason
 	Doubt            EventDoubt
+	DuplicateCopy    bool
 	Status           RecordStatus
 	FaceRecordID     string
 	RecordIDs        []string

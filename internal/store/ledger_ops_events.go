@@ -30,6 +30,7 @@ type eventRow struct {
 	doubt            EventDoubt
 	status           RecordStatus
 	description      string
+	duplicateCopy    bool
 }
 
 type plannedEvent struct {
@@ -84,6 +85,7 @@ func plannedEventOf(event ledger.Event, category eventCategory) (plannedEvent, e
 	for _, recordID := range event.RecordIDs {
 		planned.members = append(planned.members, ids.parse(recordID))
 	}
+	planned.row.duplicateCopy = withheldAsCopy(planned.row, event.DuplicateCopy)
 	return planned, ids.err
 }
 
@@ -148,7 +150,7 @@ func storedEventsOf(ctx context.Context, tx *SystemTx[Principal], userID golem.U
 var storedEventColumns = []golem.Selection[Event]{
 	Events.ID, Events.Kind, Events.MoveKind, Events.Date, Events.Amount, Events.Currency, Events.Direction, Events.AccountID,
 	Events.FaceRecordID, Events.CounterAccountID, Events.CounterLabel, Events.CounterAmount, Events.CounterCurrency, Events.PayeeKey,
-	Events.RefundOfEventID, Events.CategoryID, Events.CategoryReason, Events.GroupedBy, Events.Doubt, Events.Status, Events.Description,
+	Events.RefundOfEventID, Events.CategoryID, Events.CategoryReason, Events.GroupedBy, Events.Doubt, Events.Status, Events.Description, Events.Counted,
 }
 
 func storedEventOf(row golem.Row[Event]) (storedEvent, error) {
@@ -177,6 +179,7 @@ func storedEventOf(row golem.Row[Event]) (storedEvent, error) {
 			description:      required(&fields, Events.Description),
 		},
 	}
+	counted := required(&fields, Events.Counted)
 	if fields.err != nil {
 		return storedEvent{}, fields.err
 	}
@@ -190,6 +193,7 @@ func storedEventOf(row golem.Row[Event]) (storedEvent, error) {
 			return storedEvent{}, err
 		}
 	}
+	event.row.duplicateCopy = withheldAsCopy(event.row, !counted)
 	return event, nil
 }
 

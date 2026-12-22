@@ -275,16 +275,38 @@ func (book *book) cardCopies() []cluster {
 			clusters = append(clusters, book.pairCardCopies(cards, copies)...)
 		}
 	}
-	for card := range book.records {
-		if book.copySideOf(card) != cardLine {
-			continue
+	book.flagLinkedCopies()
+	return clusters
+}
+
+func (book *book) flagLinkedCopies() {
+	var cards []int
+	for i := range book.records {
+		if book.copySideOf(i) == cardLine {
+			cards = append(cards, i)
 		}
-		for _, accountCopy := range book.linkedLines(card, accountLine, book.cardPurchaseExceptPayee) {
+	}
+	slices.SortFunc(cards, book.byPurchaseDate)
+	paired := map[int]bool{}
+	for _, card := range cards {
+		linked := book.linkedLines(card, accountLine, book.cardPurchaseExceptPayee)
+		for _, accountCopy := range linked {
 			book.flagDoubt(card, PossibleDuplicate)
 			book.flagDoubt(accountCopy, PossibleDuplicate)
 		}
+		if book.records[card].Status != Booked {
+			continue
+		}
+		slices.SortFunc(linked, book.byPurchaseDate)
+		if n := slices.IndexFunc(linked, func(i int) bool { return !paired[i] }); n != -1 {
+			paired[linked[n]] = true
+			book.doubtfulCopies = append(book.doubtfulCopies, cardCopy{card: book.records[card].ID, accountCopy: book.records[linked[n]].ID})
+		}
 	}
-	return clusters
+}
+
+func (book *book) byPurchaseDate(a, b int) int {
+	return cmp.Or(book.facts[a].purchaseDate.Compare(book.facts[b].purchaseDate), a-b)
 }
 
 func (book *book) copySideOf(i int) copySide {
@@ -342,11 +364,8 @@ func (book *book) pairCardCopies(cards, copies []int) []cluster {
 	if len(copies) == 0 {
 		return nil
 	}
-	byPurchaseDate := func(a, b int) int {
-		return cmp.Or(book.facts[a].purchaseDate.Compare(book.facts[b].purchaseDate), a-b)
-	}
-	slices.SortFunc(cards, byPurchaseDate)
-	slices.SortFunc(copies, byPurchaseDate)
+	slices.SortFunc(cards, book.byPurchaseDate)
+	slices.SortFunc(copies, book.byPurchaseDate)
 	pairable := len(cards) == len(copies)
 	for n := 0; pairable && n < len(cards); n++ {
 		pairable = book.sameCardPurchase(cards[n], copies[n])
@@ -773,10 +792,26 @@ func (book *book) eventsOf(clusters []cluster) []Event {
 			book.moneyIn(&events[n], c, payments)
 		}
 	}
+	book.markDuplicateCopies(events)
 	slices.SortFunc(events, func(a, b Event) int {
 		return cmp.Or(a.Date.Compare(b.Date), strings.Compare(a.FaceRecordID, b.FaceRecordID))
 	})
 	return events
+}
+
+func (book *book) markDuplicateCopies(events []Event) {
+	undecided := map[string]int{}
+	for n, event := range events {
+		if event.Doubt == PossibleDuplicate {
+			undecided[event.FaceRecordID] = n
+		}
+	}
+	for _, pair := range book.doubtfulCopies {
+		_, cardUndecided := undecided[pair.card]
+		if n, copyUndecided := undecided[pair.accountCopy]; cardUndecided && copyUndecided {
+			events[n].DuplicateCopy = true
+		}
+	}
 }
 
 func (book *book) eventOf(c cluster) Event {

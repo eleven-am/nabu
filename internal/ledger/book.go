@@ -13,6 +13,7 @@ type book struct {
 	claimed         []bool
 	doubts          []EventDoubt
 	heldCopies      []cluster
+	doubtfulCopies  []cardCopy
 	byMoney         map[money][]int
 	byDay           map[string][]int
 	accounts        map[string]Account
@@ -21,6 +22,11 @@ type book struct {
 	payeeRules      PayeeRules
 	lookupRefunds   map[string]bool
 	holderNames     []PersonName
+}
+
+type cardCopy struct {
+	card        string
+	accountCopy string
 }
 
 type money struct {

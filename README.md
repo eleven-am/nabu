@@ -160,6 +160,13 @@ By default nabu has its own accounts: the first person to open it becomes the ad
 | `oidc` | Your provider, through a "Sign in with ..." button (OpenID Connect). | You have an OIDC provider and nabu is reachable directly. |
 | `proxy` | A gateway in front of nabu that signs a JWT on every request. | You already put everything behind an authenticating gateway. |
 
+Also set `NABU_AUTH_PROFILE` to say what kind of tokens your provider issues:
+
+| `NABU_AUTH_PROFILE` | For |
+| --- | --- |
+| `isis` (default) | An isis server or gateway. |
+| `standard` | Any other OpenID Connect provider or gateway, such as Authentik. |
+
 With `oidc` or `proxy`, nabu's password sign-in, sign-up, invites, API keys and connected-apps screens are switched off, and **Sign out** ends your session at the provider or gateway. Your data and existing accounts are untouched. If your provider is ever down, set `NABU_AUTH_MODE` back to `builtin` and restart: nothing was deleted, and the old accounts sign in with their passwords again.
 
 **Who gets in.** These apply to both modes:
@@ -187,11 +194,28 @@ In your provider, create an OIDC application for nabu with:
 | --- | --- | --- |
 | `NABU_OIDC_ISSUER` | **Required.** The provider's issuer address. | none |
 | `NABU_OIDC_CLIENT_ID` | **Required.** Client ID from the application. | none |
-| `NABU_OIDC_CLIENT_SECRET` | Client secret, if the application has one. | none |
+| `NABU_OIDC_CLIENT_SECRET` | Client secret. Optional; leave it unset for a public client, which signs in with PKCE only. | none |
 | `NABU_OIDC_SCOPES` | Scopes nabu asks for, space or comma separated. Must include `openid`. | `openid profile email groups` |
-| `NABU_OIDC_GROUPS_CLAIM` | Token claim that lists the person's groups. | `groups` |
+| `NABU_OIDC_GROUPS_CLAIM` | `standard` profile only: token claim that lists the person's groups, as a dot-separated path such as `realm_access.roles`. It holds a list of names, or a single name. | `groups` |
+| `NABU_OIDC_ACCESS_TOKEN_TYPES` | `standard` profile only: the `typ` headers your provider puts on access tokens (used by AI assistants), comma separated. Set `at+jwt,JWT` for a provider that issues `typ` `JWT`. `isis` always requires `at+jwt`. | `at+jwt` |
 | `NABU_OIDC_PROVIDER_NAME` | Name on the button: "Sign in with ...". | `single sign-on` |
 | `NABU_OIDC_SESSION_MAX_AGE` | The longest a browser stays signed in, counted from the moment of sign-in (between `1m` and `720h`). After it, nabu sends people back to the sign-in button, which signs them straight in again if their provider session is still alive. Groups and the admin role are re-read at every sign-in. | `12h` |
+
+The sign-in attempt is kept in a `__Host-` cookie marked `Secure`, so signing in over plain `http://localhost` does not work in Safari.
+
+**Example: Authentik with `oidc`.**
+
+```
+NABU_AUTH_MODE=oidc
+NABU_AUTH_PROFILE=standard
+NABU_OIDC_ISSUER=https://auth.example/application/o/nabu/
+NABU_OIDC_CLIENT_ID=<the provider's client ID>
+NABU_OIDC_CLIENT_SECRET=<the provider's client secret>
+```
+
+The issuer needs its trailing slash.
+
+**What AI assistants (MCP) need in `oidc` mode.** Their bearer token must be a JWT whose `aud` is nabu's MCP address (`<NABU_PUBLIC_URL>/mcp`) and whose `typ` is one of `NABU_OIDC_ACCESS_TOKEN_TYPES`. A provider that addresses its access tokens to its client ID supports signing in from the browser, but not MCP. Check your provider's access tokens before connecting an assistant.
 
 If sign-in fails, nabu returns to its sign-in page with a short reason, for example that your account isn't allowed to use nabu.
 
@@ -202,48 +226,48 @@ nabu sits behind a gateway that authenticates people and adds a signed JWT to ev
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `NABU_TRUSTED_PROXIES` | **Required.** CIDRs of the gateway, e.g. `172.16.0.0/12`. | none |
-| `NABU_PROXY_ASSERTION_HEADER` | **Required.** Name of the header carrying the signed JWT. | none |
 | `NABU_PROXY_ISSUER` | **Required.** The `iss` the JWT must carry; also where nabu finds the signing keys. | none |
 | `NABU_PROXY_AUDIENCE` | The `aud` the JWT must carry. | your `NABU_PUBLIC_URL` address |
-| `NABU_PROXY_TOKEN_TYPE` | Required JWT `typ` header, if your gateway sets one. | any |
-| `NABU_PROXY_EMAIL_CLAIM` | Claim holding the person's email. | `email` |
-| `NABU_PROXY_NAME_CLAIM` | Claim holding their display name. | `name` |
-| `NABU_PROXY_GROUPS_CLAIM` | Claim listing their groups. | `groups` |
-| `NABU_PROXY_SCOPE_CLAIM` | Claim listing the scopes the token was granted. Set it to nothing (`NABU_PROXY_SCOPE_CLAIM=`) if your gateway has no scope claim. | `scope` |
+| `NABU_PROXY_ASSERTION_HEADER` | `standard` profile only, and **required** there: name of the header carrying the signed JWT. `isis` always uses `X-Isis-Assertion`. | none |
+| `NABU_PROXY_TOKEN_TYPE` | `standard` profile only: the JWT `typ` header your gateway sets. `JWT` also accepts a token without one. `isis` always requires `isis-assertion+jwt`. | `JWT` |
+| `NABU_PROXY_GROUPS_CLAIM` | `standard` profile only: claim listing their groups, as a dot-separated path. It holds a list of names, or a single name. | `groups` |
 | `NABU_PROXY_SIGN_OUT_URL` | Where **Sign out** sends people, normally the gateway's logout address. | none: back to the front page |
 | `NABU_PROXY_AUTHORIZATION_SERVER` | The authorization server AI assistants should get their tokens from. Leave it unset when the gateway serves the protected-resource metadata itself, as an isis-style gateway does. | none |
 | `NABU_PROXY_SOCKET_LIFETIME` | How long a live-updates connection stays open before the gateway session is checked again (minimum `1m`). | `10m` |
 
 If the gateway session ends while nabu is open, nabu reloads the page once so the gateway can send you to sign in. If you are still signed out after that, it stops and shows a **Reload** button instead of looping.
 
+**Example: an isis gateway.** The default profile needs no header, type or claim settings:
+
+```
+NABU_AUTH_MODE=proxy
+NABU_TRUSTED_PROXIES=10.0.0.0/8
+NABU_PROXY_ISSUER=https://isis.example
+```
+
+The issuer is the gateway's origin (scheme and host, no path). A browser session gets full access (or what its `nabu:read` / `nabu:write` scopes say, if it carries them). Every other credential, such as an OAuth token used by an AI assistant, gets only what its scopes grant.
+
 **Example: Authentik proxy provider.** Create a proxy provider and application for nabu, choose a signing key (RS256), then:
 
 ```
 NABU_AUTH_MODE=proxy
+NABU_AUTH_PROFILE=standard
 NABU_TRUSTED_PROXIES=172.16.0.0/12
 NABU_PROXY_ASSERTION_HEADER=X-authentik-jwt
 NABU_PROXY_ISSUER=https://auth.example/application/o/nabu/
 NABU_PROXY_AUDIENCE=<the provider's client ID>
 ```
 
-The issuer needs its trailing slash. Authentik's tokens carry no `scope` claim by default, so choose one of:
+Under `standard` everyone your gateway admits (and who is in `NABU_AUTH_REQUIRED_GROUP`, if set) is a browser session with full access. A `scope` or `scp` claim carrying `nabu:read` or `nabu:write` limits them to it, and is what lets AI assistants in.
 
-- Set `NABU_PROXY_SCOPE_CLAIM=` (empty). Everyone your provider admits (and who is in `NABU_AUTH_REQUIRED_GROUP`, if set) gets full access in the browser, and AI assistants are refused because there is no scope to grant them.
-- Or add a scope property mapping to the provider that puts `nabu:read` and `nabu:write` in the token's `scope` claim. People get what the claim grants, and AI assistants work.
+### Moving from an earlier version
 
-**How the scope claim is read.** While a scope claim is named (the default `scope`), a token without it grants no access at all, to the browser or to AI assistants. Only an empty `NABU_PROXY_SCOPE_CLAIM` means "this gateway has no scopes": then everyone admitted gets full access in the browser and AI assistants are refused.
-
-**Example: an isis-style gateway** that signs an assertion on each request:
-
-```
-NABU_AUTH_MODE=proxy
-NABU_TRUSTED_PROXIES=10.0.0.0/8
-NABU_PROXY_ASSERTION_HEADER=x-isis-assertion
-NABU_PROXY_ISSUER=https://isis.example
-NABU_PROXY_TOKEN_TYPE=isis-assertion+jwt
-```
-
-The issuer is the gateway's origin (scheme and host, no path).
+- Set `NABU_AUTH_PROFILE=standard` unless your provider is isis.
+- Delete `NABU_PROXY_EMAIL_CLAIM`, `NABU_PROXY_NAME_CLAIM` and `NABU_PROXY_SCOPE_CLAIM`. nabu refuses to start while any of them is set, even when empty. Email, name and scope are read from the standard `email`, `name`, `scope` (or `scp`) claims.
+- A browser session no longer needs a scope claim to get access.
+- With `isis`, remove `NABU_PROXY_ASSERTION_HEADER` and `NABU_PROXY_TOKEN_TYPE`, or leave them at exactly the fixed values above.
+- With `standard`, a `NABU_PROXY_TOKEN_TYPE` you never set now defaults to `JWT`.
+- Tokens must carry `iat` as well as `exp`.
 
 ### AI assistants (MCP) with `oidc` or `proxy`
 

@@ -43,7 +43,7 @@ type Config struct {
 	GraphQL       http.Handler
 	MCP           http.Handler
 	MCPVerifier   auth.TokenVerifier
-	Assertions    AssertionVerifier
+	Assertions    RequestVerifier
 	BrowserSignIn BrowserSignIn
 	Proxy         config.Proxy
 	OIDC          config.OIDC
@@ -69,7 +69,7 @@ type host struct {
 	oauth     *requestLimiter
 	healthy   func() bool
 
-	assertions   AssertionVerifier
+	assertions   RequestVerifier
 	signIn       BrowserSignIn
 	proxy        config.Proxy
 	oidc         config.OIDC

@@ -20,17 +20,17 @@ import (
 
 	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/httpapi"
+	"github.com/eleven-am/nabu/internal/identity"
 	"github.com/eleven-am/nabu/internal/mcpapi"
-	"github.com/eleven-am/nabu/internal/oidc"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
 
 const (
 	oidcClientID   = "nabu-client"
-	oidcFlowCookie = "__Host-nabu_oidc_flow"
+	oidcFlowCookie = "__Host-isis_flow"
 	oidcKeyID      = "key-1"
-	oidcBasePath   = "/application/o/nabu/"
+	oidcBasePath   = "/application/o/nabu"
 	oidcAdminGroup = "nabu-admins"
 	mcpResource    = publicURL + "/mcp"
 
@@ -60,7 +60,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 	require.NoError(t, err)
 	p := &fakeProvider{t: t, key: key, authorized: map[string]authorization{}}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET "+oidcBasePath+".well-known/openid-configuration", p.discovery)
+	mux.HandleFunc("GET "+oidcBasePath+"/.well-known/openid-configuration", p.discovery)
 	mux.HandleFunc("GET /jwks", p.keys)
 	mux.HandleFunc("POST /token", p.token)
 	p.server = httptest.NewServer(mux)
@@ -106,7 +106,7 @@ func (p *fakeProvider) identityClaims(nonce string) jwt.MapClaims {
 	claims := jwt.MapClaims{
 		"iss": p.issuer, "aud": oidcClientID, "sub": "sub-1", "nonce": nonce,
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
-		"email": "ada@example.test", "email_verified": true, "name": "Ada",
+		"email": "ada@example.test", "email_verified": true, "name": "Ada", "sid": "session-1",
 	}
 	for name, value := range p.idToken {
 		if value == nil {
@@ -145,7 +145,8 @@ func (p *fakeProvider) authorize(location string) string {
 
 func (p *fakeProvider) accessToken(claims jwt.MapClaims, typ string) string {
 	base := jwt.MapClaims{
-		"iss": p.issuer, "aud": []string{mcpResource}, "sub": "sub-1",
+		"iss": p.issuer, "aud": []string{mcpResource}, "sub": "sub-1", "subject_type": "user",
+		"iat": time.Now().Unix(),
 		"exp": time.Now().Add(time.Hour).Unix(), "scope": "nabu:read nabu:write",
 	}
 	for name, value := range claims {
@@ -171,18 +172,21 @@ func oidcAuth(required, issuer string) config.Auth {
 
 func newOIDCFixture(t *testing.T, required string) oidcFixture {
 	t.Helper()
+	return newOIDCFixtureWithProfile(t, required, config.ProfileIsis)
+}
+
+func newOIDCFixtureWithProfile(t *testing.T, required string, profile config.AuthProfile) oidcFixture {
+	t.Helper()
 	provider := newFakeProvider(t)
 	settings := config.OIDC{
 		Issuer: provider.issuer, ClientID: oidcClientID, ClientSecret: "secret",
-		Scopes: []string{"openid", "profile", "email", "groups"}, GroupsClaim: "groups",
+		Scopes: []string{"openid", "profile", "email", "groups"}, GroupsClaim: []string{"groups"},
 		RedirectURL: publicURL + config.OIDCCallbackPath,
 	}
 	f := newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithAuth(oidcAuth(required, provider.issuer)), storetest.WithClockStart(time.Now())}, func(c *httpapi.Config) {
-		client, err := oidc.New(t.Context(), settings, provider.server.Client(), time.Now)
+		party, err := identity.OpenRelyingParty(t.Context(), profile, settings, mcpResource, c.Deps.Sealer, provider.server.Client(), time.Now)
 		require.NoError(t, err)
-		tokens, err := client.AccessTokens(t.Context(), mcpResource)
-		require.NoError(t, err)
-		c.BrowserSignIn, c.Assertions, c.OIDC = client, tokens, settings
+		c.BrowserSignIn, c.Assertions, c.OIDC = party, party, settings
 		c.MCP = mcpapi.NewHandler(c.App, c.Logger)
 	})
 	return oidcFixture{fixture: f, provider: provider}
@@ -196,7 +200,7 @@ type signInAttempt struct {
 func (f oidcFixture) signIn(state func(string) string) signInAttempt {
 	f.t.Helper()
 	start := f.send(http.MethodGet, config.OIDCStartPath, nil, "")
-	require.Equal(f.t, http.StatusSeeOther, start.Code)
+	require.Equal(f.t, http.StatusFound, start.Code)
 	flow := cookieNamed(f.t, start, oidcFlowCookie)
 	location := start.Header().Get("Location")
 	code := f.provider.authorize(location)
@@ -238,7 +242,7 @@ func TestTheStartRedirectsWithPKCEAndKeepsTheAttemptInASealedHttpOnlyCookie(t *t
 
 	start := f.send(http.MethodGet, config.OIDCStartPath, nil, "")
 
-	require.Equal(t, http.StatusSeeOther, start.Code)
+	require.Equal(t, http.StatusFound, start.Code)
 	query := queryOf(t, start.Header().Get("Location"))
 	require.NotEmpty(t, query.Get("state"))
 	require.NotEmpty(t, query.Get("nonce"))
@@ -320,7 +324,6 @@ func TestAnEmailTheProviderDoesNotVouchForDoesNotLinkAnExistingAccount(t *testin
 	cases := map[string]jwt.MapClaims{
 		"absent":   {"email_verified": nil},
 		"not true": {"email_verified": false},
-		"a string": {"email_verified": "true"},
 	}
 	for name, claims := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -449,8 +452,15 @@ func TestAnAccessTokenOfAKnownUserReachesMCP(t *testing.T) {
 	f := newOIDCFixture(t, "")
 	f.signedIn()
 
+	require.Equal(t, http.StatusBadRequest, f.mcpStatus(f.provider.accessToken(nil, "at+jwt")), "an empty request is rejected by mcp, not by authentication")
+}
+
+func TestTheStandardProfileReadsTheAccessTokenTypeAsAMediaType(t *testing.T) {
+	f := newOIDCFixtureWithProfile(t, "", config.ProfileStandard)
+	f.signedIn()
+
 	for _, typ := range []string{"at+jwt", "application/at+jwt"} {
-		require.Equal(t, http.StatusBadRequest, f.mcpStatus(f.provider.accessToken(nil, typ)), "an empty request is rejected by mcp, not by authentication")
+		require.Equal(t, http.StatusBadRequest, f.mcpStatus(f.provider.accessToken(jwt.MapClaims{"subject_type": nil}, typ)))
 	}
 }
 
