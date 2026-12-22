@@ -63,6 +63,7 @@ type Actor struct {
 	Role          Role
 	Scope         Scope
 	Authenticated bool
+	Credential    CredentialKind
 }
 
 func writable(actor Actor) bool {
@@ -77,7 +78,7 @@ func ResolveActor(ctx context.Context, system System[Principal], principal Princ
 	if err != nil {
 		return Actor{}, err
 	}
-	return Actor{UserID: principal.UserID, Role: role, Scope: principal.Scope, Authenticated: true}, nil
+	return Actor{UserID: principal.UserID, Role: role, Scope: principal.Scope, Authenticated: true, Credential: principal.Credential}, nil
 }
 
 func DefineSchema(schema *golem.Schema) {

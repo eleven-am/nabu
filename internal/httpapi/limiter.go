@@ -15,6 +15,9 @@ const (
 	AnonymousBurst    = 10
 	oauthInterval     = 4 * time.Second
 	oauthBurst        = 15
+
+	registrationInterval = 15 * time.Minute
+	registrationBurst    = 5
 )
 
 type clientBucket struct {
@@ -51,6 +54,10 @@ func newAnonymousLimiter(clients clientResolver) *requestLimiter {
 
 func newOAuthLimiter(clients clientResolver) *requestLimiter {
 	return newRequestLimiter(clients, oauthInterval, oauthBurst)
+}
+
+func newRegistrationLimiter(clients clientResolver) *requestLimiter {
+	return newRequestLimiter(clients, registrationInterval, registrationBurst)
 }
 
 func (l *requestLimiter) admit(w http.ResponseWriter, r *http.Request) bool {

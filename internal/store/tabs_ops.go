@@ -271,11 +271,20 @@ func CreateTab(ctx context.Context, caller *Caller[Principal], args CreateTabArg
 	if note.Valid {
 		noteValue = Tabs.Note.Create(note.Value)
 	}
-	created, err := caller.Tabs.Create(ctx, Tabs.Create(
-		Tabs.UserID.Create(golem.ActorFrom[Actor](ctx).UserID),
-		Tabs.Name.Create(name),
-		noteValue,
-	), tabFields())
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	var created golem.Row[Tab]
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		if err := requireTabSlot(ctx, tx, userID); err != nil {
+			return err
+		}
+		var createErr error
+		created, createErr = tx.Tabs.Create(ctx, Tabs.Create(
+			Tabs.UserID.Create(userID),
+			Tabs.Name.Create(name),
+			noteValue,
+		), tabFields())
+		return createErr
+	}, golem.RetryConflicts(tabConflictRetries))
 	if err != nil {
 		return TabView{}, err
 	}

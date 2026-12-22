@@ -28,6 +28,7 @@ const (
 	personalPSUType           = "personal"
 	maxAspspNameLength        = 255
 	purgePageSize             = 500
+	connectionConflictRetries = 3
 )
 
 var (
@@ -335,14 +336,21 @@ func validatedBankClient(client *enablebanking.Client, err error) (*enablebankin
 }
 
 func recordPendingConnection(ctx context.Context, caller *Caller[Principal], deps Dependencies, state string, bank Bank) error {
-	_, err := caller.PendingConnections.Create(ctx, PendingConnections.Create(
-		PendingConnections.State.Create(state),
-		PendingConnections.UserID.Create(golem.ActorFrom[Actor](ctx).UserID),
-		PendingConnections.AspspName.Create(bank.Name),
-		PendingConnections.AspspCountry.Create(bank.Country),
-		PendingConnections.ExpiresAt.Create(deps.Now().Add(pendingConnectionLifetime)),
-	))
-	return err
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	now := deps.Now()
+	return caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		if err := requireBankConnectionCooldownElapsed(ctx, tx, userID, now); err != nil {
+			return err
+		}
+		_, err := tx.PendingConnections.Create(ctx, PendingConnections.Create(
+			PendingConnections.State.Create(state),
+			PendingConnections.UserID.Create(userID),
+			PendingConnections.AspspName.Create(bank.Name),
+			PendingConnections.AspspCountry.Create(bank.Country),
+			PendingConnections.ExpiresAt.Create(now.Add(pendingConnectionLifetime)),
+		))
+		return err
+	}, golem.RetryConflicts(connectionConflictRetries))
 }
 
 func bankRequestFailure(operation string, err error) error {

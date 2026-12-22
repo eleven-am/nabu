@@ -196,6 +196,9 @@ func CreateCategory(ctx context.Context, caller *Caller[Principal], args CreateC
 		if err := requireFreeCategoryName(ctx, tx, createCategoryOperation, name, golem.Null[golem.UUID]{}); err != nil {
 			return err
 		}
+		if err := requireCategorySlot(ctx, tx, userID); err != nil {
+			return err
+		}
 		var createErr error
 		created, createErr = tx.Categories.Create(ctx, Categories.Create(
 			Categories.UserID.Create(userID),
