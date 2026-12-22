@@ -120,6 +120,14 @@ func enqueueRegroup(ctx context.Context, tx jobEnqueuer, userID golem.UUID) erro
 	return err
 }
 
+func reportCommittedRecountFailure(ctx context.Context, deps Dependencies, operation string, userID golem.UUID, err error) {
+	if err == nil {
+		return
+	}
+	deps.Log.WarnContext(ctx, "the change is saved but recounting the ledger failed, the queued job will finish it",
+		"operation", operation, "user_id", userID.String(), "error", err.Error())
+}
+
 func RunRegroup(ctx context.Context, system System[Principal], job queue.Job[RegroupPayload]) error {
 	userID, err := golem.ParseUUID(job.Payload.UserID)
 	if err != nil {

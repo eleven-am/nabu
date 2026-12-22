@@ -124,7 +124,8 @@ func SetMerchantWebsite(ctx context.Context, caller *Caller[Principal], args Set
 		return false, err
 	}
 	_, err = mergePayeesAndRegroup(ctx, system, userID, leavePayeeKeyChanges)
-	return err == nil, err
+	reportCommittedRecountFailure(ctx, deps, setMerchantWebsiteOperation, userID, err)
+	return true, nil
 }
 
 func validatedMerchantKey(operation, raw string) (string, error) {

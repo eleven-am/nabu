@@ -32,8 +32,9 @@ type createInviteInput struct {
 }
 
 type createInviteOutput struct {
-	Code   string     `json:"code" jsonschema:"the invite code; it is shown only once"`
-	Invite inviteView `json:"invite"`
+	Code    string     `json:"code" jsonschema:"the invite code; it is shown only once"`
+	Emailed bool       `json:"emailed" jsonschema:"whether the invite is being emailed to the invited address; false when no mail server is configured, so share the code yourself"`
+	Invite  inviteView `json:"invite"`
 }
 
 type revokeInviteInput struct {
@@ -84,7 +85,7 @@ func createInvite(ctx context.Context, caller *store.Caller[store.Principal], in
 	if err != nil {
 		return createInviteOutput{}, err
 	}
-	return createInviteOutput{Code: created.Code, Invite: invite}, nil
+	return createInviteOutput{Code: created.Code, Emailed: created.Emailed, Invite: invite}, nil
 }
 
 func revokeInvite(ctx context.Context, caller *store.Caller[store.Principal], input revokeInviteInput) (revokeInviteOutput, error) {

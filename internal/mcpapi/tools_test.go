@@ -10,6 +10,7 @@ import (
 
 	"github.com/eleven-am/golem/go/golem"
 
+	"github.com/eleven-am/nabu/internal/notify/smtpfake"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
@@ -551,5 +552,22 @@ func TestAnInternalFailureShowsNoCauseToTheClient(t *testing.T) {
 	}
 	if text == "internal error" && !strings.Contains(c.logs.String(), "list_accounts") {
 		t.Fatalf("internal failure left no server log: %q", c.logs.String())
+	}
+}
+
+func TestCreateInviteSaysWhetherItIsBeingEmailed(t *testing.T) {
+	env := storetest.New(t)
+	admin := env.AddUserWithEmail(t, "owner", store.RoleAdmin, "owner@example.test")
+	c := connect(t, env, admin, store.ScopeReadWrite)
+	var withoutMail, withMail struct {
+		Emailed bool `json:"emailed"`
+	}
+
+	c.succeed(t, "create_invite", map[string]any{"email": "first@example.test"}, &withoutMail)
+	env.ConfigureMail(t, admin, smtpfake.New(t))
+	c.succeed(t, "create_invite", map[string]any{"email": "second@example.test"}, &withMail)
+
+	if withoutMail.Emailed || !withMail.Emailed {
+		t.Fatalf("emailed without a mail server = %v, with one = %v; want false then true", withoutMail.Emailed, withMail.Emailed)
 	}
 }

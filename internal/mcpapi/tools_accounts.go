@@ -171,7 +171,7 @@ func getBalanceHistory(ctx context.Context, caller *store.Caller[store.Principal
 	if err != nil {
 		return balanceHistoryOutput{}, err
 	}
-	days, err := parseDayRange(tool, input.From, input.To)
+	days, err := parseBoundedDayRange(tool, input.From, input.To)
 	if err != nil {
 		return balanceHistoryOutput{}, err
 	}
