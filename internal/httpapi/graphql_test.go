@@ -14,6 +14,7 @@ func TestGraphQLInternalErrorHidesCause(t *testing.T) {
 	alice := f.env.AddUser(t, "alice", store.RoleMember)
 	f.startConnection(alice)
 	f.env.Bank.Fail("/auth", ebfake.Fault{Status: http.StatusInternalServerError, Body: upstreamSecret})
+	f.env.Clock.Advance(store.BankConnectionCooldown)
 
 	response := f.graphQL(bearer(f.jwtFor(alice)), `mutation { startBankConnection(aspspName: "Boursorama", country: "FR") { authorizationUrl } }`)
 

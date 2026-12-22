@@ -54,7 +54,7 @@ func (s *Server) Routes() []Route {
 	return []Route{
 		{Pattern: "GET " + metadataPath, Handler: http.HandlerFunc(s.metadata)},
 		{Pattern: "OPTIONS " + metadataPath, Handler: http.HandlerFunc(s.metadata)},
-		{Pattern: "POST " + registerPath, Handler: http.HandlerFunc(s.register), Bucket: httpapi.BucketOAuth},
+		{Pattern: "POST " + registerPath, Handler: http.HandlerFunc(s.register), Bucket: httpapi.BucketRegistration},
 		{Pattern: "GET " + authorizePath, Handler: http.HandlerFunc(s.authorize), Bucket: httpapi.BucketOAuth},
 		{Pattern: "GET " + consentRequestPath, Handler: http.HandlerFunc(s.showConsentRequest), Bucket: httpapi.BucketOAuth},
 		{Pattern: "POST " + consentPath, Handler: http.HandlerFunc(s.decideConsent), Bucket: httpapi.BucketLogin, Session: true},

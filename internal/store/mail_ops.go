@@ -139,7 +139,7 @@ func mailPasswordChange(deps Dependencies, requested golem.InputValue[string]) (
 }
 
 func UpdateMailSettings(ctx context.Context, caller *Caller[Principal], args UpdateMailSettingsArgs) (MailSettingsView, error) {
-	if err := requireWritable(ctx, "updateMailSettings"); err != nil {
+	if err := requireBrowserSession(ctx, "updateMailSettings"); err != nil {
 		return MailSettingsView{}, err
 	}
 	if err := requireAdmin(ctx, "updateMailSettings"); err != nil {

@@ -172,26 +172,34 @@ func TestChangePasswordReplacesThePasswordAndRejectsEveryEarlierToken(t *testing
 	}
 }
 
-func TestChangePasswordLeavesApiKeysAndOtherUsersTokensWorking(t *testing.T) {
+func TestChangePasswordRevokesApiKeysAndOAuthGrantsButNotOtherUsersTokens(t *testing.T) {
 	ctx := context.Background()
 	env := storetest.New(t)
 	owner := env.AddUser(t, "owner", store.RoleAdmin)
-	key := identityCreateKey(t, env, owner, store.CreateApiKeyArgs{Name: "keep"})
+	key := identityCreateKey(t, env, owner, store.CreateApiKeyArgs{Name: "stale"})
+	client := oauthClient(t, env)
+	grant := oauthIssued(t, env, client, owner, store.ScopeReadWrite)
 	other := env.AddUser(t, "other", store.RoleMember)
 	otherToken, err := env.Deps.Tokens.Issue(other.ID.String(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	otherKey := identityCreateKey(t, env, other, store.CreateApiKeyArgs{Name: "other"})
 
 	if err = changePassword(t, env.Caller(t, owner, store.ScopeReadWrite), storetest.Password, "an entirely new passphrase"); err != nil {
 		t.Fatalf("change password: %v", err)
 	}
 
-	if _, _, err = store.AuthenticateBearer(ctx, env.System, env.Deps, key.Key); err != nil {
-		t.Fatalf("api key after the change: %v", err)
+	requireRejected(t, env, key.Key, "api key after the change")
+	requireRejected(t, env, grant.AccessToken, "oauth access token after the change")
+	if _, err = oauthRefresh(env, client, grant.RefreshToken, store.ScopeReadWrite); err == nil {
+		t.Fatal("oauth refresh token survived the password change")
 	}
 	if _, _, err = store.AuthenticateBearer(ctx, env.System, env.Deps, otherToken.Value); err != nil {
 		t.Fatalf("another user's token after the change: %v", err)
+	}
+	if _, _, err = store.AuthenticateBearer(ctx, env.System, env.Deps, otherKey.Key); err != nil {
+		t.Fatalf("another user's api key after the change: %v", err)
 	}
 }
 

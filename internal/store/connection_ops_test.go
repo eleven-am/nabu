@@ -54,6 +54,9 @@ func (f connectionFixture) startConnection(t *testing.T) string {
 func (f connectionFixture) startConnectionAt(t *testing.T, aspspName, country string) string {
 	t.Helper()
 	before := f.pendingStates(t)
+	if len(before) > 0 {
+		f.env.Clock.Advance(store.BankConnectionCooldown)
+	}
 	if _, err := store.Mutate(context.Background(), f.caller, store.StartBankConnection, store.StartBankConnectionArgs{AspspName: aspspName, Country: country}); err != nil {
 		t.Fatalf("start bank connection: %v", err)
 	}

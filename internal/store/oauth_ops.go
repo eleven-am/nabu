@@ -670,6 +670,26 @@ func revokeGrantOf(ctx context.Context, tx *SystemTx[Principal], userID golem.UU
 	return revokeOAuthGrantAndTokens(ctx, tx, grant.id, now)
 }
 
+func revokeGrantsOf(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, now time.Time) error {
+	grants, err := tx.OAuthGrants.FindMany(ctx,
+		OAuthGrants.Where(golem.And(OAuthGrants.UserID.Eq(userID), OAuthGrants.RevokedAt.IsNull())),
+		OAuthGrants.Select(OAuthGrants.ID),
+	)
+	if err != nil {
+		return err
+	}
+	for _, grant := range grants {
+		grantID, present := golem.Value(grant, OAuthGrants.ID).Get()
+		if !present {
+			return errIncompleteRow
+		}
+		if err := revokeOAuthGrantAndTokens(ctx, tx, grantID, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func revokeOAuthGrantAndTokens(ctx context.Context, tx *SystemTx[Principal], grantID golem.UUID, now time.Time) error {
 	if _, err := tx.OAuthGrants.UpdateMany(ctx,
 		golem.And(OAuthGrants.ID.Eq(grantID), OAuthGrants.RevokedAt.IsNull()),
