@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -25,6 +26,7 @@ import (
 	"github.com/eleven-am/nabu/internal/bootstrap"
 	"github.com/eleven-am/nabu/internal/enablebanking"
 	"github.com/eleven-am/nabu/internal/enablebanking/ebfake"
+	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/server/servertest"
 	"github.com/eleven-am/nabu/internal/store/gqlhandshake"
 )
@@ -166,7 +168,7 @@ func closeBody(t *testing.T, body io.Closer) {
 	}
 }
 
-func (s *smoke) request(method, path, authorization string, body io.Reader, contentType string) (*http.Response, string) {
+func (s *smoke) request(method, path, authorization string, body io.Reader, contentType string, edits ...func(*http.Request)) (*http.Response, string) {
 	s.t.Helper()
 	request, err := http.NewRequestWithContext(s.t.Context(), method, s.env.PublicURL+path, body)
 	if err != nil {
@@ -177,6 +179,9 @@ func (s *smoke) request(method, path, authorization string, body io.Reader, cont
 	}
 	if authorization != "" {
 		request.Header.Set("Authorization", authorization)
+	}
+	for _, edit := range edits {
+		edit(request)
 	}
 	response, err := s.http().Do(request)
 	if err != nil {
@@ -216,9 +221,9 @@ func (s *smoke) graphQL(token, query string) graphQLReply {
 	return s.graphQLWith(token, query, nil)
 }
 
-func (s *smoke) requestWaitingForRateLimit(method, path, authorization string, payload []byte) (*http.Response, string) {
+func (s *smoke) requestWaitingForRateLimit(method, path, authorization string, payload []byte, edits ...func(*http.Request)) (*http.Response, string) {
 	s.t.Helper()
-	response, body := s.request(method, path, authorization, bytes.NewReader(payload), "application/json")
+	response, body := s.request(method, path, authorization, bytes.NewReader(payload), "application/json", edits...)
 	if response.StatusCode != http.StatusTooManyRequests {
 		return response, body
 	}
@@ -227,7 +232,7 @@ func (s *smoke) requestWaitingForRateLimit(method, path, authorization string, p
 		s.t.Fatalf("rate limited without a usable Retry-After: %v", err)
 	}
 	time.Sleep(time.Duration(wait) * time.Second)
-	return s.request(method, path, authorization, bytes.NewReader(payload), "application/json")
+	return s.request(method, path, authorization, bytes.NewReader(payload), "application/json", edits...)
 }
 
 func (s *smoke) dataIncarnation(authorization string) string {
@@ -285,17 +290,40 @@ func (s *smoke) mustGraphQLWith(token, query string, variables map[string]any, i
 	}
 }
 
+func (s *smoke) startSession(path string, fields map[string]string) (string, string) {
+	s.t.Helper()
+	payload, err := json.Marshal(fields)
+	if err != nil {
+		s.t.Fatalf("encode %s: %v", path, err)
+	}
+	response, body := s.requestWaitingForRateLimit(http.MethodPost, path, "", payload, func(request *http.Request) {
+		request.Header.Set("Origin", s.env.PublicURL)
+	})
+	if response.StatusCode != http.StatusNoContent {
+		var failure struct{ Code, Reason string }
+		if err = json.Unmarshal([]byte(body), &failure); err != nil {
+			s.t.Fatalf("%s answered %d: %s", path, response.StatusCode, body)
+		}
+		return "", cmp.Or(failure.Reason, failure.Code)
+	}
+	cookies := response.Cookies()
+	if len(cookies) != 1 {
+		s.t.Fatalf("%s set %d cookies", path, len(cookies))
+	}
+	return cookies[0].Value, ""
+}
+
+func (s *smoke) signUpFields(username, inviteCode string) map[string]string {
+	return map[string]string{"email": username + "@nabu.test", "username": username, "password": password, "inviteCode": inviteCode}
+}
+
 func (s *smoke) signUp(username, inviteCode string) string {
 	s.t.Helper()
-	invite := ""
-	if inviteCode != "" {
-		invite = fmt.Sprintf(`, inviteCode: %q`, inviteCode)
+	token, failure := s.startSession(httpapi.SignUpPath, s.signUpFields(username, inviteCode))
+	if failure != "" {
+		s.t.Fatalf("sign up %s failed with %q\nserver log:\n%s", username, failure, s.logs.String())
 	}
-	var data struct {
-		SignUp struct{ Token string } `json:"signUp"`
-	}
-	s.mustGraphQL("", fmt.Sprintf(`mutation { signUp(email: %q, username: %q, password: %q%s) { token } }`, username+"@nabu.test", username, password, invite), &data)
-	return data.SignUp.Token
+	return token
 }
 
 func (s *smoke) connectBank(token, username string) {
@@ -417,23 +445,21 @@ func TestSmokeFirstSignUpBecomesAdminAndInvitesGateTheRest(t *testing.T) {
 
 	adminToken := s.signUp("alice", "")
 
-	if reply := s.graphQL("", fmt.Sprintf(`mutation { signUp(email: "mallory@nabu.test", username: "mallory", password: %q) { token } }`, password)); reply.failure() != "INVITE_REQUIRED" {
-		t.Fatalf("second signup without invite failed with %q, want INVITE_REQUIRED", reply.failure())
+	if _, failure := s.startSession(httpapi.SignUpPath, s.signUpFields("mallory", "")); failure != "INVITE_REQUIRED" {
+		t.Fatalf("second signup without invite failed with %q, want INVITE_REQUIRED", failure)
 	}
 	var invite struct {
 		CreateInvite struct{ Code string } `json:"createInvite"`
 	}
 	s.mustGraphQL(adminToken, `mutation { createInvite(email: "bob@nabu.test") { code } }`, &invite)
 	s.signUp("bob", invite.CreateInvite.Code)
-	if reply := s.graphQL("", fmt.Sprintf(`mutation { signUp(email: "bob@nabu.test", username: "carol", password: %q, inviteCode: %q) { token } }`, password, invite.CreateInvite.Code)); reply.failure() != "INVITE_USED" {
-		t.Fatalf("invite reuse failed with %q, want INVITE_USED", reply.failure())
+	reused := s.signUpFields("carol", invite.CreateInvite.Code)
+	reused["email"] = "bob@nabu.test"
+	if _, failure := s.startSession(httpapi.SignUpPath, reused); failure != "INVITE_USED" {
+		t.Fatalf("invite reuse failed with %q, want INVITE_USED", failure)
 	}
-	var login struct {
-		Login struct{ Token string } `json:"login"`
-	}
-	s.mustGraphQL("", fmt.Sprintf(`mutation { login(username: "alice", password: %q) { token } }`, password), &login)
-	if login.Login.Token == "" {
-		t.Fatal("login returned no token")
+	if token, failure := s.startSession(httpapi.SessionPath, map[string]string{"username": "alice", "password": password}); token == "" {
+		t.Fatalf("login failed with %q", failure)
 	}
 }
 

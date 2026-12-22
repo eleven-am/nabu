@@ -6,11 +6,6 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
-type AccessToken struct {
-	Token     string    `golem:"graphql=token"`
-	ExpiresAt time.Time `golem:"graphql=expiresAt"`
-}
-
 type CreatedInvite struct {
 	Code    string            `golem:"graphql=code"`
 	Invite  golem.Row[Invite] `golem:"graphql=invite"`
@@ -48,6 +43,7 @@ type AttentionKind string
 const (
 	AttentionConsentExpiring  AttentionKind = "consent_expiring"
 	AttentionConsentExpired   AttentionKind = "consent_expired"
+	AttentionConsentRevoked   AttentionKind = "consent_revoked"
 	AttentionSyncFailed       AttentionKind = "sync_failed"
 	AttentionSyncPartial      AttentionKind = "sync_partial"
 	AttentionCurrencyUnusable AttentionKind = "account_currency_unusable"
@@ -58,6 +54,7 @@ func (AttentionKind) GolemEnum() golem.EnumSpec[AttentionKind] {
 	return golem.DefineEnum(
 		golem.EnumValue(AttentionConsentExpiring, golem.GraphQLValue("consent_expiring")),
 		golem.EnumValue(AttentionConsentExpired, golem.GraphQLValue("consent_expired")),
+		golem.EnumValue(AttentionConsentRevoked, golem.GraphQLValue("consent_revoked")),
 		golem.EnumValue(AttentionSyncFailed, golem.GraphQLValue("sync_failed")),
 		golem.EnumValue(AttentionSyncPartial, golem.GraphQLValue("sync_partial")),
 		golem.EnumValue(AttentionCurrencyUnusable, golem.GraphQLValue("account_currency_unusable")),
@@ -264,18 +261,6 @@ type DescriptorSettingsView struct {
 	Configured       bool              `golem:"graphql=configured"`
 	Health           *DescriptorHealth `golem:"graphql=health"`
 	RemainingLookups *int32            `golem:"graphql=remainingLookups"`
-}
-
-type SignUpArgs struct {
-	Email      string                   `golem:"graphql=email"`
-	Username   string                   `golem:"graphql=username"`
-	Password   string                   `golem:"graphql=password"`
-	InviteCode golem.InputValue[string] `golem:"graphql=inviteCode"`
-}
-
-type LoginArgs struct {
-	Username string `golem:"graphql=username"`
-	Password string `golem:"graphql=password"`
 }
 
 type CreateInviteArgs struct {
@@ -566,7 +551,6 @@ type TransactionFeedArgs struct {
 }
 
 func DefineGraphQL(graphql *golem.GraphQLSchema) {
-	golem.Output[AccessToken](graphql, "AccessToken")
 	golem.Output[CreatedInvite](graphql, "CreatedInvite")
 	golem.Output[CreatedApiKey](graphql, "CreatedApiKey")
 	golem.Output[BankAuthorization](graphql, "BankAuthorization")
@@ -621,8 +605,6 @@ func DefineGraphQL(graphql *golem.GraphQLSchema) {
 	golem.Output[TabTotal](graphql, "TabTotal")
 	golem.Output[TabView](graphql, "TabView", golem.ObjectFieldMaxItems("Totals", maxSummaryCurrencies))
 
-	golem.Mutation(graphql, "signUp", SignUp)
-	golem.Mutation(graphql, "login", Login)
 	golem.Mutation(graphql, "createInvite", CreateInvite)
 	golem.Mutation(graphql, "revokeInvite", RevokeInvite)
 	golem.Mutation(graphql, "createApiKey", CreateApiKey)

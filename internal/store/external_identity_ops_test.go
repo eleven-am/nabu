@@ -142,6 +142,7 @@ func TestTheAdminGroupDecidesTheRoleOnEverySignIn(t *testing.T) {
 	env := externalEnv(t, externalAuth())
 	admin := externalPerson("sub-1", "ada@example.test")
 	admin.Groups = []string{"staff", "nabu-admins"}
+	admin.GroupsStated = true
 
 	granted, err := signInExternal(t, env, admin)
 	require.NoError(t, err)
@@ -252,8 +253,8 @@ func TestPasswordAndInviteOperationsAreOffOutsideBuiltinMode(t *testing.T) {
 	admin := env.AddUser(t, "admin", store.RoleAdmin)
 	caller := env.Caller(t, admin, store.ScopeReadWrite)
 
-	_, signUp := store.Mutate(context.Background(), env.Anonymous(t), store.SignUp, store.SignUpArgs{Email: "a@example.test", Username: "someone", Password: storetest.Password})
-	_, login := store.Mutate(context.Background(), env.Anonymous(t), store.Login, store.LoginArgs{Username: "admin", Password: storetest.Password})
+	_, signUp := store.SignUp(context.Background(), env.System, store.SignUpArgs{Email: "a@example.test", Username: "someone", Password: storetest.Password})
+	_, login := store.Login(context.Background(), env.System, store.LoginArgs{Username: "admin", Password: storetest.Password})
 	_, invite := store.Mutate(context.Background(), caller, store.CreateInvite, store.CreateInviteArgs{Email: "b@example.test"})
 	_, key := store.Mutate(context.Background(), caller, store.CreateApiKey, store.CreateApiKeyArgs{Name: "cli"})
 	_, password := store.Mutate(context.Background(), caller, store.ChangePassword, store.ChangePasswordArgs{CurrentPassword: storetest.Password, NewPassword: "another correct horse"})
@@ -388,4 +389,20 @@ func TestAnExternalSessionCannotBeRenewedPastTheMaximumAge(t *testing.T) {
 		}
 	}
 	require.Fail(t, "the session outlived its maximum age", "user %s", principal.UserID)
+}
+
+func TestASignInWithoutAGroupsClaimKeepsTheAdminRole(t *testing.T) {
+	env := externalEnv(t, externalAuth())
+	admin := externalPerson("sub-1", "ada@example.test")
+	admin.Groups = []string{"nabu-admins"}
+	admin.GroupsStated = true
+	granted, err := signInExternal(t, env, admin)
+	require.NoError(t, err)
+
+	admin.Groups = nil
+	admin.GroupsStated = false
+	_, err = signInExternal(t, env, admin)
+
+	require.NoError(t, err)
+	require.Equal(t, store.RoleAdmin, externalRowOf(t, env, granted.UserID).role)
 }

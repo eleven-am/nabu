@@ -33,7 +33,7 @@ func identitySignUp(env *storetest.Env, t *testing.T, username, inviteCode strin
 		args.Email = identityInviteeEmail
 		args.InviteCode = golem.InputValueOf(inviteCode)
 	}
-	return store.Mutate(context.Background(), env.Anonymous(t), store.SignUp, args)
+	return store.SignUp(context.Background(), env.System, args)
 }
 
 func identityRoleOf(t *testing.T, env *storetest.Env, username string) store.Role {
@@ -285,11 +285,10 @@ func TestFailedSignUpDoesNotBurnTheInvite(t *testing.T) {
 
 func TestSignUpRefusesInvalidUsernameAndWeakPassword(t *testing.T) {
 	env := storetest.New(t)
-	anonymous := env.Anonymous(t)
 
-	_, err := store.Mutate(context.Background(), anonymous, store.SignUp, store.SignUpArgs{Email: "owner@example.test", Username: "no spaces!", Password: identityPassword})
+	_, err := store.SignUp(context.Background(), env.System, store.SignUpArgs{Email: "owner@example.test", Username: "no spaces!", Password: identityPassword})
 	identityRefusedWith(t, err, "INVALID_USERNAME")
-	_, err = store.Mutate(context.Background(), anonymous, store.SignUp, store.SignUpArgs{Email: "owner@example.test", Username: "owner", Password: "short"})
+	_, err = store.SignUp(context.Background(), env.System, store.SignUpArgs{Email: "owner@example.test", Username: "owner", Password: "short"})
 	identityRefusedWith(t, err, "WEAK_PASSWORD")
 	if count := identityUserCount(t, env); count != 0 {
 		t.Fatalf("users = %d, want 0", count)
@@ -355,9 +354,8 @@ func TestLoginSucceedsAndRefusesBadCredentialsWithOneCode(t *testing.T) {
 	ctx := context.Background()
 	env := storetest.New(t)
 	alice := env.AddUser(t, "alice", store.RoleMember)
-	anonymous := env.Anonymous(t)
 
-	token, err := store.Mutate(ctx, anonymous, store.Login, store.LoginArgs{Username: "Alice", Password: storetest.Password})
+	token, err := store.Login(ctx, env.System, store.LoginArgs{Username: "Alice", Password: storetest.Password})
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
@@ -372,7 +370,7 @@ func TestLoginSucceedsAndRefusesBadCredentialsWithOneCode(t *testing.T) {
 		"invalid name":    {Username: "bad name!", Password: storetest.Password},
 		"oversize secret": {Username: "alice", Password: string(make([]byte, 200))},
 	} {
-		_, err := store.Mutate(ctx, anonymous, store.Login, args)
+		_, err := store.Login(ctx, env.System, args)
 		if !errors.Is(err, golem.Reason("INVALID_CREDENTIALS")) {
 			t.Fatalf("%s: error = %v, want INVALID_CREDENTIALS", name, err)
 		}
@@ -383,11 +381,10 @@ func TestLoginUnknownUserCostsAsMuchAsKnownUser(t *testing.T) {
 	ctx := context.Background()
 	env := storetest.New(t)
 	env.AddUser(t, "alice", store.RoleMember)
-	anonymous := env.Anonymous(t)
 
 	timeLogin := func(username string) time.Duration {
 		started := time.Now()
-		_, _ = store.AuthenticatePassword(ctx, anonymous, username, storetest.Password+"x")
+		_, _ = store.AuthenticatePassword(ctx, env.System, username, storetest.Password+"x")
 		return time.Since(started)
 	}
 	median := func(username string) time.Duration {
@@ -662,68 +659,5 @@ func TestReadScopeRefusalComesBeforeArgumentChecks(t *testing.T) {
 		if !errors.Is(err, golem.CodeForbidden) {
 			t.Fatalf("%s with read scope and invalid arguments: error = %v, want FORBIDDEN", name, err)
 		}
-	}
-}
-
-func bearerCaller(t *testing.T, env *storetest.Env, raw string) *store.Caller[store.Principal] {
-	t.Helper()
-	principal, _, err := store.AuthenticateBearer(context.Background(), env.System, env.Deps, raw)
-	if err != nil {
-		t.Fatalf("authenticate bearer: %v", err)
-	}
-	caller, err := env.App.ForPrincipal(context.Background(), principal)
-	if err != nil {
-		t.Fatalf("caller for bearer: %v", err)
-	}
-	return caller
-}
-
-func authenticatedCallers(t *testing.T, env *storetest.Env, owner storetest.TestUser) map[string]*store.Caller[store.Principal] {
-	t.Helper()
-	jwt, err := store.Mutate(context.Background(), env.Anonymous(t), store.Login, store.LoginArgs{Username: owner.Username, Password: storetest.Password})
-	if err != nil {
-		t.Fatalf("login for jwt: %v", err)
-	}
-	key := identityCreateKey(t, env, owner, store.CreateApiKeyArgs{Name: "probe"})
-	return map[string]*store.Caller[store.Principal]{
-		"api key": bearerCaller(t, env, key.Key),
-		"jwt":     bearerCaller(t, env, jwt.Token),
-	}
-}
-
-func requireAnonymousOnlyRefusal(t *testing.T, err error, operation string) {
-	t.Helper()
-	refused := refusalOf(t, err)
-	if refused.Reason != "ANONYMOUS_ONLY" || refused.Operation != operation {
-		t.Fatalf("refusal %s/%s on %q, want ANONYMOUS_ONLY on %q", refused.Code, refused.Reason, refused.Operation, operation)
-	}
-}
-
-func TestLoginRefusesAuthenticatedCallersWithoutCheckingThePassword(t *testing.T) {
-	env := storetest.New(t)
-	alice := env.AddUser(t, "alice", store.RoleMember)
-	for name, caller := range authenticatedCallers(t, env, alice) {
-		t.Run(name, func(t *testing.T) {
-			_, err := store.Mutate(context.Background(), caller, store.Login, store.LoginArgs{Username: alice.Username, Password: storetest.Password})
-
-			requireAnonymousOnlyRefusal(t, err, "login")
-		})
-	}
-}
-
-func TestSignUpRefusesAuthenticatedCallersAndCreatesNoUser(t *testing.T) {
-	env := storetest.New(t)
-	alice := env.AddUser(t, "alice", store.RoleMember)
-	callers := authenticatedCallers(t, env, alice)
-	usersBefore := identityUserCount(t, env)
-	for name, caller := range callers {
-		t.Run(name, func(t *testing.T) {
-			_, err := store.Mutate(context.Background(), caller, store.SignUp, store.SignUpArgs{Email: "mallory@example.test", Username: "mallory", Password: identityPassword})
-
-			requireAnonymousOnlyRefusal(t, err, "signUp")
-			if users := identityUserCount(t, env); users != usersBefore {
-				t.Fatalf("%d users after refused sign up, want %d", users, usersBefore)
-			}
-		})
 	}
 }

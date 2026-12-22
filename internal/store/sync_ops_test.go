@@ -1369,3 +1369,104 @@ func TestAFailedSyncThatOnlyUpdatedLinesStillGroupsThem(t *testing.T) {
 
 	awaitGroupedLines(t, env, fixture.accounts[0], 1)
 }
+
+func TestARateLimitedAccountKeepsTheAccountsAlreadyFetchedAndRetriesOnlyTheRest(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1", "acc-2")
+	first, second := fixture.accounts[0], fixture.accounts[1]
+	if second.id.String() < first.id.String() {
+		first, second = second, first
+	}
+	fixture.bankHolds(append(syncEntries("t", 2), enablebanking.TransactionEntry{TransactionID: "bad", CreditDebitIndicator: "XXXX"}),
+		syncBalance("closingBooked", "1.00", "EUR"))
+	env.Bank.Fail(syncTransactionsPath(second), ebfake.Fault{Status: 429, RetryAfter: time.Minute})
+	run := fixture.requestRun(t)
+
+	if outcome := queue.Classify(deliverSync(t, env, run)); outcome.Resolution != queue.ResolutionRetry || outcome.Delay != time.Minute {
+		t.Fatalf("429 produced %+v, want retry after 1m", outcome)
+	}
+	if got := syncRecordCount(t, env, first); got != 2 {
+		t.Fatalf("the fetched account stores %d lines after the rate limit, want 2", got)
+	}
+
+	env.Bank.ClearFault(syncTransactionsPath(second))
+	env.Clock.Advance(time.Minute)
+	before := len(env.Bank.Requests(ebfake.GetTransactions))
+	if err := deliverSync(t, env, run); queue.Classify(err).Resolution == queue.ResolutionRetry {
+		t.Fatalf("retried delivery: %v", err)
+	}
+
+	retried := env.Bank.Requests(ebfake.GetTransactions)[before:]
+	if len(retried) != 1 || retried[0].Path != syncTransactionsPath(second) {
+		t.Fatalf("retry requested %+v, want only %s", retried, second.uid)
+	}
+	done := readSyncRun(t, env, run.id)
+	if done.status != store.SyncPartial || done.synced != 2 || done.failed != 0 || done.ingested != 4 || done.skipped != 2 {
+		t.Fatalf("run ended %s synced=%d failed=%d ingested=%d skipped=%d, want partial 2/0/4/2",
+			done.status, done.synced, done.failed, done.ingested, done.skipped)
+	}
+}
+
+func TestAnEndedBankSessionIsRevokedAndAsksForAReconnectInsteadOfBeingCalledAgain(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1", "acc-2")
+	fixture.bankHolds(syncEntries("t", 1), syncBalance("closingBooked", "1.00", "EUR"))
+	for _, account := range fixture.accounts {
+		env.Bank.Fail(syncTransactionsPath(account), ebfake.Fault{Status: 401, Body: `{"error":"REVOKED_SESSION"}`})
+	}
+	run := fixture.requestRun(t)
+
+	_ = deliverAndDequeueSync(t, env, run)
+
+	if done := readSyncRun(t, env, run.id); done.status != store.SyncFailed || done.errorCode != "bank_access_denied" || done.failed != 2 {
+		t.Fatalf("run ended %s/%q failed=%d, want failed/bank_access_denied/2", done.status, done.errorCode, done.failed)
+	}
+	if got := env.Bank.Calls(ebfake.GetTransactions); got != 1 {
+		t.Fatalf("an ended session was called %d times, want 1", got)
+	}
+	session, err := env.System.BankSessions.FindUnique(context.Background(), store.BankSessions.ByID.Value(fixture.session),
+		store.BankSessions.Select(store.BankSessions.Status))
+	if err != nil {
+		t.Fatalf("read session: %v", err)
+	}
+	if status, _ := golem.Value(session, store.BankSessions.Status).Get(); status != store.SessionRevoked {
+		t.Fatalf("session status = %s, want revoked", status)
+	}
+	env.Clock.Advance(24 * time.Hour)
+	runs := len(syncRunsOf(t, env, fixture.user))
+	if err := store.EnqueueDueSyncs(context.Background(), env.System, env.Deps); err != nil {
+		t.Fatalf("enqueue due syncs: %v", err)
+	}
+	if got := len(syncRunsOf(t, env, fixture.user)); got != runs {
+		t.Fatalf("a revoked session was scheduled again: %d runs, want %d", got, runs)
+	}
+	requireAttentionKinds(t, attentionOf(t, env, fixture.user), store.AttentionConsentRevoked, store.AttentionSyncFailed)
+}
+
+func TestAPlainUnauthorizedFailsTheRunWithoutRevokingTheSession(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1", "acc-2")
+	fixture.bankHolds(syncEntries("t", 1), syncBalance("closingBooked", "1.00", "EUR"))
+	for _, account := range fixture.accounts {
+		env.Bank.Fail(syncTransactionsPath(account), ebfake.Fault{Status: 401, Body: `{"error":"UNAUTHORIZED_ACCESS"}`})
+	}
+	run := fixture.requestRun(t)
+
+	_ = deliverAndDequeueSync(t, env, run)
+
+	if done := readSyncRun(t, env, run.id); done.status != store.SyncFailed || done.errorCode != "bank_access_denied" {
+		t.Fatalf("run ended %s/%q, want failed/bank_access_denied", done.status, done.errorCode)
+	}
+	if got := env.Bank.Calls(ebfake.GetTransactions); got != 2 {
+		t.Fatalf("bank saw %d fetches, want both accounts asked", got)
+	}
+	session, err := env.System.BankSessions.FindUnique(context.Background(), store.BankSessions.ByID.Value(fixture.session),
+		store.BankSessions.Select(store.BankSessions.Status))
+	if err != nil {
+		t.Fatalf("read session: %v", err)
+	}
+	if status, _ := golem.Value(session, store.BankSessions.Status).Get(); status != store.SessionActive {
+		t.Fatalf("session status = %s, want active", status)
+	}
+	requireAttentionKinds(t, attentionOf(t, env, fixture.user), store.AttentionSyncFailed)
+}

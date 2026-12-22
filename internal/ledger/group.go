@@ -16,11 +16,39 @@ const (
 	returnedDebitDays     = 7
 	repaymentWindowMonths = 12
 	minTruncatedKeyLength = 4
-	pendingTwinDays       = 5
+	PendingTwinDays       = 5
 )
 
 func Group(ledger Ledger) []Event {
 	book := newBook(ledger)
+	return book.eventsOf(book.foldPendingTwins(book.clusters()))
+}
+
+func BookedSuccessors(ledger Ledger, pendingIDs []string) map[string]string {
+	ledger.Records = slices.Clone(ledger.Records)
+	for i := range ledger.Records {
+		if slices.Contains(pendingIDs, ledger.Records[i].ID) {
+			ledger.Records[i].Gone = false
+		}
+	}
+	ledger.Corrections = slices.DeleteFunc(slices.Clone(ledger.Corrections), func(correction Correction) bool {
+		return slices.Contains(pendingIDs, correction.RecordID) || slices.Contains(pendingIDs, correction.OtherRecordID)
+	})
+	book := newBook(ledger)
+	clusters := book.clusters()
+	successors := map[string]string{}
+	for n, twin := range book.pendingTwins(clusters) {
+		if twin == -1 {
+			continue
+		}
+		if pending := book.records[clusters[n].members[0]].ID; slices.Contains(pendingIDs, pending) {
+			successors[pending] = book.records[clusters[twin].members[0]].ID
+		}
+	}
+	return successors
+}
+
+func (book *book) clusters() []cluster {
 	var clusters []cluster
 	for _, rule := range []func() []cluster{
 		book.tiedTogether,
@@ -34,7 +62,7 @@ func Group(ledger Ledger) []Event {
 	} {
 		clusters = append(clusters, rule()...)
 	}
-	return book.eventsOf(book.foldPendingTwins(clusters))
+	return clusters
 }
 
 func (book *book) tiedTogether() []cluster {
@@ -626,7 +654,7 @@ func (book *book) leftAlone() []cluster {
 	return clusters
 }
 
-func (book *book) foldPendingTwins(clusters []cluster) []cluster {
+func (book *book) pendingTwins(clusters []cluster) []int {
 	home := make([]int, len(book.records))
 	for n, c := range clusters {
 		for _, i := range c.members {
@@ -641,9 +669,18 @@ func (book *book) foldPendingTwins(clusters []cluster) []cluster {
 			claims[twins[n]]++
 		}
 	}
-	folded := make([]bool, len(clusters))
 	for n, twin := range twins {
-		if twin != -1 && claims[twin] == 1 {
+		if twin != -1 && claims[twin] > 1 {
+			twins[n] = -1
+		}
+	}
+	return twins
+}
+
+func (book *book) foldPendingTwins(clusters []cluster) []cluster {
+	folded := make([]bool, len(clusters))
+	for n, twin := range book.pendingTwins(clusters) {
+		if twin != -1 {
 			clusters[twin].members = slices.Concat(clusters[twin].members, clusters[n].members)
 			folded[n] = true
 		}
@@ -688,14 +725,14 @@ func (book *book) bookedTwin(c cluster, clusters []cluster, home []int) int {
 }
 
 func (book *book) awaitsBooking(i int) bool {
-	return book.records[i].Status == Pending && !book.facts[i].apart && len(book.corrections[book.records[i].ID]) == 0
+	return book.records[i].Status == Pending && !book.facts[i].apart
 }
 
 func (book *book) bookedLater(pending, j int) (int, bool) {
 	waiting, booked := book.records[pending], book.records[j]
 	gap := int(booked.EffectiveDate.Sub(waiting.EffectiveDate).Hours() / 24)
 	return gap, booked.Status == Booked && !book.facts[j].apart && booked.Direction == waiting.Direction &&
-		book.facts[pending].payee.sameOrTruncated(book.facts[j].payee) && gap >= 0 && gap <= pendingTwinDays && book.bookedOnLinkedAccount(pending, j)
+		book.facts[pending].payee.sameOrTruncated(book.facts[j].payee) && gap >= 0 && gap <= PendingTwinDays && book.bookedOnLinkedAccount(pending, j)
 }
 
 func (book *book) bookedOnLinkedAccount(pending, j int) bool {

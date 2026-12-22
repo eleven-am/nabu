@@ -68,7 +68,7 @@ func TestVerifierAcceptsAnAPIKey(t *testing.T) {
 
 func TestVerifierRefusesLoginTokensAndUnknownTokens(t *testing.T) {
 	f := newFixture(t)
-	login, err := store.Mutate(t.Context(), f.env.Anonymous(t), store.Login, store.LoginArgs{Username: f.user.Username, Password: "correct horse battery"})
+	login, err := store.Login(t.Context(), f.env.System, store.LoginArgs{Username: f.user.Username, Password: "correct horse battery"})
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}

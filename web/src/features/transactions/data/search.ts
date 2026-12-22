@@ -5,10 +5,11 @@ import { firstDayOf, monthOf } from '@/lib/dates/months'
 import type { DocumentPeriod } from '@/lib/download/documentLinks'
 import { linkSearch, payeeKeyParam, searchTextParam } from '@/lib/routing/search'
 import { uncategorized, type CategoryOption } from '@/features/categories/catalogue'
+import { amountPattern } from '@/lib/money/amountEntry'
 import type { Option } from './mappers'
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
-const decimal = z.string().regex(/^\d{1,13}(\.\d{1,3})?$/)
+const decimal = z.string().regex(amountPattern)
 
 export const transactionSearch = linkSearch({
   account: z.string().uuid(),

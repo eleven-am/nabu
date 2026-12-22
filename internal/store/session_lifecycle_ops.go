@@ -55,6 +55,14 @@ func expireLapsedSessions(ctx context.Context, tx *SystemTx[Principal], notices 
 	return nil
 }
 
+func revokeSession(ctx context.Context, system System[Principal], deps Dependencies, sessionID golem.UUID) error {
+	_, err := system.BankSessions.UpdateMany(ctx,
+		BankSessions.ID.Eq(sessionID).And(BankSessions.Status.Eq(SessionActive)),
+		BankSessions.UpdateMany(BankSessions.Status.Set(SessionRevoked), BankSessions.ValidUntil.Set(deps.Now())),
+	)
+	return err
+}
+
 func warnExpiringSessions(ctx context.Context, tx *SystemTx[Principal], deps Dependencies, notices operatorNotices, now time.Time) error {
 	expiring, err := tx.BankSessions.FindMany(ctx,
 		BankSessions.Where(expiringSession(now, deps.Policy.ConsentWarnWindow).And(BankSessions.ExpiryWarnedAt.IsNull())),

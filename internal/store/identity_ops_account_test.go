@@ -28,7 +28,7 @@ func identitySignUpWithEmail(env *storetest.Env, t *testing.T, username, email, 
 	if inviteCode != "" {
 		args.InviteCode = golem.InputValueOf(inviteCode)
 	}
-	_, err := store.Mutate(context.Background(), env.Anonymous(t), store.SignUp, args)
+	_, err := store.SignUp(context.Background(), env.System, args)
 	return err
 }
 
@@ -160,10 +160,10 @@ func TestChangePasswordReplacesThePasswordAndRejectsEveryEarlierToken(t *testing
 	if _, _, err = store.AuthenticateBearer(ctx, env.System, env.Deps, before.Token); !errors.Is(err, store.ErrCredentialRejected) {
 		t.Fatalf("earlier token error = %v, want ErrCredentialRejected", err)
 	}
-	if _, err = store.Mutate(ctx, env.Anonymous(t), store.Login, store.LoginArgs{Username: "owner", Password: identityPassword}); err == nil {
+	if _, err = store.Login(ctx, env.System, store.LoginArgs{Username: "owner", Password: identityPassword}); err == nil {
 		t.Fatal("the old password still logs in")
 	}
-	after, err := store.Mutate(ctx, env.Anonymous(t), store.Login, store.LoginArgs{Username: "owner", Password: "an entirely new passphrase"})
+	after, err := store.Login(ctx, env.System, store.LoginArgs{Username: "owner", Password: "an entirely new passphrase"})
 	if err != nil {
 		t.Fatalf("login with the new password: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestChangePasswordRefusals(t *testing.T) {
 	if err := changePassword(t, env.Anonymous(t), storetest.Password, "an entirely new passphrase"); err == nil {
 		t.Fatal("an anonymous caller changed a password")
 	}
-	if _, err := store.Mutate(context.Background(), env.Anonymous(t), store.Login, store.LoginArgs{Username: "owner", Password: storetest.Password}); err != nil {
+	if _, err := store.Login(context.Background(), env.System, store.LoginArgs{Username: "owner", Password: storetest.Password}); err != nil {
 		t.Fatalf("a refused change altered the password: %v", err)
 	}
 }

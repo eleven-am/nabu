@@ -233,3 +233,24 @@ func TestSessionEndpointsShareTheAnonymousRateLimit(t *testing.T) {
 		t.Fatalf("limited response lacks Retry-After: %v", limited.Header())
 	}
 }
+
+func TestAnAPIKeyGrantsNothingOnTheAccountPaths(t *testing.T) {
+	f := newFixture(t)
+	admin := f.env.AddUser(t, "alice", store.RoleAdmin)
+	key, _ := f.apiKeyFor(admin, store.ScopeReadWrite)
+	headers := map[string]string{"Origin": publicURL, "Authorization": "Bearer " + key}
+
+	signUp := f.send(http.MethodPost, httpapi.SignUpPath, headers, `{"email":"mallory@nabu.test","username":"mallory","password":"correct horse battery"}`)
+	logIn := f.send(http.MethodPost, httpapi.SessionPath, headers, `{"username":"alice","password":"not the password"}`)
+
+	if reason := failureOf(t, signUp).Reason; reason != "INVITE_REQUIRED" {
+		t.Fatalf("sign up with an api key: %d %s, want INVITE_REQUIRED", signUp.Code, signUp.Body.String())
+	}
+	if reason := failureOf(t, logIn).Reason; reason != "INVALID_CREDENTIALS" {
+		t.Fatalf("log in with an api key: %d %s, want INVALID_CREDENTIALS", logIn.Code, logIn.Body.String())
+	}
+	users, err := f.env.System.Users.Count(t.Context())
+	if err != nil || users != 1 {
+		t.Fatalf("%d users (error %v), want 1", users, err)
+	}
+}

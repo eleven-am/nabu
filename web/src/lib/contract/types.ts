@@ -44,6 +44,7 @@ export type SyncStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'faile
 export type AttentionKind =
   | 'consent_expiring'
   | 'consent_expired'
+  | 'consent_revoked'
   | 'sync_failed'
   | 'sync_partial'
   | 'account_currency_unusable'

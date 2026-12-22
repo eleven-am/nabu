@@ -45,7 +45,7 @@ func signedInOwner(t *testing.T, options ...storetest.Option) (*storetest.Env, *
 	owner := env.AddUser(t, "alice", store.RoleMember)
 	ledger := newRecurringLedger(t, env, owner)
 	publishEvents(t, env)
-	token, err := store.Mutate(context.Background(), env.Anonymous(t), store.Login, store.LoginArgs{Username: "alice", Password: storetest.Password})
+	token, err := store.Login(context.Background(), env.System, store.LoginArgs{Username: "alice", Password: storetest.Password})
 	if err != nil {
 		t.Fatalf("log in: %v", err)
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eleven-am/nabu/internal/enablebanking/ebfake"
+	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/store/gqlhandshake"
 )
 
@@ -81,18 +82,26 @@ func (s *seeder) run(ctx context.Context) (Result, error) {
 }
 
 func (s *seeder) signUp(ctx context.Context, username, inviteCode string) (string, error) {
-	query := `mutation ($email: String!, $username: String!, $password: String!, $inviteCode: String) {
-		signUp(email: $email, username: $username, password: $password, inviteCode: $inviteCode) { token }
-	}`
-	variables := map[string]any{"email": username + "@nabu.test", "username": username, "password": devPassword}
-	if inviteCode != "" {
-		variables["inviteCode"] = inviteCode
+	body, err := json.Marshal(map[string]string{"email": username + "@nabu.test", "username": username, "password": devPassword, "inviteCode": inviteCode})
+	if err != nil {
+		return "", err
 	}
-	var data struct {
-		SignUp struct{ Token string } `json:"signUp"`
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.base+httpapi.SignUpPath, bytes.NewReader(body))
+	if err != nil {
+		return "", err
 	}
-	err := s.http.do(ctx, "", query, variables, &data)
-	return data.SignUp.Token, err
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", s.origin)
+	response, err := s.http.client.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = response.Body.Close() }()
+	cookies := response.Cookies()
+	if response.StatusCode != http.StatusNoContent || len(cookies) != 1 {
+		return "", fmt.Errorf("sign up answered status %d with %d cookies", response.StatusCode, len(cookies))
+	}
+	return cookies[0].Value, nil
 }
 
 func (s *seeder) inviteMember(ctx context.Context, adminToken string) error {

@@ -73,6 +73,7 @@ enum AttentionKind {
   balance_gap
   consent_expired
   consent_expiring
+  consent_revoked
   sync_failed
   sync_partial
 }
@@ -350,11 +351,6 @@ enum SyncTrigger {
 }
 
 input SyncTriggerFilter { equals: SyncTrigger not: SyncTrigger in: [SyncTrigger!] notIn: [SyncTrigger!] }
-
-type AccessToken {
-  expiresAt: DateTime!
-  token: String!
-}
 
 type AccountRef {
   id: UUID!
@@ -2127,7 +2123,6 @@ type Mutation {
   deleteTab(id: UUID!): Boolean!
   dismissAlert(alertId: UUID!): Boolean!
   dismissRecurring(seriesId: UUID!): RecurringSeries!
-  login(password: String!, username: String!): AccessToken!
   markAlertsRead: Boolean!
   markIncome(recordId: UUID!): Boolean!
   markMove(accountId: UUID, alwaysForPayee: Boolean!, recordId: UUID!): Boolean!
@@ -2148,7 +2143,6 @@ type Mutation {
   setBankingCredentials(appId: String!, privateKeyPem: String!): BankingCredential!
   setMerchantWebsite(domain: String, merchantKey: String!): Boolean!
   setMyEmail(email: String!): User!
-  signUp(email: String!, inviteCode: String, password: String!, username: String!): AccessToken!
   splitRecord(recordId: UUID!): Boolean!
   startBankConnection(aspspName: String!, country: String!): BankAuthorization!
   updateCategory(color: CategoryColor, id: UUID!, name: String): Category!

@@ -96,4 +96,25 @@ describe('searching transactions', () => {
     await pause(300)
     expect(router.state.location.search.q).toBe('lidl')
   })
+
+  it('takes a decimal amount typed with a point or a French comma', async () => {
+    const router = await openTransactions()
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    const minimum = screen.getByLabelText<HTMLInputElement>('Minimum amount')
+    const maximum = screen.getByLabelText<HTMLInputElement>('Maximum amount')
+
+    type(minimum, '12')
+    type(minimum, '12.')
+    await pause(50)
+    expect(minimum.value).toBe('12.')
+    type(minimum, '12.5')
+    type(maximum, '40,')
+    type(maximum, '40,25')
+    await pause(50)
+
+    expect(minimum.value).toBe('12.5')
+    expect(maximum.value).toBe('40,25')
+    expect(router.state.location.search.min).toBe('12.5')
+    expect(router.state.location.search.max).toBe('40.25')
+  })
 })

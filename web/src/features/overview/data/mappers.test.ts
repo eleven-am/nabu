@@ -67,3 +67,18 @@ describe('overview attention balance gap', () => {
     expect(toAttention([malformed, balanceGapItem('-20.00', 0)])).toMatchObject({ more: 0 })
   })
 })
+
+describe('overview attention bank connections', () => {
+  it('says when the bank itself ended a connection', () => {
+    const item: AttentionItem = {
+      kind: 'consent_revoked',
+      at: '2026-12-22T00:00:00Z' as IsoDateTime,
+      bankSession: { aspspName: 'Revolut' } as AttentionItem['bankSession'],
+      account: null,
+      syncRun: null,
+      gap: null,
+    }
+
+    expect(toAttention([item])?.first).toEqual({ text: 'Revolut ended the connection and needs reconnecting', to: '/accounts' })
+  })
+})

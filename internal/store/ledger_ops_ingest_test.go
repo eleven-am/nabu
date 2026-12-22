@@ -221,6 +221,34 @@ func TestIngestRecordsKeepsTwoRowsWhenAnIDAppearsInTheOtherFieldOfARowThatHasIts
 	}
 }
 
+func TestIngestRecordsKeepsTwoRowsWhenAMovedIDCarriesAnotherDate(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "BANK-1", "BOOK", "CARTE COFFEE")))
+	other := bankLine("BANK-1", "", "BOOK", "CARTE COFFEE")
+	other.BookingDate = "2026-12-02"
+
+	result := ingestRecords(t, fixture, fetchedRecords(t, other))
+
+	if records := storedRecords(t, fixture, fixture.accounts[0]); result != (store.RecordIngest{Inserted: 1}) || len(records) != 2 {
+		t.Fatalf("ingest = %+v, records = %+v, want two separate bank lines", result, records)
+	}
+}
+
+func TestIngestRecordsKeepsTwoRowsWhenAMovedIDCarriesAnotherAmount(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "BANK-1", "BOOK", "CARTE COFFEE")))
+	other := bankLine("BANK-1", "", "BOOK", "CARTE COFFEE")
+	other.TransactionAmount.Amount = "9.99"
+
+	result := ingestRecords(t, fixture, fetchedRecords(t, other))
+
+	if records := storedRecords(t, fixture, fixture.accounts[0]); result != (store.RecordIngest{Inserted: 1}) || len(records) != 2 {
+		t.Fatalf("ingest = %+v, records = %+v, want two separate bank lines", result, records)
+	}
+}
+
 func TestIngestRecordsKeepsThePendingRowWhenItIsBookedUnderTheSameIdentity(t *testing.T) {
 	env := newSyncEnv(t)
 	fixture := newSyncFixture(t, env, "alice", "acc-1")
