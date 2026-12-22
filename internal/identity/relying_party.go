@@ -26,7 +26,10 @@ type RelyingParty struct {
 }
 
 func OpenRelyingParty(ctx context.Context, profile config.AuthProfile, settings config.OIDC, resourceURI string, sealer *secrets.Sealer, client *http.Client, now func() time.Time) (*RelyingParty, error) {
-	verification, err := profileOf(profile, isis.StandardProfile{GroupsClaim: settings.GroupsClaim})
+	verification, err := profileOf(profile, isis.StandardProfile{
+		AccessTokenTypes: settings.AccessTokenTypes,
+		GroupsClaim:      settings.GroupsClaim,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +39,7 @@ func OpenRelyingParty(ctx context.Context, profile config.AuthProfile, settings 
 	}
 	app, err := issuer.App(isis.AppConfig{
 		ClientID:    settings.ClientID,
-		Auth:        isis.ClientSecret(settings.ClientSecret),
+		Auth:        clientAuthentication(settings.ClientSecret),
 		RedirectURL: settings.RedirectURL,
 		Scopes:      settings.Scopes,
 		StateKey:    [32]byte(sealer.DeriveKey(signInStatePurpose)),
@@ -48,7 +51,14 @@ func OpenRelyingParty(ctx context.Context, profile config.AuthProfile, settings 
 	if err != nil {
 		return nil, err
 	}
-	return &RelyingParty{app: app, resource: resource, source: tokenSource{issuer: settings.Issuer, profile: profile}}, nil
+	return &RelyingParty{app: app, resource: resource, source: tokenSource{issuer: settings.Issuer, profile: profile, groupsPath: settings.GroupsClaim}}, nil
+}
+
+func clientAuthentication(secret string) isis.ClientAuth {
+	if secret == "" {
+		return isis.PublicClient()
+	}
+	return isis.ClientSecret(secret)
 }
 
 func (p *RelyingParty) SignIn(w http.ResponseWriter, r *http.Request) error {
@@ -60,7 +70,7 @@ func (p *RelyingParty) Complete(w http.ResponseWriter, r *http.Request) (store.E
 	if err != nil {
 		return store.ExternalIdentity{}, signInFailure(r, err)
 	}
-	return p.source.externalIdentity(signedIn.Caller), nil
+	return p.source.externalIdentity(signedIn.Caller)
 }
 
 func signInFailure(r *http.Request, err error) error {
@@ -84,5 +94,5 @@ func (p *RelyingParty) Verify(r *http.Request) (store.ExternalIdentity, error) {
 	if err != nil {
 		return store.ExternalIdentity{}, err
 	}
-	return p.source.externalIdentity(caller), nil
+	return p.source.externalIdentity(caller)
 }

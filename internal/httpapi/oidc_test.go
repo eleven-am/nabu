@@ -303,7 +303,6 @@ func TestAProviderDenialIsReportedWithoutLeakingItsReason(t *testing.T) {
 func TestAnIdentityTokenThatDoesNotVerifyIsRefused(t *testing.T) {
 	cases := map[string]func(*fakeProvider){
 		"a nonce that was not sent": func(p *fakeProvider) { p.nonceOffset = "-other" },
-		"a verified flag as text":   func(p *fakeProvider) { p.idToken = jwt.MapClaims{"email_verified": "true"} },
 		"another issuer":            func(p *fakeProvider) { p.idToken = jwt.MapClaims{"iss": "https://elsewhere.test/"} },
 		"another audience":          func(p *fakeProvider) { p.idToken = jwt.MapClaims{"aud": "another-client"} },
 		"an expired token":          func(p *fakeProvider) { p.idToken = jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()} },

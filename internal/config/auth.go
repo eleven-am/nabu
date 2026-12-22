@@ -55,6 +55,8 @@ const (
 	oidcClientSecretKey = "NABU_OIDC_CLIENT_SECRET"
 	oidcScopesKey       = "NABU_OIDC_SCOPES"
 	oidcGroupsClaimKey  = "NABU_OIDC_GROUPS_CLAIM"
+	oidcTokenTypesKey   = "NABU_OIDC_ACCESS_TOKEN_TYPES"
+	tokenTypesSeparator = ","
 	oidcProviderNameKey = "NABU_OIDC_PROVIDER_NAME"
 	oidcSessionMaxKey   = "NABU_OIDC_SESSION_MAX_AGE"
 
@@ -160,26 +162,40 @@ type OIDC struct {
 	Scopes       []string
 	GroupsClaim  []string
 	RedirectURL  string
+
+	AccessTokenTypes []string
 }
 
 func (r *reader) oidc(profile AuthProfile, endpoints Endpoints) OIDC {
 	settings := OIDC{
-		ClientSecret: r.oidcClientSecret(),
+		ClientSecret: r.text(oidcClientSecretKey, ""),
 		Scopes:       r.oidcScopes(),
 		GroupsClaim:  r.groupsPath(profile, oidcGroupsClaimKey),
 		RedirectURL:  endpoints.OIDCCallback,
 	}
+	settings.AccessTokenTypes = r.accessTokenTypes(profile)
 	settings.Issuer = r.issuer(oidcIssuerKey)
 	settings.ClientID, _ = r.required(oidcClientIDKey)
 	return settings
 }
 
-func (r *reader) oidcClientSecret() string {
-	secret, set := r.raw(oidcClientSecretKey)
+func (r *reader) accessTokenTypes(profile AuthProfile) []string {
+	value, set := r.raw(oidcTokenTypesKey)
 	if !set {
-		r.fail(oidcClientSecretKey, "is required: nabu signs in as a confidential client, public clients are not supported")
+		return nil
 	}
-	return secret
+	if profile == ProfileIsis {
+		r.fail(oidcTokenTypesKey, "is fixed by the %s profile; delete it or set %s=%s", ProfileIsis, authProfileKey, ProfileStandard)
+		return nil
+	}
+	types := strings.Split(value, tokenTypesSeparator)
+	for i := range types {
+		types[i] = strings.TrimSpace(types[i])
+	}
+	if slices.Contains(types, "") {
+		r.fail(oidcTokenTypesKey, "must be a comma-separated list of token types, got %q", value)
+	}
+	return types
 }
 
 func (r *reader) oidcScopes() []string {

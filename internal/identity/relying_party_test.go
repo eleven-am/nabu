@@ -25,13 +25,56 @@ const (
 
 func openParty(t *testing.T, issuer *isistest.Server) *identity.RelyingParty {
 	t.Helper()
+	return openPartyWith(t, issuer, config.ProfileIsis, partySettings(issuer))
+}
+
+func partySettings(issuer *isistest.Server) config.OIDC {
+	return config.OIDC{Issuer: issuer.URL(), ClientID: clientID, ClientSecret: "secret", Scopes: []string{"openid", "email", "groups"}, GroupsClaim: []string{"groups"}, RedirectURL: redirectURL}
+}
+
+func openPartyWith(t *testing.T, issuer *isistest.Server, profile config.AuthProfile, settings config.OIDC) *identity.RelyingParty {
+	t.Helper()
 	issuer.RegisterClient(isistest.Client{ID: clientID, Secret: "secret", RedirectURI: redirectURL})
 	sealer, err := secrets.NewSealer(make([]byte, 32))
 	require.NoError(t, err)
-	settings := config.OIDC{Issuer: issuer.URL(), ClientID: clientID, ClientSecret: "secret", Scopes: []string{"openid", "email", "groups"}, GroupsClaim: []string{"groups"}, RedirectURL: redirectURL}
-	party, err := identity.OpenRelyingParty(t.Context(), config.ProfileIsis, settings, resourceURI, sealer, issuer.HTTPClient(), clock)
+	party, err := identity.OpenRelyingParty(t.Context(), profile, settings, resourceURI, sealer, issuer.HTTPClient(), clock)
 	require.NoError(t, err)
 	return party
+}
+
+func TestASignInAtAnIssuerEndingInASlashKeepsTheIssuerAsWritten(t *testing.T) {
+	issuer := isistest.NewServer(t, isistest.WithClock(clock), isistest.WithIssuerPath("/application/o/nabu/"))
+
+	signedIn := signIn(t, issuer, openParty(t, issuer), isistest.Login{Subject: "user-1", SessionID: "s"})
+
+	require.Equal(t, issuer.URL(), signedIn.Issuer)
+}
+
+func TestAPublicClientSignsInWithoutASecret(t *testing.T) {
+	issuer := newIssuer(t)
+	settings := partySettings(issuer)
+	settings.ClientSecret = ""
+	party := openPartyWith(t, issuer, config.ProfileIsis, settings)
+
+	start := httptest.NewRecorder()
+	require.NoError(t, party.SignIn(start, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/start", nil)))
+
+	require.Contains(t, start.Header().Get("Location"), "code_challenge_method=S256")
+}
+
+func TestTheStandardProfileAcceptsTheListedAccessTokenTypes(t *testing.T) {
+	issuer := newIssuer(t)
+	settings := partySettings(issuer)
+	verify := func(party *identity.RelyingParty) error {
+		request := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/mcp", nil)
+		request.Header.Set("Authorization", "Bearer "+issuer.Sign("JWT", claimsOf(issuer, map[string]any{"aud": resourceURI})))
+		_, err := party.Verify(request)
+		return err
+	}
+
+	require.Error(t, verify(openPartyWith(t, issuer, config.ProfileStandard, settings)))
+	settings.AccessTokenTypes = []string{"at+jwt", "JWT"}
+	require.NoError(t, verify(openPartyWith(t, issuer, config.ProfileStandard, settings)))
 }
 
 func signIn(t *testing.T, issuer *isistest.Server, party *identity.RelyingParty, login isistest.Login) store.ExternalIdentity {

@@ -185,10 +185,28 @@ func TestLoadReadsTheOIDCSettingsAndDerivesTheLinks(t *testing.T) {
 	assert.Equal(t, Proxy{}, cfg.Proxy)
 }
 
-func TestLoadRefusesAPublicOIDCClient(t *testing.T) {
-	_, err := load(oidcEnv(map[string]string{"NABU_OIDC_CLIENT_SECRET": ""}))
+func TestLoadTakesAPublicOIDCClient(t *testing.T) {
+	cfg, err := load(oidcEnv(map[string]string{"NABU_OIDC_CLIENT_SECRET": ""}))
 
-	require.ErrorContains(t, err, "NABU_OIDC_CLIENT_SECRET: is required")
+	require.NoError(t, err)
+	assert.Empty(t, cfg.OIDC.ClientSecret)
+}
+
+func TestTheAccessTokenTypesBelongToTheStandardProfile(t *testing.T) {
+	standard := map[string]string{"NABU_AUTH_PROFILE": "standard", "NABU_OIDC_ACCESS_TOKEN_TYPES": "at+jwt, JWT"}
+
+	unset, err := load(oidcEnv(nil))
+	require.NoError(t, err)
+	listed, err := load(oidcEnv(standard))
+	require.NoError(t, err)
+	_, underIsis := load(oidcEnv(map[string]string{"NABU_OIDC_ACCESS_TOKEN_TYPES": "JWT"}))
+	standard["NABU_OIDC_ACCESS_TOKEN_TYPES"] = "at+jwt,"
+	_, blank := load(oidcEnv(standard))
+
+	assert.Nil(t, unset.OIDC.AccessTokenTypes)
+	assert.Equal(t, []string{"at+jwt", "JWT"}, listed.OIDC.AccessTokenTypes)
+	require.ErrorContains(t, underIsis, "NABU_OIDC_ACCESS_TOKEN_TYPES")
+	require.ErrorContains(t, blank, "NABU_OIDC_ACCESS_TOKEN_TYPES")
 }
 
 func TestLoadTakesCustomOIDCSettings(t *testing.T) {

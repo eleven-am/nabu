@@ -51,7 +51,11 @@ func claimsOf(issuer *isistest.Server, extra map[string]any) map[string]any {
 }
 
 func isisProxy(issuer *isistest.Server) config.Proxy {
-	return config.Proxy{AssertionHeader: isisHeader, Issuer: issuer.URL(), Audience: audience, TokenType: isistest.TypeAssertion, GroupsClaim: []string{"groups"}}
+	return isisProxyAt(issuer.URL())
+}
+
+func isisProxyAt(issuerURL string) config.Proxy {
+	return config.Proxy{AssertionHeader: isisHeader, Issuer: issuerURL, Audience: audience, TokenType: isistest.TypeAssertion, GroupsClaim: []string{"groups"}}
 }
 
 func standardProxy(issuer *isistest.Server) config.Proxy {
@@ -243,6 +247,35 @@ func TestTheStandardProfileReadsNestedGroupsAndListedScopes(t *testing.T) {
 	}
 }
 
+func TestAStandardGroupsClaimMayBeASingleNameAndANullOneIsNotStated(t *testing.T) {
+	issuer := newIssuer(t)
+	gate := openGate(t, issuer, config.ProfileStandard, standardProxy(issuer))
+	signed := func(groups any) store.ExternalIdentity {
+		claims := claimsOf(issuer, nil)
+		claims["groups"] = groups
+		verified, err := verify(gate, standardHeader, issuer.Sign("JWT", claims))
+		require.NoError(t, err)
+		return verified
+	}
+
+	single := signed("nabu-admins")
+	null := signed(nil)
+
+	require.Equal(t, []string{"nabu-admins"}, single.Groups)
+	require.True(t, single.GroupsStated)
+	require.False(t, null.GroupsStated)
+}
+
+func TestAnAssertionFromAnIssuerEndingInASlashIsVerified(t *testing.T) {
+	issuer := isistest.NewServer(t, isistest.WithClock(clock), isistest.WithIssuerPath("/application/o/nabu/"))
+	gate := openGate(t, issuer, config.ProfileStandard, standardProxy(issuer))
+
+	verified, err := verify(gate, standardHeader, issuer.Sign("JWT", claimsOf(issuer, nil)))
+
+	require.NoError(t, err)
+	require.Equal(t, issuer.URL(), verified.Issuer)
+}
+
 func TestTheStandardAssertionTypeIsComparedAsAMediaType(t *testing.T) {
 	issuer := newIssuer(t)
 	untyped := issuer.Sign("", claimsOf(issuer, nil))
@@ -268,7 +301,7 @@ func TestEmailIsVerifiedOnlyWhenTheTokenSaysSo(t *testing.T) {
 	cases := map[string]struct {
 		claim any
 		want  bool
-	}{"absent": {nil, false}, "false": {false, false}, "true": {true, true}}
+	}{"absent": {nil, false}, "false": {false, false}, "true": {true, true}, "true as text": {"true", true}}
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

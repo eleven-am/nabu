@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -13,12 +14,9 @@ import (
 )
 
 const (
-	leeway          = 30 * time.Second
-	accessTokenType = "at+jwt"
-	insecureScheme  = "http://"
+	leeway         = 30 * time.Second
+	insecureScheme = "http://"
 )
-
-var signingAlgorithms = []string{"RS256", "ES256"}
 
 var (
 	ErrUnavailable    = isis.ErrKeysUnavailable
@@ -30,8 +28,6 @@ func profileOf(profile config.AuthProfile, standard isis.StandardProfile) (isis.
 	if profile == config.ProfileIsis {
 		return isis.ProfileIsis(), nil
 	}
-	standard.Algorithms = signingAlgorithms
-	standard.AccessTokenType = accessTokenType
 	return isis.Standard(standard)
 }
 
@@ -40,5 +36,12 @@ func discover(ctx context.Context, issuerURL string, profile isis.Profile, clien
 	if strings.HasPrefix(strings.ToLower(issuerURL), insecureScheme) {
 		options = append(options, isis.WithAllowInsecureRequests())
 	}
-	return isis.Discover(ctx, issuerURL, options...)
+	issuer, err := isis.Discover(ctx, issuerURL, options...)
+	if err != nil {
+		return nil, err
+	}
+	if err = issuer.Ready(ctx); err != nil {
+		return nil, fmt.Errorf("load the signing keys of issuer %q: %w", issuerURL, err)
+	}
+	return issuer, nil
 }

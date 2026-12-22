@@ -167,8 +167,6 @@ Also set `NABU_AUTH_PROFILE` to say what kind of tokens your provider issues:
 | `isis` (default) | An isis server or gateway. |
 | `standard` | Any other OpenID Connect provider or gateway, such as Authentik. |
 
-The `standard` profile accepts tokens signed with `RS256` or `ES256` only.
-
 With `oidc` or `proxy`, nabu's password sign-in, sign-up, invites, API keys and connected-apps screens are switched off, and **Sign out** ends your session at the provider or gateway. Your data and existing accounts are untouched. If your provider is ever down, set `NABU_AUTH_MODE` back to `builtin` and restart: nothing was deleted, and the old accounts sign in with their passwords again.
 
 **Who gets in.** These apply to both modes:
@@ -196,13 +194,28 @@ In your provider, create an OIDC application for nabu with:
 | --- | --- | --- |
 | `NABU_OIDC_ISSUER` | **Required.** The provider's issuer address. | none |
 | `NABU_OIDC_CLIENT_ID` | **Required.** Client ID from the application. | none |
-| `NABU_OIDC_CLIENT_SECRET` | **Required.** Client secret from the application. Public clients (without a secret) are not supported. | none |
+| `NABU_OIDC_CLIENT_SECRET` | Client secret. Optional; leave it unset for a public client, which signs in with PKCE only. | none |
 | `NABU_OIDC_SCOPES` | Scopes nabu asks for, space or comma separated. Must include `openid`. | `openid profile email groups` |
-| `NABU_OIDC_GROUPS_CLAIM` | `standard` profile only: token claim that lists the person's groups, as a dot-separated path such as `realm_access.roles`. It must be a list of names. | `groups` |
+| `NABU_OIDC_GROUPS_CLAIM` | `standard` profile only: token claim that lists the person's groups, as a dot-separated path such as `realm_access.roles`. It holds a list of names, or a single name. | `groups` |
+| `NABU_OIDC_ACCESS_TOKEN_TYPES` | `standard` profile only: the `typ` headers your provider puts on access tokens (used by AI assistants), comma separated. Set `at+jwt,JWT` for a provider that issues `typ` `JWT`. `isis` always requires `at+jwt`. | `at+jwt` |
 | `NABU_OIDC_PROVIDER_NAME` | Name on the button: "Sign in with ...". | `single sign-on` |
 | `NABU_OIDC_SESSION_MAX_AGE` | The longest a browser stays signed in, counted from the moment of sign-in (between `1m` and `720h`). After it, nabu sends people back to the sign-in button, which signs them straight in again if their provider session is still alive. Groups and the admin role are re-read at every sign-in. | `12h` |
 
 The sign-in attempt is kept in a `__Host-` cookie marked `Secure`, so signing in over plain `http://localhost` does not work in Safari.
+
+**Example: Authentik with `oidc`.**
+
+```
+NABU_AUTH_MODE=oidc
+NABU_AUTH_PROFILE=standard
+NABU_OIDC_ISSUER=https://auth.example/application/o/nabu/
+NABU_OIDC_CLIENT_ID=<the provider's client ID>
+NABU_OIDC_CLIENT_SECRET=<the provider's client secret>
+```
+
+The issuer needs its trailing slash.
+
+**What AI assistants (MCP) need in `oidc` mode.** Their bearer token must be a JWT whose `aud` is nabu's MCP address (`<NABU_PUBLIC_URL>/mcp`) and whose `typ` is one of `NABU_OIDC_ACCESS_TOKEN_TYPES`. A provider that addresses its access tokens to its client ID supports signing in from the browser, but not MCP. Check your provider's access tokens before connecting an assistant.
 
 If sign-in fails, nabu returns to its sign-in page with a short reason, for example that your account isn't allowed to use nabu.
 
@@ -217,7 +230,7 @@ nabu sits behind a gateway that authenticates people and adds a signed JWT to ev
 | `NABU_PROXY_AUDIENCE` | The `aud` the JWT must carry. | your `NABU_PUBLIC_URL` address |
 | `NABU_PROXY_ASSERTION_HEADER` | `standard` profile only, and **required** there: name of the header carrying the signed JWT. `isis` always uses `X-Isis-Assertion`. | none |
 | `NABU_PROXY_TOKEN_TYPE` | `standard` profile only: the JWT `typ` header your gateway sets. `JWT` also accepts a token without one. `isis` always requires `isis-assertion+jwt`. | `JWT` |
-| `NABU_PROXY_GROUPS_CLAIM` | `standard` profile only: claim listing their groups, as a dot-separated path. It must be a list of names. | `groups` |
+| `NABU_PROXY_GROUPS_CLAIM` | `standard` profile only: claim listing their groups, as a dot-separated path. It holds a list of names, or a single name. | `groups` |
 | `NABU_PROXY_SIGN_OUT_URL` | Where **Sign out** sends people, normally the gateway's logout address. | none: back to the front page |
 | `NABU_PROXY_AUTHORIZATION_SERVER` | The authorization server AI assistants should get their tokens from. Leave it unset when the gateway serves the protected-resource metadata itself, as an isis-style gateway does. | none |
 | `NABU_PROXY_SOCKET_LIFETIME` | How long a live-updates connection stays open before the gateway session is checked again (minimum `1m`). | `10m` |
