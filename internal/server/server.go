@@ -20,14 +20,13 @@ import (
 
 	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/httpapi"
+	"github.com/eleven-am/nabu/internal/identity"
 	"github.com/eleven-am/nabu/internal/mcpapi"
 	"github.com/eleven-am/nabu/internal/notify"
 	"github.com/eleven-am/nabu/internal/oauth"
-	"github.com/eleven-am/nabu/internal/oidc"
 	"github.com/eleven-am/nabu/internal/publicaddress"
 	"github.com/eleven-am/nabu/internal/secrets"
 	"github.com/eleven-am/nabu/internal/store"
-	"github.com/eleven-am/nabu/internal/tokenidentity"
 	"github.com/eleven-am/nabu/internal/webui"
 )
 
@@ -213,46 +212,24 @@ func (p *process) newHandler(ctx context.Context) (http.Handler, error) {
 	}), nil
 }
 
-func (p *process) externalAuthentication(ctx context.Context) (httpapi.AssertionVerifier, httpapi.BrowserSignIn, error) {
+func (p *process) externalAuthentication(ctx context.Context) (httpapi.RequestVerifier, httpapi.BrowserSignIn, error) {
 	client := &http.Client{Timeout: issuerHTTPTimeout}
 	switch p.cfg.Auth.Mode {
 	case config.AuthProxy:
-		verifier, err := tokenidentity.New(ctx, proxyIdentitySettings(p.cfg.Proxy), client, p.deps.Now)
+		gate, err := identity.OpenGate(ctx, p.cfg.Auth.Profile, p.cfg.Proxy, client, p.deps.Now)
 		if err != nil {
 			return nil, nil, fmt.Errorf("prepare proxy authentication: %w", err)
 		}
-		return verifier, nil, nil
+		return gate, nil, nil
 	case config.AuthOIDC:
-		return p.oidcAuthentication(ctx, client)
+		party, err := identity.OpenRelyingParty(ctx, p.cfg.Auth.Profile, p.cfg.OIDC, p.cfg.Endpoints.MCPResource, p.deps.Sealer, client, p.deps.Now)
+		if err != nil {
+			return nil, nil, fmt.Errorf("prepare oidc sign-in: %w", err)
+		}
+		return party, party, nil
 	default:
 		return nil, nil, nil
 	}
-}
-
-func proxyIdentitySettings(proxy config.Proxy) tokenidentity.Settings {
-	return tokenidentity.Settings{
-		Issuer:    proxy.Issuer,
-		Audience:  proxy.Audience,
-		TokenType: proxy.TokenType,
-		Claims: tokenidentity.ClaimNames{
-			Email:  proxy.EmailClaim,
-			Name:   proxy.NameClaim,
-			Groups: proxy.GroupsClaim,
-			Scope:  proxy.ScopeClaim,
-		},
-	}
-}
-
-func (p *process) oidcAuthentication(ctx context.Context, client *http.Client) (httpapi.AssertionVerifier, httpapi.BrowserSignIn, error) {
-	signIn, err := oidc.New(ctx, p.cfg.OIDC, client, p.deps.Now)
-	if err != nil {
-		return nil, nil, fmt.Errorf("prepare oidc sign-in: %w", err)
-	}
-	accessTokens, err := signIn.AccessTokens(ctx, p.cfg.Endpoints.MCPResource)
-	if err != nil {
-		return nil, nil, fmt.Errorf("prepare oidc access tokens: %w", err)
-	}
-	return accessTokens, signIn, nil
 }
 
 func oauthRoutes(authorization *oauth.Server) []httpapi.Route {

@@ -18,6 +18,7 @@ import (
 	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/credential"
 	"github.com/eleven-am/nabu/internal/httpapi"
+	"github.com/eleven-am/nabu/internal/identity"
 	"github.com/eleven-am/nabu/internal/mcpapi"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
@@ -32,8 +33,8 @@ const (
 
 type stubAssertions map[string]store.ExternalIdentity
 
-func (s stubAssertions) Verify(_ context.Context, raw string) (store.ExternalIdentity, error) {
-	identity, ok := s[raw]
+func (s stubAssertions) Verify(r *http.Request) (store.ExternalIdentity, error) {
+	identity, ok := s[r.Header.Get(assertionHeader)]
 	if !ok {
 		return store.ExternalIdentity{}, errors.New("unknown assertion")
 	}
@@ -349,6 +350,24 @@ func TestMCPTakesItsPrincipalAndScopeFromTheAssertion(t *testing.T) {
 	require.False(t, strings.Contains(err.Error(), "panic"))
 }
 
+type unavailableAssertions struct{}
+
+func (unavailableAssertions) Verify(*http.Request) (store.ExternalIdentity, error) {
+	return store.ExternalIdentity{}, identity.ErrUnavailable
+}
+
+func TestUnavailableSigningKeysAreAServerFailureAndNotARejectedCredential(t *testing.T) {
+	f := newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithAuth(proxyAuth())}, func(c *httpapi.Config) {
+		c.Assertions = unavailableAssertions{}
+		c.Proxy = config.Proxy{AssertionHeader: assertionHeader, SocketLifetime: time.Minute}
+		c.TrustedProxies = trustedLoopback()
+	})
+
+	response := f.send(http.MethodPost, "/graphql", map[string]string{assertionHeader: "good"}, f.graphQLBody(viewerQuery))
+
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
 func categoryCount(t *testing.T, f *fixture) int64 {
 	t.Helper()
 	count, err := f.env.System.Categories.Count(context.Background(), store.Categories.Where(store.Categories.Name.Eq("Pets")))
@@ -389,7 +408,7 @@ func rowOf(row golem.Row[store.User]) linkedUser {
 	return linkedUser{role: role, subject: subject}
 }
 
-func TestAnAssertionWithoutTheConfiguredScopeClaimGrantsNoAccess(t *testing.T) {
+func TestAScopedCredentialWithoutNabuScopesGrantsNoAccess(t *testing.T) {
 	f := newProxyFixture(t, proxyAuth(), trustedLoopback(), 10*time.Minute)
 	scopeless := personIdentity("sub-1", "ada@example.test")
 	scopeless.Unscoped = false

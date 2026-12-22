@@ -11,10 +11,9 @@ import (
 
 func proxyEnv(overrides map[string]string) map[string]string {
 	env := withEnv(map[string]string{
-		"NABU_AUTH_MODE":              "proxy",
-		"NABU_PROXY_ASSERTION_HEADER": "X-Assertion",
-		"NABU_PROXY_ISSUER":           "https://idp.example.com/application/o/nabu/",
-		"NABU_TRUSTED_PROXIES":        "10.0.0.0/8",
+		"NABU_AUTH_MODE":       "proxy",
+		"NABU_PROXY_ISSUER":    "https://idp.example.com/application/o/nabu/",
+		"NABU_TRUSTED_PROXIES": "10.0.0.0/8",
 	})
 	for key, value := range overrides {
 		env[key] = value
@@ -26,7 +25,7 @@ func TestLoadDefaultsToBuiltinAuthentication(t *testing.T) {
 	cfg, err := load(validEnv())
 	require.NoError(t, err)
 
-	assert.Equal(t, Auth{Mode: AuthBuiltin, ReadScope: "nabu:read", WriteScope: "nabu:write"}, cfg.Auth)
+	assert.Equal(t, Auth{Mode: AuthBuiltin, Profile: ProfileIsis, ReadScope: "nabu:read", WriteScope: "nabu:write"}, cfg.Auth)
 	assert.Equal(t, Proxy{}, cfg.Proxy)
 }
 
@@ -39,58 +38,109 @@ func TestLoadReadsTheProxySettings(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	assert.Equal(t, Auth{Mode: AuthProxy, AdminGroup: "nabu-admins", RequiredGroup: "nabu-users", ReadScope: "nabu:read", WriteScope: "nabu:write", SignOutURL: "https://idp.example.com/sign-out?next=/"}, cfg.Auth)
+	assert.Equal(t, Auth{Mode: AuthProxy, Profile: ProfileIsis, AdminGroup: "nabu-admins", RequiredGroup: "nabu-users", ReadScope: "nabu:read", WriteScope: "nabu:write", SignOutURL: "https://idp.example.com/sign-out?next=/"}, cfg.Auth)
 	assert.Equal(t, Proxy{
-		AssertionHeader:     "X-Assertion",
+		AssertionHeader:     "X-Isis-Assertion",
 		Issuer:              "https://idp.example.com/application/o/nabu/",
 		Audience:            "https://nabu.example.com",
-		EmailClaim:          "email",
-		NameClaim:           "name",
-		GroupsClaim:         "groups",
-		ScopeClaim:          "scope",
+		TokenType:           "isis-assertion+jwt",
+		GroupsClaim:         []string{"groups"},
 		AuthorizationServer: "https://idp.example.com",
 		SocketLifetime:      10 * time.Minute,
 	}, cfg.Proxy)
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, cfg.TrustedProxies)
 }
 
+func standardEnv(overrides map[string]string) map[string]string {
+	env := proxyEnv(map[string]string{
+		"NABU_AUTH_PROFILE":           "standard",
+		"NABU_PROXY_ASSERTION_HEADER": "X-Assertion",
+	})
+	for key, value := range overrides {
+		env[key] = value
+	}
+	return env
+}
+
 func TestLoadTakesCustomProxyClaimsAndLifetime(t *testing.T) {
-	cfg, err := load(proxyEnv(map[string]string{
+	cfg, err := load(standardEnv(map[string]string{
 		"NABU_PROXY_AUDIENCE":        "nabu-app",
 		"NABU_PROXY_TOKEN_TYPE":      "at+jwt",
-		"NABU_PROXY_EMAIL_CLAIM":     "mail",
-		"NABU_PROXY_NAME_CLAIM":      "display",
-		"NABU_PROXY_GROUPS_CLAIM":    "roles",
-		"NABU_PROXY_SCOPE_CLAIM":     "scp",
+		"NABU_PROXY_GROUPS_CLAIM":    "realm_access.roles",
 		"NABU_PROXY_SOCKET_LIFETIME": "3m",
 		"NABU_MCP_READ_SCOPE":        "read:nabu",
 		"NABU_MCP_WRITE_SCOPE":       "write:nabu",
 	}))
 	require.NoError(t, err)
 
+	assert.Equal(t, ProfileStandard, cfg.Auth.Profile)
+	assert.Equal(t, "X-Assertion", cfg.Proxy.AssertionHeader)
 	assert.Equal(t, "nabu-app", cfg.Proxy.Audience)
 	assert.Equal(t, "at+jwt", cfg.Proxy.TokenType)
-	assert.Equal(t, []string{"mail", "display", "roles", "scp"}, []string{cfg.Proxy.EmailClaim, cfg.Proxy.NameClaim, cfg.Proxy.GroupsClaim, cfg.Proxy.ScopeClaim})
+	assert.Equal(t, []string{"realm_access", "roles"}, cfg.Proxy.GroupsClaim)
 	assert.Equal(t, 3*time.Minute, cfg.Proxy.SocketLifetime)
 	assert.Equal(t, "read:nabu", cfg.Auth.ReadScope)
 	assert.Equal(t, "write:nabu", cfg.Auth.WriteScope)
 }
 
+func TestTheStandardProfileDefaultsTheAssertionTypeToJWT(t *testing.T) {
+	cfg, err := load(standardEnv(nil))
+	require.NoError(t, err)
+
+	assert.Equal(t, "JWT", cfg.Proxy.TokenType)
+	assert.Equal(t, []string{"groups"}, cfg.Proxy.GroupsClaim)
+}
+
+func TestTheIsisProfileAcceptsOnlyItsOwnFixedSettings(t *testing.T) {
+	_, err := load(proxyEnv(map[string]string{
+		"NABU_PROXY_ASSERTION_HEADER": "x-isis-assertion",
+		"NABU_PROXY_TOKEN_TYPE":       "isis-assertion+jwt",
+		"NABU_PROXY_GROUPS_CLAIM":     "groups",
+	}))
+	require.NoError(t, err)
+
+	for key, value := range map[string]string{
+		"NABU_PROXY_ASSERTION_HEADER": "X-Assertion",
+		"NABU_PROXY_TOKEN_TYPE":       "at+jwt",
+		"NABU_PROXY_GROUPS_CLAIM":     "roles",
+	} {
+		t.Run(key, func(t *testing.T) {
+			_, err := load(proxyEnv(map[string]string{key: value}))
+
+			require.ErrorContains(t, err, key)
+		})
+	}
+}
+
+func TestARemovedClaimSettingStopsTheStart(t *testing.T) {
+	for _, key := range []string{"NABU_PROXY_EMAIL_CLAIM", "NABU_PROXY_NAME_CLAIM", "NABU_PROXY_SCOPE_CLAIM"} {
+		for _, value := range []string{"", "mail"} {
+			t.Run(key+"="+value, func(t *testing.T) {
+				_, err := load(proxyEnv(map[string]string{key: value}))
+
+				require.ErrorContains(t, err, key+": was removed")
+			})
+		}
+	}
+}
+
 func TestLoadRefusesIncompleteProxySettings(t *testing.T) {
 	cases := map[string]map[string]string{
-		"no assertion header":     {"NABU_PROXY_ASSERTION_HEADER": ""},
-		"no issuer":               {"NABU_PROXY_ISSUER": ""},
-		"a relative issuer":       {"NABU_PROXY_ISSUER": "idp"},
-		"no trusted proxies":      {"NABU_TRUSTED_PROXIES": ""},
-		"a bad sign out url":      {"NABU_PROXY_SIGN_OUT_URL": "sign-out"},
-		"a bad authorization url": {"NABU_PROXY_AUTHORIZATION_SERVER": "as"},
-		"a tiny socket lifetime":  {"NABU_PROXY_SOCKET_LIFETIME": "1s"},
-		"an unknown mode":         {"NABU_AUTH_MODE": "saml"},
+		"no assertion header":      {"NABU_PROXY_ASSERTION_HEADER": ""},
+		"no issuer":                {"NABU_PROXY_ISSUER": ""},
+		"a relative issuer":        {"NABU_PROXY_ISSUER": "idp"},
+		"no trusted proxies":       {"NABU_TRUSTED_PROXIES": ""},
+		"a bad sign out url":       {"NABU_PROXY_SIGN_OUT_URL": "sign-out"},
+		"a bad authorization url":  {"NABU_PROXY_AUTHORIZATION_SERVER": "as"},
+		"a tiny socket lifetime":   {"NABU_PROXY_SOCKET_LIFETIME": "1s"},
+		"a broken groups path":     {"NABU_PROXY_GROUPS_CLAIM": "a..b"},
+		"an unknown mode":          {"NABU_AUTH_MODE": "saml"},
+		"an unknown token profile": {"NABU_AUTH_PROFILE": "keycloak"},
 	}
 
 	for name, overrides := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := load(proxyEnv(overrides))
+			_, err := load(standardEnv(overrides))
 
 			require.Error(t, err)
 		})
@@ -126,7 +176,7 @@ func TestLoadReadsTheOIDCSettingsAndDerivesTheLinks(t *testing.T) {
 		ClientID:     "nabu-client",
 		ClientSecret: "secret",
 		Scopes:       []string{"openid", "profile", "email", "groups"},
-		GroupsClaim:  "groups",
+		GroupsClaim:  []string{"groups"},
 		RedirectURL:  "https://nabu.example.com/v1/auth/oidc/callback",
 	}, cfg.OIDC)
 	assert.Equal(t, "https://nabu.example.com/v1/auth/oidc/start", cfg.Auth.SignInURL)
@@ -135,18 +185,23 @@ func TestLoadReadsTheOIDCSettingsAndDerivesTheLinks(t *testing.T) {
 	assert.Equal(t, Proxy{}, cfg.Proxy)
 }
 
-func TestLoadTakesCustomOIDCSettingsAndAllowsAPublicClient(t *testing.T) {
+func TestLoadRefusesAPublicOIDCClient(t *testing.T) {
+	_, err := load(oidcEnv(map[string]string{"NABU_OIDC_CLIENT_SECRET": ""}))
+
+	require.ErrorContains(t, err, "NABU_OIDC_CLIENT_SECRET: is required")
+}
+
+func TestLoadTakesCustomOIDCSettings(t *testing.T) {
 	cfg, err := load(oidcEnv(map[string]string{
-		"NABU_OIDC_CLIENT_SECRET": "",
+		"NABU_AUTH_PROFILE":       "standard",
 		"NABU_OIDC_SCOPES":        "openid,email",
 		"NABU_OIDC_GROUPS_CLAIM":  "roles",
 		"NABU_OIDC_PROVIDER_NAME": "Acme",
 	}))
 	require.NoError(t, err)
 
-	assert.Empty(t, cfg.OIDC.ClientSecret)
 	assert.Equal(t, []string{"openid", "email"}, cfg.OIDC.Scopes)
-	assert.Equal(t, "roles", cfg.OIDC.GroupsClaim)
+	assert.Equal(t, []string{"roles"}, cfg.OIDC.GroupsClaim)
 	assert.Equal(t, "Acme", cfg.Auth.ProviderName)
 }
 
@@ -155,6 +210,7 @@ func TestLoadRefusesIncompleteOIDCSettings(t *testing.T) {
 		"no issuer":                     {"NABU_OIDC_ISSUER": ""},
 		"a relative issuer":             {"NABU_OIDC_ISSUER": "idp"},
 		"no client id":                  {"NABU_OIDC_CLIENT_ID": ""},
+		"a groups path under isis":      {"NABU_OIDC_GROUPS_CLAIM": "roles"},
 		"scopes without openid":         {"NABU_OIDC_SCOPES": "email profile"},
 		"a session age below a minute":  {"NABU_OIDC_SESSION_MAX_AGE": "30s"},
 		"a session age past the cookie": {"NABU_OIDC_SESSION_MAX_AGE": "800h"},
@@ -178,17 +234,4 @@ func TestLoadTiesOIDCSessionsToTheIssuerAndABoundedAge(t *testing.T) {
 	assert.Equal(t, "https://idp.example.com/application/o/nabu/", defaults.Auth.ExternalIssuer)
 	assert.Equal(t, 12*time.Hour, defaults.Auth.SessionMaxAge)
 	assert.Equal(t, 2*time.Hour, custom.Auth.SessionMaxAge)
-}
-
-func TestTheScopeClaimDefaultsButMayBeExplicitlyEmpty(t *testing.T) {
-	unset, err := load(proxyEnv(nil))
-	require.NoError(t, err)
-	empty, err := load(proxyEnv(map[string]string{"NABU_PROXY_SCOPE_CLAIM": ""}))
-	require.NoError(t, err)
-	named, err := load(proxyEnv(map[string]string{"NABU_PROXY_SCOPE_CLAIM": "scp"}))
-	require.NoError(t, err)
-
-	assert.Equal(t, "scope", unset.Proxy.ScopeClaim)
-	assert.Empty(t, empty.Proxy.ScopeClaim)
-	assert.Equal(t, "scp", named.Proxy.ScopeClaim)
 }

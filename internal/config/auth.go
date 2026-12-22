@@ -18,15 +18,28 @@ const (
 
 var authModes = []string{string(AuthBuiltin), string(AuthOIDC), string(AuthProxy)}
 
+type AuthProfile string
+
+const (
+	ProfileIsis     AuthProfile = "isis"
+	ProfileStandard AuthProfile = "standard"
+)
+
+var authProfiles = []string{string(ProfileIsis), string(ProfileStandard)}
+
+var removedProxyKeys = []string{"NABU_PROXY_EMAIL_CLAIM", "NABU_PROXY_NAME_CLAIM", "NABU_PROXY_SCOPE_CLAIM"}
+
 const (
 	defaultReadScope    = "nabu:read"
 	defaultWriteScope   = "nabu:write"
 	defaultSocketLife   = 10 * time.Minute
 	minSocketLife       = time.Minute
-	defaultEmailClaim   = "email"
-	defaultNameClaim    = "name"
 	defaultGroupsClaim  = "groups"
-	defaultScopeClaim   = "scope"
+	groupsPathSeparator = "."
+	defaultTokenType    = "JWT"
+	isisAssertionHeader = "X-Isis-Assertion"
+	isisAssertionType   = "isis-assertion+jwt"
+	authProfileKey      = "NABU_AUTH_PROFILE"
 	trustedProxiesKey   = "NABU_TRUSTED_PROXIES"
 	proxyIssuerKey      = "NABU_PROXY_ISSUER"
 	proxyAssertionKey   = "NABU_PROXY_ASSERTION_HEADER"
@@ -35,10 +48,7 @@ const (
 	proxyAudienceKey    = "NABU_PROXY_AUDIENCE"
 	proxySocketLifeKey  = "NABU_PROXY_SOCKET_LIFETIME"
 	proxyTokenTypeKey   = "NABU_PROXY_TOKEN_TYPE"
-	proxyEmailClaimKey  = "NABU_PROXY_EMAIL_CLAIM"
-	proxyNameClaimKey   = "NABU_PROXY_NAME_CLAIM"
 	proxyGroupsClaimKey = "NABU_PROXY_GROUPS_CLAIM"
-	proxyScopeClaimKey  = "NABU_PROXY_SCOPE_CLAIM"
 
 	oidcIssuerKey       = "NABU_OIDC_ISSUER"
 	oidcClientIDKey     = "NABU_OIDC_CLIENT_ID"
@@ -57,6 +67,7 @@ const (
 
 type Auth struct {
 	Mode          AuthMode
+	Profile       AuthProfile
 	AdminGroup    string
 	RequiredGroup string
 	ReadScope     string
@@ -78,10 +89,7 @@ type Proxy struct {
 	Issuer              string
 	Audience            string
 	TokenType           string
-	EmailClaim          string
-	NameClaim           string
-	GroupsClaim         string
-	ScopeClaim          string
+	GroupsClaim         []string
 	AuthorizationServer string
 	SocketLifetime      time.Duration
 }
@@ -89,6 +97,7 @@ type Proxy struct {
 func (r *reader) auth() Auth {
 	return Auth{
 		Mode:          AuthMode(r.oneOf("NABU_AUTH_MODE", string(AuthBuiltin), authModes)),
+		Profile:       AuthProfile(r.oneOf(authProfileKey, string(ProfileIsis), authProfiles)),
 		AdminGroup:    strings.TrimSpace(r.text("NABU_AUTH_ADMIN_GROUP", "")),
 		RequiredGroup: strings.TrimSpace(r.text("NABU_AUTH_REQUIRED_GROUP", "")),
 		ReadScope:     r.text("NABU_MCP_READ_SCOPE", defaultReadScope),
@@ -96,23 +105,52 @@ func (r *reader) auth() Auth {
 	}
 }
 
-func (r *reader) proxy(origin string, trusted []netip.Prefix) Proxy {
+func (r *reader) proxy(profile AuthProfile, origin string, trusted []netip.Prefix) Proxy {
 	if len(trusted) == 0 {
 		r.fail(trustedProxiesKey, "is required when NABU_AUTH_MODE is %s", AuthProxy)
 	}
+	r.refuseRemoved(removedProxyKeys)
 	proxy := Proxy{
-		EmailClaim:     r.text(proxyEmailClaimKey, defaultEmailClaim),
-		NameClaim:      r.text(proxyNameClaimKey, defaultNameClaim),
-		GroupsClaim:    r.text(proxyGroupsClaimKey, defaultGroupsClaim),
-		ScopeClaim:     r.explicitText(proxyScopeClaimKey, defaultScopeClaim),
-		TokenType:      r.text(proxyTokenTypeKey, ""),
+		GroupsClaim:    r.groupsPath(profile, proxyGroupsClaimKey),
 		SocketLifetime: r.duration(proxySocketLifeKey, defaultSocketLife, minSocketLife),
 	}
-	proxy.AssertionHeader, _ = r.required(proxyAssertionKey)
+	if profile == ProfileIsis {
+		proxy.AssertionHeader = r.fixedByIsis(proxyAssertionKey, isisAssertionHeader)
+		proxy.TokenType = r.fixedByIsis(proxyTokenTypeKey, isisAssertionType)
+	} else {
+		proxy.AssertionHeader, _ = r.required(proxyAssertionKey)
+		proxy.TokenType = r.text(proxyTokenTypeKey, defaultTokenType)
+	}
 	proxy.Issuer = r.issuer(proxyIssuerKey)
 	proxy.Audience = r.text(proxyAudienceKey, origin)
 	proxy.AuthorizationServer = r.optionalURL(proxyAuthServerKey)
 	return proxy
+}
+
+func (r *reader) refuseRemoved(keys []string) {
+	for _, key := range keys {
+		if _, set := r.lookup(key); set {
+			r.fail(key, "was removed, delete it: nabu now reads the standard email, name and scope claims, and a browser session without scopes has full access")
+		}
+	}
+}
+
+func (r *reader) fixedByIsis(key, value string) string {
+	if configured, set := r.raw(key); set && !strings.EqualFold(configured, value) {
+		r.fail(key, "is fixed to %q by the %s profile; delete it or set %s=%s", value, ProfileIsis, authProfileKey, ProfileStandard)
+	}
+	return value
+}
+
+func (r *reader) groupsPath(profile AuthProfile, key string) []string {
+	if profile == ProfileIsis {
+		return []string{r.fixedByIsis(key, defaultGroupsClaim)}
+	}
+	path := strings.Split(r.text(key, defaultGroupsClaim), groupsPathSeparator)
+	if slices.Contains(path, "") {
+		r.fail(key, "must be a dot-separated path of claim names")
+	}
+	return path
 }
 
 type OIDC struct {
@@ -120,20 +158,28 @@ type OIDC struct {
 	ClientID     string
 	ClientSecret string
 	Scopes       []string
-	GroupsClaim  string
+	GroupsClaim  []string
 	RedirectURL  string
 }
 
-func (r *reader) oidc(endpoints Endpoints) OIDC {
+func (r *reader) oidc(profile AuthProfile, endpoints Endpoints) OIDC {
 	settings := OIDC{
-		ClientSecret: r.text(oidcClientSecretKey, ""),
+		ClientSecret: r.oidcClientSecret(),
 		Scopes:       r.oidcScopes(),
-		GroupsClaim:  r.text(oidcGroupsClaimKey, defaultGroupsClaim),
+		GroupsClaim:  r.groupsPath(profile, oidcGroupsClaimKey),
 		RedirectURL:  endpoints.OIDCCallback,
 	}
 	settings.Issuer = r.issuer(oidcIssuerKey)
 	settings.ClientID, _ = r.required(oidcClientIDKey)
 	return settings
+}
+
+func (r *reader) oidcClientSecret() string {
+	secret, set := r.raw(oidcClientSecretKey)
+	if !set {
+		r.fail(oidcClientSecretKey, "is required: nabu signs in as a confidential client, public clients are not supported")
+	}
+	return secret
 }
 
 func (r *reader) oidcScopes() []string {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
+	"github.com/eleven-am/nabu/internal/identity"
 	"github.com/eleven-am/nabu/internal/store"
 )
 
@@ -21,8 +22,8 @@ var (
 	errAssertionsUnavailable = errors.New("proxy assertion verification is unavailable")
 )
 
-type AssertionVerifier interface {
-	Verify(ctx context.Context, raw string) (store.ExternalIdentity, error)
+type RequestVerifier interface {
+	Verify(r *http.Request) (store.ExternalIdentity, error)
 }
 
 func (h *host) assertionAuthenticated(next http.Handler) http.Handler {
@@ -57,8 +58,7 @@ func (h *host) refuseAccess(w http.ResponseWriter, r *http.Request, next http.Ha
 }
 
 func (h *host) assertedPrincipal(r *http.Request, surface store.ExternalSurface) (store.Principal, store.Credential, error) {
-	raw := r.Header.Get(h.proxy.AssertionHeader)
-	if raw == "" {
+	if r.Header.Get(h.proxy.AssertionHeader) == "" {
 		return store.Principal{}, store.Credential{}, errNoAssertion
 	}
 	if origin := r.Header.Get("Origin"); origin != "" && origin != h.deps.Endpoints.Origin {
@@ -70,37 +70,55 @@ func (h *host) assertedPrincipal(r *http.Request, surface store.ExternalSurface)
 	if h.assertions == nil {
 		return store.Principal{}, store.Credential{}, errAssertionsUnavailable
 	}
-	identity, err := h.assertions.Verify(r.Context(), raw)
-	if err != nil {
-		return store.Principal{}, store.Credential{}, fmt.Errorf("%w: %w", store.ErrCredentialRejected, err)
-	}
-	principal, err := store.SignInExternal(r.Context(), h.system, h.deps, identity, surface)
+	verified, err := h.verifiedIdentity(r)
 	if err != nil {
 		return store.Principal{}, store.Credential{}, err
 	}
-	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: h.assertionExpiry(r, identity)}, nil
+	principal, err := store.SignInExternal(r.Context(), h.system, h.deps, verified, surface)
+	if err != nil {
+		return store.Principal{}, store.Credential{}, err
+	}
+	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: h.assertionExpiry(r, verified)}, nil
 }
 
-func (h *host) assertionExpiry(r *http.Request, identity store.ExternalIdentity) time.Time {
+func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error) {
+	verified, err := h.assertions.Verify(r)
+	switch {
+	case errors.Is(err, identity.ErrUnavailable):
+		return store.ExternalIdentity{}, fmt.Errorf("%w: %w", errAssertionsUnavailable, err)
+	case err != nil:
+		return store.ExternalIdentity{}, fmt.Errorf("%w: %w", store.ErrCredentialRejected, err)
+	}
+	return verified, nil
+}
+
+func (h *host) assertionExpiry(r *http.Request, verified store.ExternalIdentity) time.Time {
 	if isLiveUpgrade(r) {
 		return h.deps.Now().Add(h.proxy.SocketLifetime)
 	}
-	return identity.ValidUntil
+	return verified.ValidUntil
 }
 
 func (h *host) assertedMCPVerifier() auth.TokenVerifier {
-	return func(ctx context.Context, _ string, r *http.Request) (*auth.TokenInfo, error) {
+	return func(_ context.Context, _ string, r *http.Request) (*auth.TokenInfo, error) {
 		principal, credential, err := h.assertedPrincipal(r, store.SurfaceMCP)
-		switch {
-		case err == nil:
-			return TokenInfoFor(principal, credential.ExpiresAt), nil
-		case errors.Is(err, errNoAssertion), errors.Is(err, errForeignOrigin),
-			errors.Is(err, store.ErrCredentialRejected), errors.Is(err, store.ErrExternalAccessDenied):
-			return nil, auth.ErrInvalidToken
-		default:
-			h.log.ErrorContext(ctx, "verify mcp proxy assertion", "error", err)
-			return nil, errAssertionsUnavailable
+		if err != nil {
+			return nil, h.mcpRefusal(r, err)
 		}
+		return TokenInfoFor(principal, credential.ExpiresAt), nil
+	}
+}
+
+func (h *host) mcpRefusal(r *http.Request, err error) error {
+	switch {
+	case errors.Is(err, store.ErrExternalIdentityUnknown):
+		return err
+	case errors.Is(err, errNoAssertion), errors.Is(err, errForeignOrigin),
+		errors.Is(err, store.ErrCredentialRejected), errors.Is(err, store.ErrExternalAccessDenied):
+		return auth.ErrInvalidToken
+	default:
+		h.log.ErrorContext(r.Context(), "verify mcp credential", "error", err)
+		return errAssertionsUnavailable
 	}
 }
 
