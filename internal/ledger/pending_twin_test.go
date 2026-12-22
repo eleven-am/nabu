@@ -98,3 +98,14 @@ func TestAPendingLineFoldsIntoATwinWhoseBankTruncatedThePayeeName(t *testing.T) 
 		t.Fatalf("events = %+v, want the pending line folded into the card copy pair", events)
 	}
 }
+
+func TestACorrectedPendingLineStillFoldsIntoItsBookedTwin(t *testing.T) {
+	pending := pendingLine(t, "pending", boursoCurrent, "150.00", "2026-11-24", `DSR BARBER\LYON\ FR`)
+	accountCopy := line(t, "copy", boursoCurrent, debit, "150.00", "2026-11-25", "CARTE 24/11/26 DSR BARBER CB*9012")
+	events := groupOwn([]ledger.Record{pending, accountCopy}, func(book *ledger.Ledger) {
+		book.Corrections = []ledger.Correction{{RecordID: "pending", Kind: ledger.CorrectNotMove}}
+	})
+	if event := requireTogether(t, events, "copy", "pending"); len(events) != 1 || event.Status != ledger.Booked {
+		t.Fatalf("events = %+v, want one booked event", events)
+	}
+}

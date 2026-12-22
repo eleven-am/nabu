@@ -149,6 +149,10 @@ func consentAttention(ctx context.Context, caller *Caller[Principal], now time.T
 			items = append(items, AttentionItem{Kind: AttentionConsentExpiring, BankSession: &rows[i], At: connection.validUntil})
 		case ConnectionExpired:
 			items = append(items, AttentionItem{Kind: AttentionConsentExpired, BankSession: &rows[i], At: connection.validUntil})
+		case ConnectionRevoked:
+			if connection.status == SessionRevoked {
+				items = append(items, AttentionItem{Kind: AttentionConsentExpired, BankSession: &rows[i], At: connection.validUntil})
+			}
 		}
 	}
 	return items, nil

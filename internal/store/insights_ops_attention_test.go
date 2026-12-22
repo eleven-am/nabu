@@ -103,7 +103,7 @@ func TestAttentionFlagsExpiredConsentWhetherOrNotTheStatusWasUpdatedYet(t *testi
 	attentionSession(t, env, alice, store.SessionRevoked, now.Add(-time.Hour))
 	attentionSession(t, env, alice, store.SessionReplaced, now.Add(-time.Hour))
 
-	requireAttentionKinds(t, attentionOf(t, env, alice), store.AttentionConsentExpired, store.AttentionConsentExpired)
+	requireAttentionKinds(t, attentionOf(t, env, alice), store.AttentionConsentExpired, store.AttentionConsentExpired, store.AttentionConsentExpired)
 }
 
 func TestAttentionReportsOnlyTheLatestFinishedSyncRun(t *testing.T) {

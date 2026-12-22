@@ -2,11 +2,11 @@
   "kind": "physical_snapshot",
   "formatVersion": 1,
   "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
-  "contractFingerprint": "127fb67c39a43868c89a391e274e0eabfe34c895b247063373576dfe386c71c7",
+  "contractFingerprint": "d8a3da3a7a44bfb88cedf9e758129ece2deebb6347bdb677d0679c2aa8c51c4b",
   "provider": "sqlite",
   "physicalFingerprint": "332bd307144e039af7cf6e9c1c3007d6b0ccecfe36402ec9030c2a3efe9c96ea",
   "systemFingerprint": "d6708a47301ee066206197e42da408ead766812d75190dbd32b281392c80245e",
-  "generationDigest": "c5620458f33d4d160d00b54955ad88427dc66f17a87a68d4d6d12c8147b6e5ca",
+  "generationDigest": "c15d821e0578b0cdec8bdff95d7d142353af58d837fee837771be29b1a51ceb4",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {

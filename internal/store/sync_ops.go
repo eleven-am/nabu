@@ -502,10 +502,13 @@ func syncIsDue(ctx context.Context, tx *SystemTx[Principal], deps Dependencies, 
 }
 
 type syncRun struct {
-	id      golem.UUID
-	userID  golem.UUID
-	trigger SyncTrigger
-	psu     enablebanking.PSUHeaders
+	id            golem.UUID
+	userID        golem.UUID
+	trigger       SyncTrigger
+	psu           enablebanking.PSUHeaders
+	startedAt     golem.Null[time.Time]
+	skippedBefore int32
+	resuming      bool
 }
 
 func RunSync(ctx context.Context, system System[Principal], deps Dependencies, job queue.Job[SyncPayload]) error {
@@ -531,7 +534,7 @@ func RunSync(ctx context.Context, system System[Principal], deps Dependencies, j
 	if len(sessions) == 0 {
 		return concludeWithoutBank(ctx, system, deps, run, codeNoActiveSession, errors.New("no usable bank session"))
 	}
-	var tally syncTally
+	tally := syncTally{skipped: run.skippedBefore}
 	outcome := syncAndConclude(ctx, system, deps, clients, run, sessions, &tally)
 	if attemptWillRepeat(job, outcome) {
 		refundUnattendedAccess(ctx, system, deps, run, tally.chargesWithoutBankCalls())
@@ -604,24 +607,30 @@ func beginSyncRun(ctx context.Context, system System[Principal], deps Dependenci
 
 func loadSyncRun(ctx context.Context, system System[Principal], id golem.UUID) (syncRun, error) {
 	row, err := system.SyncRuns.FindUnique(ctx, SyncRuns.ByID.Value(id),
-		SyncRuns.Select(SyncRuns.UserID, SyncRuns.Trigger, SyncRuns.PSUHeaders))
+		SyncRuns.Select(SyncRuns.UserID, SyncRuns.Trigger, SyncRuns.PSUHeaders, SyncRuns.StartedAt, SyncRuns.EntriesSkipped))
 	if err != nil {
 		return syncRun{}, err
 	}
 	userID, userOK := golem.Value(row, SyncRuns.UserID).Get()
 	trigger, triggerOK := golem.Value(row, SyncRuns.Trigger).Get()
-	if !userOK || !triggerOK {
+	skipped, skippedOK := golem.Value(row, SyncRuns.EntriesSkipped).Get()
+	if !userOK || !triggerOK || !skippedOK {
 		return syncRun{}, errIncompleteRow
+	}
+	var startedAt golem.Null[time.Time]
+	if at, present := golem.Value(row, SyncRuns.StartedAt).Get(); present {
+		startedAt = golem.Null[time.Time]{Value: at, Valid: true}
 	}
 	psu, err := psuHeadersOf(row)
 	if err != nil {
 		return syncRun{}, err
 	}
-	return syncRun{id: id, userID: userID, trigger: trigger, psu: psu}, nil
+	return syncRun{id: id, userID: userID, trigger: trigger, psu: psu, startedAt: startedAt, skippedBefore: skipped}, nil
 }
 
 func (r syncRun) resumed() syncRun {
 	r.psu = nil
+	r.resuming = true
 	return r
 }
 
@@ -658,6 +667,20 @@ func usableSessionsOf(ctx context.Context, sessionsStore bankSessionReader, scop
 }
 
 func syncSession(ctx context.Context, system System[Principal], deps Dependencies, clients bankClients, run syncRun, session syncSessionRef, tally *syncTally) error {
+	accounts, err := listSessionAccounts(ctx, system, session.id, deps.Now())
+	if err != nil {
+		return err
+	}
+	fetched, remaining, err := splitByRunProgress(ctx, system, run, accounts)
+	if err != nil {
+		return err
+	}
+	for _, account := range fetched {
+		tally.record(session, account, accountResult{})
+	}
+	if len(fetched) > 0 && len(remaining) == 0 {
+		return nil
+	}
 	access, err := sessionAccessOf(ctx, deps, clients.catalogue, run, session)
 	if err != nil {
 		return err
@@ -674,14 +697,7 @@ func syncSession(ctx context.Context, system System[Principal], deps Dependencie
 		tally.charges = append(tally.charges, charge)
 	}
 	client := clients.data.WithPSUHeaders(access.psuHeaders)
-	accounts, err := listSessionAccounts(ctx, system, session.id, deps.Now())
-	if err != nil {
-		return err
-	}
-	prepared, err := prepareSessionAccounts(ctx, deps, client, session, accounts, tally)
-	if err != nil {
-		return err
-	}
+	prepared, deferred := prepareSessionAccounts(ctx, deps, client, session, remaining, tally)
 	for _, accountData := range prepared {
 		result, err := persistPreparedAccount(ctx, system, run, accountData)
 		if err != nil {
@@ -691,7 +707,12 @@ func syncSession(ctx context.Context, system System[Principal], deps Dependencie
 			"run_id", run.id.String(), "account_id", accountData.account.id.String(), "bank", session.bank.Name, "days", accountData.windowDays)
 		tally.record(session, accountData.account, result)
 	}
-	return nil
+	if tally.sessionEnded(session.id) {
+		if err := revokeSession(ctx, system, deps, session.id); err != nil {
+			return err
+		}
+	}
+	return deferred
 }
 
 func prepareSessionAccounts(ctx context.Context, deps Dependencies, client *enablebanking.Client, session syncSessionRef, accounts []syncAccountRef, tally *syncTally) ([]preparedAccount, error) {
@@ -710,10 +731,10 @@ func prepareSessionAccounts(ctx context.Context, deps Dependencies, client *enab
 			continue
 		}
 		tally.record(session, account, result)
-		switch result.failure.kind {
-		case failureRateLimited:
-			return nil, queue.RetryIn(rateLimitDelay(result.failure), result.failure.err)
-		case failureBankDailyLimit:
+		if result.failure.kind == failureRateLimited {
+			return prepared, queue.RetryIn(rateLimitDelay(result.failure), result.failure.err)
+		}
+		if result.failure.endsSessionFetching() {
 			for _, unfetched := range accounts[i+1:] {
 				tally.record(session, unfetched, result)
 			}
@@ -897,6 +918,25 @@ func listSessionAccounts(ctx context.Context, system System[Principal], sessionI
 	return accounts, nil
 }
 
+func splitByRunProgress(ctx context.Context, system System[Principal], run syncRun, accounts []syncAccountRef) (fetched, remaining []syncAccountRef, err error) {
+	if !run.resuming || !run.startedAt.Valid {
+		return nil, accounts, nil
+	}
+	for _, account := range accounts {
+		balances, err := system.Balances.Count(ctx, Balances.Where(
+			Balances.AccountID.Eq(account.id).And(Balances.FetchedAt.GTE(run.startedAt.Value))))
+		if err != nil {
+			return nil, nil, err
+		}
+		if balances > 0 {
+			fetched = append(fetched, account)
+		} else {
+			remaining = append(remaining, account)
+		}
+	}
+	return fetched, remaining, nil
+}
+
 func transactionWindows(ctx context.Context, system System[Principal], account syncAccountRef, now time.Time) ([]int, error) {
 	if account.firstFetch {
 		return transactionWindowDays, nil
@@ -992,9 +1032,14 @@ func (kind failureKind) String() string {
 }
 
 type bankFailure struct {
-	kind       failureKind
-	retryAfter time.Duration
-	err        error
+	kind         failureKind
+	retryAfter   time.Duration
+	sessionEnded bool
+	err          error
+}
+
+func (f *bankFailure) endsSessionFetching() bool {
+	return f.sessionEnded || f.kind == failureBankDailyLimit
 }
 
 func (f *bankFailure) bankResponse(sent enablebanking.PSUHeaders) string {
@@ -1009,6 +1054,8 @@ func classifyBankError(err error) *bankFailure {
 	var apiErr *enablebanking.APIError
 	var netErr net.Error
 	switch {
+	case errors.As(err, &apiErr) && apiErr.SessionEnded():
+		return &bankFailure{kind: failureAccessDenied, sessionEnded: true, err: err}
 	case errors.As(err, &apiErr) && apiErr.BankLimitReached():
 		return &bankFailure{kind: failureBankDailyLimit, retryAfter: apiErr.RetryAfter, err: err}
 	case errors.As(err, &apiErr) && apiErr.RateLimited():
@@ -1075,7 +1122,7 @@ func persistPreparedAccount(ctx context.Context, system System[Principal], run s
 	if err := countIngested(ctx, system, run, ingest.Inserted); err != nil {
 		return accountResult{}, err
 	}
-	if err := recordBalances(ctx, system, run.userID, prepared.account, prepared.mapped, prepared.fetchedAt); err != nil {
+	if err := recordBalances(ctx, system, run, prepared.account, prepared.mapped, prepared.fetchedAt); err != nil {
 		return accountResult{}, err
 	}
 	if err := markFetchedUnderSession(ctx, system, prepared.account); err != nil {
@@ -1194,10 +1241,16 @@ func countIngested(ctx context.Context, system System[Principal], run syncRun, c
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
-func recordBalances(ctx context.Context, system System[Principal], userID golem.UUID, account syncAccountRef, mapped mappedAccount, fetchedAt time.Time) error {
+func recordBalances(ctx context.Context, system System[Principal], run syncRun, account syncAccountRef, mapped mappedAccount, fetchedAt time.Time) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		for _, balance := range mapped.balances {
-			if err := upsertBalance(ctx, tx, userID, account.id, balance, fetchedAt); err != nil {
+			if err := upsertBalance(ctx, tx, run.userID, account.id, balance, fetchedAt); err != nil {
+				return err
+			}
+		}
+		if len(mapped.balances) > 0 && mapped.skipped > 0 {
+			if _, err := tx.SyncRuns.UpdateMany(ctx, runIsRunning(run.id),
+				SyncRuns.UpdateMany(SyncRuns.EntriesSkipped.Increment(mapped.skipped))); err != nil {
 				return err
 			}
 		}
@@ -1283,6 +1336,11 @@ type syncTally struct {
 	failures      []accountFailure
 	charges       []unattendedCharge
 	calledBank    map[golem.UUID]bool
+	endedSessions map[golem.UUID]bool
+}
+
+func (t syncTally) sessionEnded(sessionID golem.UUID) bool {
+	return t.endedSessions[sessionID]
 }
 
 func (t *syncTally) bankCalled(sessionID golem.UUID) {
@@ -1315,6 +1373,12 @@ func (t *syncTally) record(session syncSessionRef, account syncAccountRef, resul
 		return
 	}
 	t.failed++
+	if result.failure.sessionEnded {
+		if t.endedSessions == nil {
+			t.endedSessions = map[golem.UUID]bool{}
+		}
+		t.endedSessions[session.id] = true
+	}
 	t.failures = append(t.failures, accountFailure{accountID: account.id, bankName: session.bank.Name, bankFailure: result.failure})
 }
 

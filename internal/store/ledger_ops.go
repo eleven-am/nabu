@@ -44,11 +44,12 @@ func IngestRecords(ctx context.Context, system System[Principal], userID, accoun
 	identified := banking.IdentifyRecords(fetch.Records)
 	ingest := RecordIngest{Duplicates: identified.Duplicates}
 	returned := make(map[golem.UUID]struct{}, len(identified.Records))
+	var unplaced []banking.IdentifiedRecord
 	for chunk := range slices.Chunk(identified.Records, ingestChunkSize) {
 		var written recordChunkResult
 		err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 			var err error
-			written, err = storeRecordChunk(ctx, tx, userID, accountID, chunk, maps.Clone(returned))
+			written, err = storeRecordChunk(ctx, tx, userID, accountID, chunk, maps.Clone(returned), fetch.Unmapped == 0)
 			return err
 		}, golem.RetryConflicts(syncConflictRetries))
 		if err != nil {
@@ -58,21 +59,31 @@ func IngestRecords(ctx context.Context, system System[Principal], userID, accoun
 		for _, id := range written.returned {
 			returned[id] = struct{}{}
 		}
+		unplaced = append(unplaced, written.unplaced...)
+	}
+	placed, err := placeRewordableLines(ctx, system, userID, accountID, unplaced, returned, fetch)
+	ingest.add(placed)
+	if err != nil {
+		return ingest, err
 	}
 	if fetch.Unmapped > 0 {
 		return ingest, nil
 	}
 	retired, err := retireVanishedPendingRecords(ctx, system, accountID, returned, fetch)
 	ingest.Retired = retired
-	return ingest, err
+	if err != nil {
+		return ingest, err
+	}
+	return ingest, handOverVanishedPendingLines(ctx, system, userID, accountID, fetch)
 }
 
 type recordChunkResult struct {
 	ingest   RecordIngest
 	returned []golem.UUID
+	unplaced []banking.IdentifiedRecord
 }
 
-func storeRecordChunk(ctx context.Context, tx *SystemTx[Principal], userID, accountID golem.UUID, chunk []banking.IdentifiedRecord, claimed map[golem.UUID]struct{}) (recordChunkResult, error) {
+func storeRecordChunk(ctx context.Context, tx *SystemTx[Principal], userID, accountID golem.UUID, chunk []banking.IdentifiedRecord, claimed map[golem.UUID]struct{}, rewordable bool) (recordChunkResult, error) {
 	stored, err := storedRecordsMatching(ctx, tx, accountID, chunk, claimed)
 	if err != nil {
 		return recordChunkResult{}, err
@@ -82,6 +93,9 @@ func storeRecordChunk(ctx context.Context, tx *SystemTx[Principal], userID, acco
 		previous, found := stored.match(record)
 		current := previous
 		switch {
+		case !found && rewordable && mayBeReworded(record):
+			result.unplaced = append(result.unplaced, record)
+			continue
 		case !found:
 			if current, err = insertRecord(ctx, tx, userID, accountID, record); err != nil {
 				return recordChunkResult{}, err
@@ -106,6 +120,7 @@ type knownRecord struct {
 	transactionID  string
 	identityKey    string
 	raw            string
+	facts          bankLineFacts
 	gone           bool
 }
 
@@ -150,17 +165,28 @@ func (records knownRecords) matchByBankID(record banking.IdentifiedRecord) (know
 			return known, true
 		}
 	}
-	switch {
-	case record.EntryReference != "" && record.TransactionID == "":
-		if known, found := records.unclaimed(records.byTransactionID[record.EntryReference]); found && known.entryReference == "" {
-			return known, true
-		}
-	case record.TransactionID != "" && record.EntryReference == "":
-		if known, found := records.unclaimed(records.byEntryReference[record.TransactionID]); found && known.transactionID == "" {
-			return known, true
-		}
+	return records.matchByMovedID(record)
+}
+
+func (records knownRecords) matchByMovedID(record banking.IdentifiedRecord) (knownRecord, bool) {
+	facts, err := recordFactsOf(record)
+	if err != nil {
+		return knownRecord{}, false
 	}
-	return knownRecord{}, false
+	line, single := singleIDLineOf(record.EntryReference, record.TransactionID, facts)
+	if !single {
+		return knownRecord{}, false
+	}
+	otherField := records.byEntryReference
+	if line.inEntry {
+		otherField = records.byTransactionID
+	}
+	known, found := records.unclaimed(otherField[line.line.bankID])
+	if !found {
+		return knownRecord{}, false
+	}
+	stored, single := singleIDLineOf(known.entryReference, known.transactionID, known.facts)
+	return known, single && line.isSameLineWithItsIDMoved(stored)
 }
 
 func (records knownRecords) unclaimed(known knownRecord) (knownRecord, bool) {
@@ -208,7 +234,8 @@ func (records knownRecords) remember(known knownRecord) {
 func storedRecordsMatching(ctx context.Context, tx *SystemTx[Principal], accountID golem.UUID, chunk []banking.IdentifiedRecord, claimed map[golem.UUID]struct{}) (knownRecords, error) {
 	rows, err := tx.Records.FindMany(ctx,
 		Records.Where(Records.AccountID.Eq(accountID).And(golem.Or(ladderIdentifiersOf(chunk)...))),
-		Records.Select(Records.ID, Records.EntryReference, Records.TransactionID, Records.IdentityKey, Records.Raw, Records.GoneAt),
+		Records.Select(Records.ID, Records.EntryReference, Records.TransactionID, Records.IdentityKey, Records.Raw, Records.GoneAt,
+			Records.Amount, Records.Currency, Records.Direction, Records.EffectiveDate),
 	)
 	if err != nil {
 		return knownRecords{}, err
@@ -281,24 +308,51 @@ func knownRecordOf(row golem.Row[Record]) (knownRecord, error) {
 	if err != nil {
 		return knownRecord{}, err
 	}
+	facts, err := rowFactsOf(row)
+	if err != nil {
+		return knownRecord{}, err
+	}
 	return knownRecord{
 		id:             id,
 		entryReference: entryReference,
 		transactionID:  transactionID,
 		identityKey:    identityKey,
 		raw:            raw,
+		facts:          facts,
 		gone:           goneAt.Valid,
 	}, nil
 }
 
-func knownRecordFrom(id golem.UUID, record banking.IdentifiedRecord) knownRecord {
+func rowFactsOf(row golem.Row[Record]) (bankLineFacts, error) {
+	fields := rowFields[Record]{row: row}
+	amount := required(&fields, Records.Amount)
+	currency := required(&fields, Records.Currency)
+	direction := required(&fields, Records.Direction)
+	effectiveDate := required(&fields, Records.EffectiveDate)
+	if fields.err != nil {
+		return bankLineFacts{}, fields.err
+	}
+	return bankLineFactsOf(amount, currency, direction, effectiveDate)
+}
+
+func recordFactsOf(record banking.IdentifiedRecord) (bankLineFacts, error) {
+	direction, err := directionOf(record.Direction)
+	if err != nil {
+		return bankLineFacts{}, err
+	}
+	return bankLineFactsOf(record.Amount, record.Currency, direction, record.EffectiveDate)
+}
+
+func knownRecordFrom(id golem.UUID, record banking.IdentifiedRecord) (knownRecord, error) {
+	facts, err := recordFactsOf(record)
 	return knownRecord{
 		id:             id,
 		entryReference: record.EntryReference,
 		transactionID:  record.TransactionID,
 		identityKey:    record.IdentityKey,
 		raw:            record.Raw,
-	}
+		facts:          facts,
+	}, err
 }
 
 func insertRecord(ctx context.Context, tx *SystemTx[Principal], userID, accountID golem.UUID, record banking.IdentifiedRecord) (knownRecord, error) {
@@ -315,7 +369,7 @@ func insertRecord(ctx context.Context, tx *SystemTx[Principal], userID, accountI
 	if !ok {
 		return knownRecord{}, errIncompleteRow
 	}
-	return knownRecordFrom(id, record), nil
+	return knownRecordFrom(id, record)
 }
 
 func updateRecord(ctx context.Context, tx *SystemTx[Principal], id golem.UUID, record banking.IdentifiedRecord) (knownRecord, error) {
@@ -326,7 +380,7 @@ func updateRecord(ctx context.Context, tx *SystemTx[Principal], id golem.UUID, r
 	if _, err := tx.Records.Update(ctx, Records.ByID.Value(id), Records.Update(Records.GoneAt.Null(), columns.update...)); err != nil {
 		return knownRecord{}, err
 	}
-	return knownRecordFrom(id, record), nil
+	return knownRecordFrom(id, record)
 }
 
 type modelColumns[M any] struct {

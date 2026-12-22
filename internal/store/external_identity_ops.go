@@ -51,22 +51,28 @@ func denyExternal(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrExternalAccessDenied, fmt.Sprintf(format, args...))
 }
 
+type externalAdmission struct {
+	identity       ExternalIdentity
+	scope          Scope
+	role           Role
+	roleConfigured bool
+}
+
 type externalSignIn struct {
-	identity ExternalIdentity
-	email    string
-	role     Role
-	roleSet  bool
+	externalAdmission
+	email string
 }
 
 func SignInExternal(ctx context.Context, system System[Principal], deps Dependencies, identity ExternalIdentity, surface ExternalSurface) (Principal, error) {
-	scope, err := externalScope(deps.Auth, identity, surface)
+	admission, err := admitExternal(deps.Auth, identity, surface)
 	if err != nil {
 		return Principal{}, err
 	}
-	signIn, err := admitExternal(deps.Auth, identity)
+	email, err := NormalizeEmail(identity.Email)
 	if err != nil {
-		return Principal{}, err
+		return Principal{}, denyExternal("the identity carries no usable email: %v", err)
 	}
+	signIn := externalSignIn{externalAdmission: admission, email: email}
 	var userID golem.UUID
 	err = system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		var resolved error
@@ -76,7 +82,56 @@ func SignInExternal(ctx context.Context, system System[Principal], deps Dependen
 	if err != nil {
 		return Principal{}, err
 	}
-	return Principal{UserID: userID, Scope: scope, Authenticated: true, Credential: CredentialExternal}, nil
+	return admission.principal(userID), nil
+}
+
+func SignInKnownExternal(ctx context.Context, system System[Principal], deps Dependencies, identity ExternalIdentity, surface ExternalSurface) (Principal, error) {
+	admission, err := admitExternal(deps.Auth, identity, surface)
+	if err != nil {
+		return Principal{}, err
+	}
+	var userID golem.UUID
+	err = system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
+		user, found, err := findExternalUser(ctx, tx, linkedTo(identity))
+		if err != nil {
+			return err
+		}
+		if !found {
+			return ErrExternalIdentityUnknown
+		}
+		userID = user.id
+		return updateExternalUser(ctx, tx, user.id, admission.roleChanges(user.role))
+	}, golem.RetryConflicts(identityConflictRetries))
+	if err != nil {
+		return Principal{}, err
+	}
+	return admission.principal(userID), nil
+}
+
+func admitExternal(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (externalAdmission, error) {
+	scope, err := externalScope(auth, identity, surface)
+	if err != nil {
+		return externalAdmission{}, err
+	}
+	if err = requireEligible(identity); err != nil {
+		return externalAdmission{}, err
+	}
+	if err = requireRequiredGroup(auth, identity); err != nil {
+		return externalAdmission{}, err
+	}
+	role, roleConfigured := assignedRole(auth, identity)
+	return externalAdmission{identity: identity, scope: scope, role: role, roleConfigured: roleConfigured}, nil
+}
+
+func (a externalAdmission) principal(userID golem.UUID) Principal {
+	return Principal{UserID: userID, Scope: a.scope, Authenticated: true, Credential: CredentialExternal}
+}
+
+func (a externalAdmission) roleChanges(current Role) []golem.UpdateValue[User] {
+	if !a.roleConfigured || !a.identity.GroupsStated || current == a.role {
+		return nil
+	}
+	return []golem.UpdateValue[User]{Users.System().Role.Set(a.role)}
 }
 
 func externalScope(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (Scope, error) {
@@ -90,21 +145,6 @@ func externalScope(auth config.Auth, identity ExternalIdentity, surface External
 	default:
 		return "", denyExternal("the assertion grants neither %q nor %q", auth.ReadScope, auth.WriteScope)
 	}
-}
-
-func admitExternal(auth config.Auth, identity ExternalIdentity) (externalSignIn, error) {
-	if err := requireEligible(identity); err != nil {
-		return externalSignIn{}, err
-	}
-	email, err := NormalizeEmail(identity.Email)
-	if err != nil {
-		return externalSignIn{}, denyExternal("the identity carries no usable email: %v", err)
-	}
-	if err = requireRequiredGroup(auth, identity); err != nil {
-		return externalSignIn{}, err
-	}
-	role, roleSet := assignedRole(auth, identity)
-	return externalSignIn{identity: identity, email: email, role: role, roleSet: roleSet}, nil
 }
 
 func assignedRole(auth config.Auth, identity ExternalIdentity) (Role, bool) {
@@ -135,45 +175,6 @@ func requireRequiredGroup(auth config.Auth, identity ExternalIdentity) error {
 	return nil
 }
 
-func SignInKnownExternal(ctx context.Context, system System[Principal], deps Dependencies, identity ExternalIdentity, surface ExternalSurface) (Principal, error) {
-	scope, err := externalScope(deps.Auth, identity, surface)
-	if err != nil {
-		return Principal{}, err
-	}
-	if err = requireEligible(identity); err != nil {
-		return Principal{}, err
-	}
-	if err = requireRequiredGroup(deps.Auth, identity); err != nil {
-		return Principal{}, err
-	}
-	role, roleSet := assignedRole(deps.Auth, identity)
-	roleSet = roleSet && identity.GroupsStated
-	var userID golem.UUID
-	err = system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
-		user, found, err := findExternalUser(ctx, tx, Users.ExternalIssuer.Eq(identity.Issuer).And(Users.ExternalSubject.Eq(identity.Subject)))
-		if err != nil {
-			return err
-		}
-		if !found {
-			return ErrExternalIdentityUnknown
-		}
-		userID = user.id
-		if roleSet && user.role != role {
-			return setUserRole(ctx, tx, user.id, role)
-		}
-		return nil
-	}, golem.RetryConflicts(identityConflictRetries))
-	if err != nil {
-		return Principal{}, err
-	}
-	return Principal{UserID: userID, Scope: scope, Authenticated: true, Credential: CredentialExternal}, nil
-}
-
-func setUserRole(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, role Role) error {
-	_, err := tx.Users.Update(ctx, Users.ByID.Value(userID), Users.Update(Users.System().Role.Set(role)), Users.Select(Users.ID))
-	return err
-}
-
 func StartExternalBrowserSession(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID) (AccessToken, error) {
 	user, found, err := system.Users.FindFirst(ctx, Users.Where(Users.ID.Eq(userID)), Users.Select(Users.CredentialVersion))
 	if err != nil {
@@ -195,7 +196,7 @@ type externalUser struct {
 
 func resolveExternalUser(ctx context.Context, tx *SystemTx[Principal], signIn externalSignIn) (golem.UUID, error) {
 	identity := signIn.identity
-	user, found, err := findExternalUser(ctx, tx, Users.ExternalIssuer.Eq(identity.Issuer).And(Users.ExternalSubject.Eq(identity.Subject)))
+	user, found, err := findExternalUser(ctx, tx, linkedTo(identity))
 	if err != nil {
 		return golem.UUID{}, err
 	}
@@ -212,6 +213,10 @@ func resolveExternalUser(ctx context.Context, tx *SystemTx[Principal], signIn ex
 		return createExternalUser(ctx, tx, signIn)
 	}
 	return user.id, syncExternalUser(ctx, tx, user, signIn)
+}
+
+func linkedTo(identity ExternalIdentity) golem.Predicate[User] {
+	return Users.ExternalIssuer.Eq(identity.Issuer).And(Users.ExternalSubject.Eq(identity.Subject))
 }
 
 func findExternalUser(ctx context.Context, tx *SystemTx[Principal], matches golem.Predicate[User]) (externalUser, bool, error) {
@@ -244,13 +249,14 @@ func syncExternalUser(ctx context.Context, tx *SystemTx[Principal], user externa
 			changes = append(changes, Users.System().Email.Set(signIn.email))
 		}
 	}
-	if signIn.roleSet && user.role != signIn.role {
-		changes = append(changes, Users.System().Role.Set(signIn.role))
-	}
+	return updateExternalUser(ctx, tx, user.id, append(changes, signIn.roleChanges(user.role)...))
+}
+
+func updateExternalUser(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, changes []golem.UpdateValue[User]) error {
 	if len(changes) == 0 {
 		return nil
 	}
-	_, err := tx.Users.Update(ctx, Users.ByID.Value(user.id), Users.Update(changes[0], changes[1:]...), Users.Select(Users.ID))
+	_, err := tx.Users.Update(ctx, Users.ByID.Value(userID), Users.Update(changes[0], changes[1:]...), Users.Select(Users.ID))
 	return err
 }
 
@@ -289,7 +295,7 @@ func createExternalUser(ctx context.Context, tx *SystemTx[Principal], signIn ext
 }
 
 func newExternalUserRole(ctx context.Context, tx *SystemTx[Principal], signIn externalSignIn) (Role, error) {
-	if signIn.roleSet {
+	if signIn.roleConfigured {
 		return signIn.role, nil
 	}
 	existing, err := tx.Users.Count(ctx)

@@ -4,6 +4,7 @@ import { failureOf } from '@/lib/data/operations'
 import { failureText } from '@/lib/announce/failureText'
 import { announceOutcome } from '@/lib/announce/outcome'
 import type { Uuid } from '@/lib/contract/types'
+import type { ViewState } from '@/ui/StateView'
 
 const couldNotCreate = 'The tab could not be created. Try again.'
 
@@ -16,8 +17,11 @@ export function useTabMembershipViewModel(eventId: Uuid) {
   const [draft, setDraft] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
 
-  const members = useMemo(() => new Set(holding.data ?? []), [holding.data])
-  const options = useMemo(() => viewOf(tabs.items, (rows) => (rows.length === 0 ? null : { tabs: rows.map((tab) => ({ id: tab.id, name: tab.name, added: members.has(tab.id) })) })), [tabs.items, members])
+  const options = useMemo((): ViewState<{ tabs: { id: Uuid; name: string; added: boolean }[] }> => {
+    const held = viewOf(holding, (ids) => ({ members: new Set(ids) }))
+    if (held.state !== 'ready') return held
+    return viewOf(tabs.items, (rows) => (rows.length === 0 ? null : { tabs: rows.map((tab) => ({ id: tab.id, name: tab.name, added: held.members.has(tab.id) })) }))
+  }, [tabs.items, holding])
 
   const toggle = useCallback(
     (tabId: Uuid, name: string, added: boolean) =>

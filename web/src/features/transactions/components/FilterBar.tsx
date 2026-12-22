@@ -1,6 +1,7 @@
 import { Segmented } from '@/ui/Segmented'
 import { SearchBar } from '@/ui/SearchBar'
 import { Select, TextInput } from '@/ui/Field'
+import { AmountInput } from '@/ui/AmountInput'
 import { Button } from '@/ui/Button'
 import { uncategorized, type CategoryOption } from '@/features/categories/catalogue'
 import type { Option } from '../data/mappers'
@@ -27,8 +28,6 @@ const directions = [
   { value: 'debit', label: 'Out' },
   { value: 'credit', label: 'In' },
 ] as const
-
-const amountPattern = /^\d{0,13}(\.\d{0,3})?$/
 
 export function FilterBar({ search, query, searching, onSearch, accounts, categories, filterCount, chips, panelOpen, onTogglePanel, onChange, onClear, onRemove }: FilterBarProps) {
   return (
@@ -86,8 +85,8 @@ export function FilterBar({ search, query, searching, onSearch, accounts, catego
             <TextInput type="date" aria-label="To" value={search.to ?? ''} onChange={(event) => onChange('to', event.target.value)} className="text-[13px]" />
           </div>
           <div className="flex gap-4">
-            <TextInput inputMode="decimal" placeholder="Min" aria-label="Minimum amount" value={search.min ?? ''} onChange={(event) => amountPattern.test(event.target.value) && onChange('min', event.target.value)} className="text-[13px]" />
-            <TextInput inputMode="decimal" placeholder="Max" aria-label="Maximum amount" value={search.max ?? ''} onChange={(event) => amountPattern.test(event.target.value) && onChange('max', event.target.value)} className="text-[13px]" />
+            <AmountInput label="Minimum amount" placeholder="Min" value={search.min} onCommit={(amount) => onChange('min', amount)} className="text-[13px]" />
+            <AmountInput label="Maximum amount" placeholder="Max" value={search.max} onCommit={(amount) => onChange('max', amount)} className="text-[13px]" />
           </div>
           {filterCount > 0 ? (
             <Button tone="text" onClick={onClear} className="justify-self-start sm:col-span-2 lg:col-span-4">

@@ -17,7 +17,7 @@ import (
 func signUpAs(t *testing.T, env *storetest.Env, username, email, code string) error {
 	t.Helper()
 	args := store.SignUpArgs{Email: email, Username: username, Password: identityPassword, InviteCode: golem.InputValueOf(code)}
-	_, err := store.Mutate(context.Background(), env.Anonymous(t), store.SignUp, args)
+	_, err := store.SignUp(context.Background(), env.System, args)
 	return err
 }
 

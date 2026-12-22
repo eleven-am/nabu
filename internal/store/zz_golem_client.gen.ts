@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "127fb67c39a43868c89a391e274e0eabfe34c895b247063373576dfe386c71c7",
+  "contract": "d8a3da3a7a44bfb88cedf9e758129ece2deebb6347bdb677d0679c2aa8c51c4b",
   "models": {
     "Account": {
       "primaryKey": [
@@ -1013,20 +1013,6 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
-    "login": {
-      "mutationScope": {
-        "kind": "unscoped"
-      },
-      "kind": "opaque",
-      "models": [],
-      "shape": "object",
-      "nullable": false,
-      "result": {
-        "kind": "object",
-        "name": "AccessToken",
-        "nullable": false
-      }
-    },
     "logoSettings": {
       "kind": "opaque",
       "models": [],
@@ -1519,20 +1505,6 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
-    "signUp": {
-      "mutationScope": {
-        "kind": "unscoped"
-      },
-      "kind": "opaque",
-      "models": [],
-      "shape": "object",
-      "nullable": false,
-      "result": {
-        "kind": "object",
-        "name": "AccessToken",
-        "nullable": false
-      }
-    },
     "similarPayees": {
       "invalidation": {
         "kind": "operation",
@@ -1886,21 +1858,6 @@ export const golemClientManifest = {
     }
   },
   "types": {
-    "AccessToken": {
-      "kind": "object",
-      "fields": {
-        "expiresAt": {
-          "kind": "scalar",
-          "name": "DateTime",
-          "nullable": false
-        },
-        "token": {
-          "kind": "scalar",
-          "name": "String",
-          "nullable": false
-        }
-      }
-    },
     "AccountRef": {
       "kind": "object",
       "fields": {

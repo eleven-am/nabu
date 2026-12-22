@@ -41,12 +41,7 @@ func (h *host) logIn(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequestBody(w, r, &body) {
 		return
 	}
-	caller, err := h.app.ForPrincipal(r.Context(), store.Principal{})
-	if err != nil {
-		h.failRequest(w, r, err)
-		return
-	}
-	token, err := store.Mutate(r.Context(), caller, store.Login, store.LoginArgs{Username: body.Username, Password: body.Password})
+	token, err := store.Login(r.Context(), h.system, store.LoginArgs{Username: body.Username, Password: body.Password})
 	h.startSession(w, r, token, err)
 }
 
@@ -55,16 +50,11 @@ func (h *host) signUp(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequestBody(w, r, &body) {
 		return
 	}
-	caller, err := h.app.ForPrincipal(r.Context(), store.Principal{})
-	if err != nil {
-		h.failRequest(w, r, err)
-		return
-	}
 	args := store.SignUpArgs{Email: body.Email, Username: body.Username, Password: body.Password}
 	if body.InviteCode != "" {
 		args.InviteCode = golem.InputValueOf(body.InviteCode)
 	}
-	token, err := store.Mutate(r.Context(), caller, store.SignUp, args)
+	token, err := store.SignUp(r.Context(), h.system, args)
 	h.startSession(w, r, token, err)
 }
 

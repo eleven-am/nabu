@@ -2,8 +2,8 @@
   "kind": "contract_metadata",
   "formatVersion": 1,
   "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
-  "contractFingerprint": "127fb67c39a43868c89a391e274e0eabfe34c895b247063373576dfe386c71c7",
-  "generationDigest": "c5620458f33d4d160d00b54955ad88427dc66f17a87a68d4d6d12c8147b6e5ca",
+  "contractFingerprint": "d8a3da3a7a44bfb88cedf9e758129ece2deebb6347bdb677d0679c2aa8c51c4b",
+  "generationDigest": "c15d821e0578b0cdec8bdff95d7d142353af58d837fee837771be29b1a51ceb4",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -8770,44 +8770,6 @@
         "capability": "callerOnly"
       },
       {
-        "extensionId": "a75b9f3f0bd545e58b0e0118dcffce15",
-        "operation": "mutation",
-        "name": "login",
-        "arguments": [
-          {
-            "name": "password",
-            "type": {
-              "kind": "scalar",
-              "name": "String",
-              "nullable": false
-            }
-          },
-          {
-            "name": "username",
-            "type": {
-              "kind": "scalar",
-              "name": "String",
-              "nullable": false
-            }
-          }
-        ],
-        "result": {
-          "kind": "object",
-          "name": "AccessToken",
-          "nullable": false
-        },
-        "resolver": {
-          "packagePath": "github.com/eleven-am/nabu/internal/store",
-          "receiver": {
-            "packagePath": "",
-            "name": ""
-          },
-          "name": "Login",
-          "kind": "custommutation"
-        },
-        "capability": "callerOnly"
-      },
-      {
         "extensionId": "6f14255f1a95c2455ccc50f8d8e21833",
         "operation": "mutation",
         "name": "markAlertsRead",
@@ -9465,61 +9427,6 @@
             "name": ""
           },
           "name": "SetMyEmail",
-          "kind": "custommutation"
-        },
-        "capability": "callerOnly"
-      },
-      {
-        "extensionId": "1c0f3c79b0e93f69b4a0b90ec1b77335",
-        "operation": "mutation",
-        "name": "signUp",
-        "arguments": [
-          {
-            "name": "email",
-            "type": {
-              "kind": "scalar",
-              "name": "String",
-              "nullable": false
-            }
-          },
-          {
-            "name": "inviteCode",
-            "type": {
-              "kind": "scalar",
-              "name": "String",
-              "nullable": true
-            },
-            "presenceAware": true
-          },
-          {
-            "name": "password",
-            "type": {
-              "kind": "scalar",
-              "name": "String",
-              "nullable": false
-            }
-          },
-          {
-            "name": "username",
-            "type": {
-              "kind": "scalar",
-              "name": "String",
-              "nullable": false
-            }
-          }
-        ],
-        "result": {
-          "kind": "object",
-          "name": "AccessToken",
-          "nullable": false
-        },
-        "resolver": {
-          "packagePath": "github.com/eleven-am/nabu/internal/store",
-          "receiver": {
-            "packagePath": "",
-            "name": ""
-          },
-          "name": "SignUp",
           "kind": "custommutation"
         },
         "capability": "callerOnly"
@@ -15095,34 +15002,6 @@
       }
     ],
     "graphqlTypes": [
-      {
-        "kind": "object",
-        "name": "AccessToken",
-        "go": {
-          "packagePath": "github.com/eleven-am/nabu/internal/store",
-          "name": "AccessToken"
-        },
-        "fields": [
-          {
-            "name": "expiresAt",
-            "goName": "ExpiresAt",
-            "type": {
-              "kind": "scalar",
-              "name": "DateTime",
-              "nullable": false
-            }
-          },
-          {
-            "name": "token",
-            "goName": "Token",
-            "type": {
-              "kind": "scalar",
-              "name": "String",
-              "nullable": false
-            }
-          }
-        ]
-      },
       {
         "kind": "object",
         "name": "AccountRef",

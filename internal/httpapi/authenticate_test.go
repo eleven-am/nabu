@@ -112,14 +112,27 @@ func TestExpiredAPIKeyIsRejectedOnGraphQL(t *testing.T) {
 	}
 }
 
-func TestAnonymousGraphQLRequestCanSignUp(t *testing.T) {
+func TestGraphQLOffersNoSignUp(t *testing.T) {
 	f := newFixture(t)
 
-	response := f.graphQL("", `mutation { signUp(email: "alice@nabu.test", username: "alice", password: "correct horse battery") { token } }`)
+	body := bodyOf(t, f.graphQL("", `mutation { signUp(email: "bob@nabu.test", username: "bob", password: "correct horse battery") { token } }`))
 
-	body := bodyOf(t, response)
-	if response.Code != http.StatusOK || !strings.Contains(body, `"token"`) || strings.Contains(body, `"errors"`) {
-		t.Fatalf("status %d body %s, want a token for the first user", response.Code, body)
+	requireUnknownMutation(t, body)
+}
+
+func TestGraphQLOffersNoLogin(t *testing.T) {
+	f := newFixture(t)
+	f.env.AddUser(t, "alice", store.RoleMember)
+
+	body := bodyOf(t, f.graphQL("", `mutation { login(username: "alice", password: "correct horse battery") { token } }`))
+
+	requireUnknownMutation(t, body)
+}
+
+func requireUnknownMutation(t *testing.T, body string) {
+	t.Helper()
+	if strings.Contains(body, `"token"`) || !strings.Contains(body, "GraphQL field does not exist on the selected type") {
+		t.Fatalf("body %s, want the mutation rejected as unknown", body)
 	}
 }
 

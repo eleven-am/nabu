@@ -20,6 +20,10 @@ const (
 	codePSUHeaderNotProvided    = "PSU_HEADER_NOT_PROVIDED"
 	codeWrongTransactionsPeriod = "WRONG_TRANSACTIONS_PERIOD"
 	codeWrongDateInterval       = "WRONG_DATE_INTERVAL"
+	codeExpiredSession          = "EXPIRED_SESSION"
+	codeRevokedSession          = "REVOKED_SESSION"
+	codeClosedSession           = "CLOSED_SESSION"
+	codeSessionDoesNotExist     = "SESSION_DOES_NOT_EXIST"
 )
 
 type APIError struct {
@@ -74,6 +78,15 @@ func (e *APIError) PeriodRefused() bool {
 
 func (e *APIError) AccessDenied() bool {
 	return e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden
+}
+
+func (e *APIError) SessionEnded() bool {
+	switch e.Code {
+	case codeExpiredSession, codeRevokedSession, codeClosedSession, codeSessionDoesNotExist:
+		return true
+	default:
+		return false
+	}
 }
 
 func (e *APIError) BankLimitReached() bool {

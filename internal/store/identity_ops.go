@@ -35,20 +35,18 @@ func (r refusal) err(cause error) error {
 }
 
 var (
-	refuseInvalidUsername     = refusal{"INVALID_USERNAME", "signUp", "username", "username must be 3-64 characters: letters, digits, '.', '_' or '-'"}.err
-	refuseWeakPassword        = refusal{"WEAK_PASSWORD", "signUp", "password", "password must be 12-72 bytes"}.err
-	refuseInviteRequired      = refusal{"INVITE_REQUIRED", "signUp", "inviteCode", "an invite code is required"}.err
-	refuseInviteInvalid       = refusal{"INVITE_INVALID", "signUp", "inviteCode", "the invite code is not valid"}.err
-	refuseInviteUsed          = refusal{"INVITE_USED", "signUp", "inviteCode", "the invite code has already been used"}.err
-	refuseInviteExpired       = refusal{"INVITE_EXPIRED", "signUp", "inviteCode", "the invite code has expired"}.err
-	refuseUsernameTaken       = refusal{"USERNAME_TAKEN", "signUp", "username", "the username is already taken"}.err
-	refuseInvalidCredentials  = refusal{"INVALID_CREDENTIALS", "login", "", "invalid username or password"}.err
-	refuseRevokeUsedInvite    = refusal{"INVITE_USED", "revokeInvite", "id", "a used invite cannot be revoked"}.err
-	refuseAuthenticatedSignUp = refusal{"ANONYMOUS_ONLY", "signUp", "", "signUp is only available without a credential"}.err
-	refuseAuthenticatedLogin  = refusal{"ANONYMOUS_ONLY", "login", "", "login is only available without a credential"}.err
-	refuseWrongPassword       = refusal{"WRONG_PASSWORD", "changePassword", "currentPassword", "the current password is incorrect"}.err
-	refuseWeakNewPassword     = refusal{"WEAK_PASSWORD", "changePassword", "newPassword", "password must be 12-72 bytes"}.err
-	refusePasswordUnchanged   = refusal{"PASSWORD_UNCHANGED", "changePassword", "newPassword", "the new password must differ from the current one"}.err
+	refuseInvalidUsername    = refusal{"INVALID_USERNAME", "signUp", "username", "username must be 3-64 characters: letters, digits, '.', '_' or '-'"}.err
+	refuseWeakPassword       = refusal{"WEAK_PASSWORD", "signUp", "password", "password must be 12-72 bytes"}.err
+	refuseInviteRequired     = refusal{"INVITE_REQUIRED", "signUp", "inviteCode", "an invite code is required"}.err
+	refuseInviteInvalid      = refusal{"INVITE_INVALID", "signUp", "inviteCode", "the invite code is not valid"}.err
+	refuseInviteUsed         = refusal{"INVITE_USED", "signUp", "inviteCode", "the invite code has already been used"}.err
+	refuseInviteExpired      = refusal{"INVITE_EXPIRED", "signUp", "inviteCode", "the invite code has expired"}.err
+	refuseUsernameTaken      = refusal{"USERNAME_TAKEN", "signUp", "username", "the username is already taken"}.err
+	refuseInvalidCredentials = refusal{"INVALID_CREDENTIALS", "login", "", "invalid username or password"}.err
+	refuseRevokeUsedInvite   = refusal{"INVITE_USED", "revokeInvite", "id", "a used invite cannot be revoked"}.err
+	refuseWrongPassword      = refusal{"WRONG_PASSWORD", "changePassword", "currentPassword", "the current password is incorrect"}.err
+	refuseWeakNewPassword    = refusal{"WEAK_PASSWORD", "changePassword", "newPassword", "password must be 12-72 bytes"}.err
+	refusePasswordUnchanged  = refusal{"PASSWORD_UNCHANGED", "changePassword", "newPassword", "the new password must differ from the current one"}.err
 )
 
 func refuseInvalidEmail(operation string, cause error) error {
@@ -72,13 +70,6 @@ func NormalizeEmail(raw string) (string, error) {
 		return "", errors.New("email must be a bare address")
 	}
 	return trimmed, nil
-}
-
-func requireAnonymous(ctx context.Context, refuse func(error) error) error {
-	if golem.ActorFrom[Actor](ctx).Authenticated {
-		return refuse(nil)
-	}
-	return nil
 }
 
 func requireWritable(ctx context.Context, operation string) error {
@@ -141,6 +132,23 @@ func (l lifetimeLimit) refuse() error {
 	return refusal{"INVALID_EXPIRY", l.operation, "expiresInDays", message}.err(nil)
 }
 
+type AccessToken struct {
+	Token     string
+	ExpiresAt time.Time
+}
+
+type SignUpArgs struct {
+	Email      string
+	Username   string
+	Password   string
+	InviteCode golem.InputValue[string]
+}
+
+type LoginArgs struct {
+	Username string
+	Password string
+}
+
 type registration struct {
 	username     string
 	email        string
@@ -168,10 +176,7 @@ func newRegistration(deps Dependencies, args SignUpArgs) (registration, error) {
 	return registration{username: username, email: email, passwordHash: hash, inviteCode: strings.TrimSpace(code)}, nil
 }
 
-func SignUp(ctx context.Context, caller *Caller[Principal], args SignUpArgs) (AccessToken, error) {
-	if err := requireAnonymous(ctx, refuseAuthenticatedSignUp); err != nil {
-		return AccessToken{}, err
-	}
+func SignUp(ctx context.Context, system System[Principal], args SignUpArgs) (AccessToken, error) {
 	deps, err := installedForBuiltinAuth("signUp")
 	if err != nil {
 		return AccessToken{}, err
@@ -181,9 +186,9 @@ func SignUp(ctx context.Context, caller *Caller[Principal], args SignUpArgs) (Ac
 		return AccessToken{}, err
 	}
 	var outcome registrationOutcome
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	err = system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		var registered error
-		outcome, registered = registerUser(ctx, SystemEscape(tx), deps, pending)
+		outcome, registered = registerUser(ctx, tx, deps, pending)
 		return registered
 	}, golem.RetryConflicts(identityConflictRetries))
 	if err != nil {
@@ -288,32 +293,29 @@ func claimInvite(ctx context.Context, system *SystemTx[Principal], now time.Time
 	return nil
 }
 
-func Login(ctx context.Context, caller *Caller[Principal], args LoginArgs) (AccessToken, error) {
+func Login(ctx context.Context, system System[Principal], args LoginArgs) (AccessToken, error) {
 	deps, err := installedForBuiltinAuth("login")
 	if err != nil {
 		return AccessToken{}, err
 	}
-	account, err := authenticateAccount(ctx, caller, args.Username, args.Password)
+	account, err := authenticateAccount(ctx, system, args.Username, args.Password)
 	if err != nil {
 		return AccessToken{}, err
 	}
 	return issueAccessToken(deps, account.id, account.credentialVersion)
 }
 
-func AuthenticatePassword(ctx context.Context, caller *Caller[Principal], username, password string) (golem.UUID, error) {
-	account, err := authenticateAccount(ctx, caller, username, password)
+func AuthenticatePassword(ctx context.Context, system System[Principal], username, password string) (golem.UUID, error) {
+	account, err := authenticateAccount(ctx, system, username, password)
 	return account.id, err
 }
 
-func authenticateAccount(ctx context.Context, caller *Caller[Principal], username, password string) (loginAccount, error) {
-	if err := requireAnonymous(ctx, refuseAuthenticatedLogin); err != nil {
-		return loginAccount{}, err
-	}
+func authenticateAccount(ctx context.Context, system System[Principal], username, password string) (loginAccount, error) {
 	deps, err := installedForBuiltinAuth("login")
 	if err != nil {
 		return loginAccount{}, err
 	}
-	account, err := lookupAccount(ctx, caller, username)
+	account, err := lookupAccount(ctx, system, username)
 	if err != nil {
 		return loginAccount{}, err
 	}
@@ -330,27 +332,23 @@ type loginAccount struct {
 	found             bool
 }
 
-func lookupAccount(ctx context.Context, caller *Caller[Principal], username string) (loginAccount, error) {
+func lookupAccount(ctx context.Context, system System[Principal], username string) (loginAccount, error) {
 	normalized, err := credential.NormalizeUsername(username)
 	if err != nil {
 		return loginAccount{}, nil
 	}
-	var account loginAccount
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
-		user, found, err := SystemEscape(tx).Users.FindFirst(ctx,
-			Users.Where(Users.Username.Eq(normalized)),
-			Users.Select(Users.ID, Users.PasswordHash, Users.CredentialVersion),
-		)
-		if err != nil || !found {
-			return err
-		}
-		account.id, _ = golem.Value(user, Users.ID).Get()
-		account.passwordHash, _ = golem.Value(user, Users.PasswordHash).Get()
-		account.credentialVersion, _ = golem.Value(user, Users.CredentialVersion).Get()
-		account.found = true
-		return nil
-	})
-	return account, err
+	user, found, err := system.Users.FindFirst(ctx,
+		Users.Where(Users.Username.Eq(normalized)),
+		Users.Select(Users.ID, Users.PasswordHash, Users.CredentialVersion),
+	)
+	if err != nil || !found {
+		return loginAccount{}, err
+	}
+	account := loginAccount{found: true}
+	account.id, _ = golem.Value(user, Users.ID).Get()
+	account.passwordHash, _ = golem.Value(user, Users.PasswordHash).Get()
+	account.credentialVersion, _ = golem.Value(user, Users.CredentialVersion).Get()
+	return account, nil
 }
 
 func issueAccessToken(deps Dependencies, userID golem.UUID, credentialVersion int32) (AccessToken, error) {
