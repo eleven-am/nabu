@@ -33,7 +33,7 @@ func OpenGate(ctx context.Context, profile config.AuthProfile, settings config.P
 	if err != nil {
 		return nil, err
 	}
-	return &Gate{gate: gate, source: tokenSource{issuer: settings.Issuer, profile: profile, groupsPath: settings.GroupsClaim}}, nil
+	return &Gate{gate: gate, source: tokenSource{issuer: settings.Issuer, profile: profile}}, nil
 }
 
 func (g *Gate) Verify(r *http.Request) (store.ExternalIdentity, error) {
@@ -41,5 +41,5 @@ func (g *Gate) Verify(r *http.Request) (store.ExternalIdentity, error) {
 	if err != nil {
 		return store.ExternalIdentity{}, err
 	}
-	return g.source.externalIdentity(caller)
+	return g.source.externalIdentity(caller), nil
 }

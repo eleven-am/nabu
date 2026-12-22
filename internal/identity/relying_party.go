@@ -51,7 +51,7 @@ func OpenRelyingParty(ctx context.Context, profile config.AuthProfile, settings 
 	if err != nil {
 		return nil, err
 	}
-	return &RelyingParty{app: app, resource: resource, source: tokenSource{issuer: settings.Issuer, profile: profile, groupsPath: settings.GroupsClaim}}, nil
+	return &RelyingParty{app: app, resource: resource, source: tokenSource{issuer: settings.Issuer, profile: profile}}, nil
 }
 
 func clientAuthentication(secret string) isis.ClientAuth {
@@ -70,7 +70,7 @@ func (p *RelyingParty) Complete(w http.ResponseWriter, r *http.Request) (store.E
 	if err != nil {
 		return store.ExternalIdentity{}, signInFailure(r, err)
 	}
-	return p.source.externalIdentity(signedIn.Caller)
+	return p.source.externalIdentity(signedIn.Caller), nil
 }
 
 func signInFailure(r *http.Request, err error) error {
@@ -94,5 +94,5 @@ func (p *RelyingParty) Verify(r *http.Request) (store.ExternalIdentity, error) {
 	if err != nil {
 		return store.ExternalIdentity{}, err
 	}
-	return p.source.externalIdentity(caller)
+	return p.source.externalIdentity(caller), nil
 }
