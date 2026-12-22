@@ -6,7 +6,7 @@ require (
 	github.com/99designs/gqlgen v0.17.98
 	github.com/eleven-am/golem/go v0.11.5
 	github.com/eleven-am/golem/go/provider/sqlite v0.11.5
-	github.com/eleven-am/isis-sdk/go v0.3.0
+	github.com/eleven-am/isis-sdk/go v0.4.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/modelcontextprotocol/go-sdk v1.9.0

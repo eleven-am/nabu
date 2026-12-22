@@ -1,8 +1,6 @@
 package identity
 
 import (
-	"encoding/json"
-	"fmt"
 	"strings"
 
 	isis "github.com/eleven-am/isis-sdk/go"
@@ -11,27 +9,19 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
-const (
-	machineSubjectEnd = "@clients"
-	nullClaim         = "null"
-)
+const machineSubjectEnd = "@clients"
 
 type tokenSource struct {
-	issuer     string
-	profile    config.AuthProfile
-	groupsPath []string
+	issuer  string
+	profile config.AuthProfile
 }
 
-func (s tokenSource) externalIdentity(caller isis.Caller) (store.ExternalIdentity, error) {
-	stated, err := s.statesGroups(caller)
-	if err != nil {
-		return store.ExternalIdentity{}, fmt.Errorf("read the groups claim: %w", err)
-	}
+func (s tokenSource) externalIdentity(caller isis.Caller) store.ExternalIdentity {
 	identity := store.ExternalIdentity{
 		Issuer:       s.issuer,
 		Subject:      caller.Subject,
 		Groups:       caller.Groups,
-		GroupsStated: stated,
+		GroupsStated: caller.GroupsStated,
 		Scopes:       caller.Scopes,
 		Unscoped:     caller.Credential == isis.CredentialSession,
 		Machine:      s.isMachine(caller),
@@ -44,26 +34,7 @@ func (s tokenSource) externalIdentity(caller isis.Caller) (store.ExternalIdentit
 	if !caller.Expires.IsZero() {
 		identity.ValidUntil = caller.Expires.Add(leeway)
 	}
-	return identity, nil
-}
-
-func (s tokenSource) statesGroups(caller isis.Caller) (bool, error) {
-	var claim json.RawMessage
-	if err := caller.Claims(&claim); err != nil {
-		return false, err
-	}
-	for _, name := range s.groupsPath {
-		var members map[string]json.RawMessage
-		if err := json.Unmarshal(claim, &members); err != nil {
-			return false, err
-		}
-		member, present := members[name]
-		if !present {
-			return false, nil
-		}
-		claim = member
-	}
-	return string(claim) != nullClaim, nil
+	return identity
 }
 
 func (s tokenSource) isMachine(caller isis.Caller) bool {
