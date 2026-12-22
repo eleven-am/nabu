@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "d8a3da3a7a44bfb88cedf9e758129ece2deebb6347bdb677d0679c2aa8c51c4b",
+  "contract": "d05eae24d9d6f63a0d7e82d5dfc5d309b0a9b0c7404929ec9e3f488a9f0bc81e",
   "models": {
     "Account": {
       "primaryKey": [

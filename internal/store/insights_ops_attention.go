@@ -20,6 +20,7 @@ const (
 
 var attentionUrgency = map[AttentionKind]int{
 	AttentionConsentExpired:   0,
+	AttentionConsentRevoked:   0,
 	AttentionSyncFailed:       1,
 	AttentionConsentExpiring:  2,
 	AttentionSyncPartial:      3,
@@ -151,7 +152,7 @@ func consentAttention(ctx context.Context, caller *Caller[Principal], now time.T
 			items = append(items, AttentionItem{Kind: AttentionConsentExpired, BankSession: &rows[i], At: connection.validUntil})
 		case ConnectionRevoked:
 			if connection.status == SessionRevoked {
-				items = append(items, AttentionItem{Kind: AttentionConsentExpired, BankSession: &rows[i], At: connection.validUntil})
+				items = append(items, AttentionItem{Kind: AttentionConsentRevoked, BankSession: &rows[i], At: connection.validUntil})
 			}
 		}
 	}

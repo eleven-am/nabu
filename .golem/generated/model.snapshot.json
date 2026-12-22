@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "model_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "e4676562c683a8031316abfb35ee5bd2563de87c304d6cef5b69af8853aa9320",
-  "contractFingerprint": "d8a3da3a7a44bfb88cedf9e758129ece2deebb6347bdb677d0679c2aa8c51c4b",
-  "generationDigest": "c15d821e0578b0cdec8bdff95d7d142353af58d837fee837771be29b1a51ceb4",
+  "modelFingerprint": "4122584bc155d5542a58494123d0929dbf95ff1515db13cf61b03a99b950f59e",
+  "contractFingerprint": "d05eae24d9d6f63a0d7e82d5dfc5d309b0a9b0c7404929ec9e3f488a9f0bc81e",
+  "generationDigest": "6d83b765ab0648995cb1ab8d60bc8cb4c92968dc62208cad8f28dc2db3307096",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -1139,6 +1139,11 @@
             "id": "4dee414451c1a0b06106ceadfdab34f2",
             "goName": "AttentionConsentExpired",
             "wireValue": "consent_expired"
+          },
+          {
+            "id": "798defb99eb2fd950881e61c63ade735",
+            "goName": "AttentionConsentRevoked",
+            "wireValue": "consent_revoked"
           },
           {
             "id": "f65d6b1c16856bb2c3ed1cd36bfc4b85",

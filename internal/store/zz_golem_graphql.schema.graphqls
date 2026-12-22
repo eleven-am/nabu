@@ -73,6 +73,7 @@ enum AttentionKind {
   balance_gap
   consent_expired
   consent_expiring
+  consent_revoked
   sync_failed
   sync_partial
 }

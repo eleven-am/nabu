@@ -16,7 +16,7 @@ const (
 	returnedDebitDays     = 7
 	repaymentWindowMonths = 12
 	minTruncatedKeyLength = 4
-	pendingTwinDays       = 5
+	PendingTwinDays       = 5
 )
 
 func Group(ledger Ledger) []Event {
@@ -732,7 +732,7 @@ func (book *book) bookedLater(pending, j int) (int, bool) {
 	waiting, booked := book.records[pending], book.records[j]
 	gap := int(booked.EffectiveDate.Sub(waiting.EffectiveDate).Hours() / 24)
 	return gap, booked.Status == Booked && !book.facts[j].apart && booked.Direction == waiting.Direction &&
-		book.facts[pending].payee.sameOrTruncated(book.facts[j].payee) && gap >= 0 && gap <= pendingTwinDays && book.bookedOnLinkedAccount(pending, j)
+		book.facts[pending].payee.sameOrTruncated(book.facts[j].payee) && gap >= 0 && gap <= PendingTwinDays && book.bookedOnLinkedAccount(pending, j)
 }
 
 func (book *book) bookedOnLinkedAccount(pending, j int) bool {

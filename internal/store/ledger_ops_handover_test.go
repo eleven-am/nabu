@@ -76,3 +76,18 @@ func TestIngestRecordsCarriesWhatWasAttachedWhenTheBookedLineArrivesAfterThePend
 	booked := recordWithKey(t, storedRecords(t, fixture, fixture.accounts[0]), "ref:ER-B")
 	requireAnnotationsOn(t, fixture, tabID, booked.id)
 }
+
+func TestIngestRecordsCarriesWhatWasAttachedToALineBookedOnTheLastDayOfTheTwinWindow(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("ER-P", "", "PDNG", "CARTE COFFEE")))
+	tabID := annotate(t, fixture, recordWithKey(t, storedRecords(t, fixture, fixture.accounts[0]), "ref:ER-P").id)
+	ingestRecords(t, fixture, nil)
+	late := bankLine("ER-B", "", "BOOK", "CARTE COFFEE")
+	late.BookingDate = "2026-12-06"
+
+	ingestRecords(t, fixture, fetchedRecords(t, late))
+
+	booked := recordWithKey(t, storedRecords(t, fixture, fixture.accounts[0]), "ref:ER-B")
+	requireAnnotationsOn(t, fixture, tabID, booked.id)
+}

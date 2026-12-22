@@ -42,6 +42,8 @@ function sentenceFor(item: AttentionItem): AttentionView | null {
       return { text: `${bank} needs reconnecting soon`, to: '/accounts' }
     case 'consent_expired':
       return { text: `${bank} needs reconnecting`, to: '/accounts' }
+    case 'consent_revoked':
+      return { text: `${bank} ended the connection and needs reconnecting`, to: '/accounts' }
     case 'sync_failed':
       return { text: 'The last sync failed', to: '/accounts' }
     case 'sync_partial':

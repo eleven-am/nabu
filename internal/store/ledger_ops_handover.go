@@ -18,11 +18,15 @@ func handOverVanishedPendingLines(ctx context.Context, system System[Principal],
 		if err != nil || len(held) == 0 {
 			return err
 		}
+		possible, err := anyBookedCandidate(ctx, tx, userID, held)
+		if err != nil || !possible {
+			return err
+		}
 		book, err := loadLedgerBook(ctx, tx, userID)
 		if err != nil {
 			return err
 		}
-		successors := ledger.BookedSuccessors(book.input, held)
+		successors := ledger.BookedSuccessors(book.input, uuidTexts(held))
 		ids := uuidParser{}
 		for _, pending := range slices.Sorted(maps.Keys(successors)) {
 			handover := lineHandover{from: ids.parse(pending), to: ids.parse(successors[pending])}
@@ -37,7 +41,7 @@ func handOverVanishedPendingLines(ctx context.Context, system System[Principal],
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
-func vanishedPendingLinesHoldingUserData(ctx context.Context, tx *SystemTx[Principal], userID, accountID golem.UUID, fetch RecordFetch) ([]string, error) {
+func vanishedPendingLinesHoldingUserData(ctx context.Context, tx *SystemTx[Principal], userID, accountID golem.UUID, fetch RecordFetch) ([]golem.UUID, error) {
 	rows, err := tx.Records.FindMany(ctx,
 		Records.Where(golem.And(Records.AccountID.Eq(accountID), Records.Status.Eq(RecordPending), Records.GoneAt.IsNotNull(), fetch.covers())),
 		Records.Select(Records.ID),
@@ -81,11 +85,40 @@ func vanishedPendingLinesHoldingUserData(ctx context.Context, tx *SystemTx[Princ
 		}
 		holding[recordID] = true
 	}
-	var held []string
-	for _, id := range gone {
-		if holding[id] {
-			held = append(held, id.String())
-		}
+	return slices.DeleteFunc(gone, func(id golem.UUID) bool { return !holding[id] }), nil
+}
+
+func uuidTexts(ids []golem.UUID) []string {
+	texts := make([]string, len(ids))
+	for i, id := range ids {
+		texts[i] = id.String()
 	}
-	return held, nil
+	return texts
+}
+
+func anyBookedCandidate(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, pendingIDs []golem.UUID) (bool, error) {
+	rows, err := tx.Records.FindMany(ctx, Records.Where(Records.ID.In(pendingIDs...)),
+		Records.Select(Records.Amount, Records.Direction, Records.EffectiveDate))
+	if err != nil {
+		return false, err
+	}
+	candidates := make([]golem.Predicate[Record], len(rows))
+	for i, row := range rows {
+		fields := rowFields[Record]{row: row}
+		amount := required(&fields, Records.Amount)
+		direction := required(&fields, Records.Direction)
+		from := required(&fields, Records.EffectiveDate)
+		if fields.err != nil {
+			return false, fields.err
+		}
+		until, err := golem.DateFromTime(dayOf(from).AddDate(0, 0, ledger.PendingTwinDays))
+		if err != nil {
+			return false, err
+		}
+		candidates[i] = golem.And(Records.Amount.Eq(amount), Records.Direction.Eq(direction), Records.EffectiveDate.GTE(from), Records.EffectiveDate.LTE(until))
+	}
+	_, found, err := tx.Records.FindFirst(ctx,
+		Records.Where(golem.And(Records.UserID.Eq(userID), Records.Status.Eq(RecordBooked), golem.Or(candidates...))),
+		Records.Select(Records.ID))
+	return found, err
 }

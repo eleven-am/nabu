@@ -90,7 +90,10 @@ func storeRecordChunk(ctx context.Context, tx *SystemTx[Principal], userID, acco
 	}
 	var result recordChunkResult
 	for _, record := range chunk {
-		previous, found := stored.match(record)
+		previous, found, err := stored.match(record)
+		if err != nil {
+			return recordChunkResult{}, err
+		}
 		current := previous
 		switch {
 		case !found && rewordable && mayBeReworded(record):
@@ -136,46 +139,46 @@ type knownRecords struct {
 	claimed          map[golem.UUID]struct{}
 }
 
-func (records knownRecords) match(record banking.IdentifiedRecord) (knownRecord, bool) {
-	if known, found := records.matchByBankID(record); found {
-		return known, true
+func (records knownRecords) match(record banking.IdentifiedRecord) (knownRecord, bool, error) {
+	if known, found, err := records.matchByBankID(record); found || err != nil {
+		return known, found, err
 	}
 	if known, found := records.unclaimed(records.byIdentityKey[record.IdentityKey]); found {
-		return known, true
+		return known, true, nil
 	}
 	if _, _, keyedByFingerprint := banking.FingerprintOfKey(record.IdentityKey); keyedByFingerprint {
-		return knownRecord{}, false
+		return knownRecord{}, false, nil
 	}
 	for _, known := range records.byFingerprint[record.Fingerprint] {
 		if known, found := records.unclaimed(known); found {
-			return known, true
+			return known, true, nil
 		}
 	}
-	return knownRecord{}, false
+	return knownRecord{}, false, nil
 }
 
-func (records knownRecords) matchByBankID(record banking.IdentifiedRecord) (knownRecord, bool) {
+func (records knownRecords) matchByBankID(record banking.IdentifiedRecord) (knownRecord, bool, error) {
 	if record.EntryReference != "" {
 		if known, found := records.unclaimed(records.byEntryReference[record.EntryReference]); found {
-			return known, true
+			return known, true, nil
 		}
 	}
 	if record.TransactionID != "" {
 		if known, found := records.unclaimed(records.byTransactionID[record.TransactionID]); found && referencesAgree(known, record) {
-			return known, true
+			return known, true, nil
 		}
 	}
 	return records.matchByMovedID(record)
 }
 
-func (records knownRecords) matchByMovedID(record banking.IdentifiedRecord) (knownRecord, bool) {
+func (records knownRecords) matchByMovedID(record banking.IdentifiedRecord) (knownRecord, bool, error) {
 	facts, err := recordFactsOf(record)
 	if err != nil {
-		return knownRecord{}, false
+		return knownRecord{}, false, err
 	}
 	line, single := singleIDLineOf(record.EntryReference, record.TransactionID, facts)
 	if !single {
-		return knownRecord{}, false
+		return knownRecord{}, false, nil
 	}
 	otherField := records.byEntryReference
 	if line.inEntry {
@@ -183,10 +186,10 @@ func (records knownRecords) matchByMovedID(record banking.IdentifiedRecord) (kno
 	}
 	known, found := records.unclaimed(otherField[line.line.bankID])
 	if !found {
-		return knownRecord{}, false
+		return knownRecord{}, false, nil
 	}
 	stored, single := singleIDLineOf(known.entryReference, known.transactionID, known.facts)
-	return known, single && line.isSameLineWithItsIDMoved(stored)
+	return known, single && line.isSameLineWithItsIDMoved(stored), nil
 }
 
 func (records knownRecords) unclaimed(known knownRecord) (knownRecord, bool) {

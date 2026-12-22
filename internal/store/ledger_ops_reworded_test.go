@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/eleven-am/nabu/internal/store"
@@ -29,5 +30,20 @@ func TestIngestRecordsInsertsARewordedLineWhenItCouldBeEitherOfTwoStoredOnes(t *
 
 	if records := storedRecords(t, fixture, fixture.accounts[0]); result != (store.RecordIngest{Inserted: 1}) || len(records) != 3 {
 		t.Fatalf("ingest = %+v, records = %+v, want the line kept apart", result, records)
+	}
+}
+
+func TestIngestRecordsInsertsANewLineBesideAReturnedOneWithTheSameDatesAndAmount(t *testing.T) {
+	env := newSyncEnv(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "", "BOOK", "CARTE COFFEE")))
+	before := storedRecords(t, fixture, fixture.accounts[0])
+
+	result := ingestRecords(t, fixture, fetchedRecords(t, bankLine("", "", "BOOK", "CARTE COFFEE"), bankLine("", "", "BOOK", "CARTE TEA")))
+
+	records := storedRecords(t, fixture, fixture.accounts[0])
+	kept := slices.IndexFunc(records, func(record storedRecord) bool { return record.id == before[0].id })
+	if result != (store.RecordIngest{Inserted: 1}) || len(records) != 2 || kept == -1 || records[kept].remittance != "CARTE COFFEE" {
+		t.Fatalf("ingest = %+v, records = %+v, want the new line stored beside the returned one", result, records)
 	}
 }

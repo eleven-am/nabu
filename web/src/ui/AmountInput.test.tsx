@@ -37,4 +37,14 @@ describe('AmountInput', () => {
 
     expect(field().value).toBe('')
   })
+
+  it('filters on the whole amount while the decimals are being retyped', () => {
+    const commit = vi.fn()
+    render(<AmountInput label="Minimum amount" placeholder="Min" value="12.5" onCommit={commit} />)
+
+    fireEvent.change(field(), { target: { value: '12.' } })
+
+    expect(field().value).toBe('12.')
+    expect(commit).toHaveBeenLastCalledWith('12')
+  })
 })

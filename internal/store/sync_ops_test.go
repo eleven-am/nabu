@@ -1440,7 +1440,7 @@ func TestAnEndedBankSessionIsRevokedAndAsksForAReconnectInsteadOfBeingCalledAgai
 	if got := len(syncRunsOf(t, env, fixture.user)); got != runs {
 		t.Fatalf("a revoked session was scheduled again: %d runs, want %d", got, runs)
 	}
-	requireAttentionKinds(t, attentionOf(t, env, fixture.user), store.AttentionConsentExpired, store.AttentionSyncFailed)
+	requireAttentionKinds(t, attentionOf(t, env, fixture.user), store.AttentionConsentRevoked, store.AttentionSyncFailed)
 }
 
 func TestAPlainUnauthorizedFailsTheRunWithoutRevokingTheSession(t *testing.T) {

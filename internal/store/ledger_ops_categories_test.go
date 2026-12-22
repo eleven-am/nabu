@@ -25,3 +25,17 @@ func TestARefundListedBeforeItsPurchaseTakesTheManualCategory(t *testing.T) {
 		t.Fatalf("categories = %+v, want the purchase's manual choice on both", assigned)
 	}
 }
+
+func TestABookedEventTakesTheCategoryChosenOnItsFoldedPendingLine(t *testing.T) {
+	chosen := golem.UUID{1}
+	book := ledgerBook{
+		records: map[string]ledger.Record{"copy": {ID: "copy", Direction: ledger.Debit, CreditorName: "Bakery"}},
+		choices: categoryChoices{byRecord: map[string]golem.Null[golem.UUID]{"pending": {Value: chosen, Valid: true}}, byPayee: map[string]golem.UUID{}, builtins: map[string]golem.UUID{}},
+	}
+
+	assigned := book.categoriesOf([]ledger.Event{{Kind: ledger.Purchase, FaceRecordID: "copy", RecordIDs: []string{"copy", "pending"}}})
+
+	if assigned[0].id.Value != chosen || assigned[0].reason != CategoryReasonManual {
+		t.Fatalf("category = %+v, want the choice made on the pending line", assigned[0])
+	}
+}

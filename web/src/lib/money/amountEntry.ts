@@ -7,6 +7,6 @@ export type TypedAmount = { kind: 'refused' } | { kind: 'partial' } | { kind: 'c
 export function readTypedAmount(typed: string): TypedAmount {
   if (!partialAmount.test(typed)) return { kind: 'refused' }
   if (typed === '') return { kind: 'cleared' }
-  const amount = typed.replace(',', '.')
+  const amount = typed.replace(',', '.').replace(/\.$/, '')
   return amountPattern.test(amount) ? { kind: 'amount', amount } : { kind: 'partial' }
 }

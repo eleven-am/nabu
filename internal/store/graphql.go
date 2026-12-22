@@ -43,6 +43,7 @@ type AttentionKind string
 const (
 	AttentionConsentExpiring  AttentionKind = "consent_expiring"
 	AttentionConsentExpired   AttentionKind = "consent_expired"
+	AttentionConsentRevoked   AttentionKind = "consent_revoked"
 	AttentionSyncFailed       AttentionKind = "sync_failed"
 	AttentionSyncPartial      AttentionKind = "sync_partial"
 	AttentionCurrencyUnusable AttentionKind = "account_currency_unusable"
@@ -53,6 +54,7 @@ func (AttentionKind) GolemEnum() golem.EnumSpec[AttentionKind] {
 	return golem.DefineEnum(
 		golem.EnumValue(AttentionConsentExpiring, golem.GraphQLValue("consent_expiring")),
 		golem.EnumValue(AttentionConsentExpired, golem.GraphQLValue("consent_expired")),
+		golem.EnumValue(AttentionConsentRevoked, golem.GraphQLValue("consent_revoked")),
 		golem.EnumValue(AttentionSyncFailed, golem.GraphQLValue("sync_failed")),
 		golem.EnumValue(AttentionSyncPartial, golem.GraphQLValue("sync_partial")),
 		golem.EnumValue(AttentionCurrencyUnusable, golem.GraphQLValue("account_currency_unusable")),
