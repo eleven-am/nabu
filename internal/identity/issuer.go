@@ -18,6 +18,10 @@ const (
 	insecureScheme = "http://"
 )
 
+// Errors reported by the identity provider. ErrUnavailable means the provider's
+// signing keys could not be fetched, ErrStateMismatch means a sign-in callback does not
+// match the sign-in that started it, and ErrProviderDenied means the provider refused
+// the sign-in itself.
 var (
 	ErrUnavailable    = isis.ErrKeysUnavailable
 	ErrStateMismatch  = isis.ErrStateMismatch

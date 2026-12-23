@@ -8,20 +8,28 @@ import (
 	"time"
 )
 
+// AuthMode selects how requests to nabu are authenticated.
 type AuthMode string
 
 const (
+	// AuthBuiltin uses nabu's own accounts.
 	AuthBuiltin AuthMode = "builtin"
-	AuthOIDC    AuthMode = "oidc"
-	AuthProxy   AuthMode = "proxy"
+	// AuthOIDC signs users in through an OpenID Connect provider.
+	AuthOIDC AuthMode = "oidc"
+	// AuthProxy trusts a reverse proxy that authenticates requests.
+	AuthProxy AuthMode = "proxy"
 )
 
 var authModes = []string{string(AuthBuiltin), string(AuthOIDC), string(AuthProxy)}
 
+// AuthProfile selects which family of identity provider behaviour nabu expects.
 type AuthProfile string
 
 const (
-	ProfileIsis     AuthProfile = "isis"
+	// ProfileIsis is the isis identity provider, whose token formats and claims are fixed.
+	ProfileIsis AuthProfile = "isis"
+	// ProfileStandard is a standards-based provider whose formats and claims are
+	// configurable.
 	ProfileStandard AuthProfile = "standard"
 )
 
@@ -67,6 +75,11 @@ const (
 	openIDScope             = "openid"
 )
 
+// Auth holds the authentication settings: the mode and profile, the groups that grant
+// access and administration, and the scopes required for read and write access. The
+// remaining fields depend on the mode: SignInURL is set only for AuthOIDC, SignOutURL
+// only for the proxy mode and AuthOIDC, ProviderName only for AuthOIDC, and
+// ExternalIssuer and SessionMaxAge only for AuthOIDC.
 type Auth struct {
 	Mode          AuthMode
 	Profile       AuthProfile
@@ -82,10 +95,15 @@ type Auth struct {
 	SessionMaxAge  time.Duration
 }
 
+// Builtin reports whether nabu manages its own accounts.
 func (a Auth) Builtin() bool {
 	return a.Mode == AuthBuiltin
 }
 
+// Proxy holds the settings for AuthProxy: the header carrying the signed assertion,
+// the issuer and audience it must have, its token type, the path to the groups claim,
+// the authorization server advertised to clients, and how long a socket connection
+// stays authenticated.
 type Proxy struct {
 	AssertionHeader     string
 	Issuer              string
@@ -155,6 +173,10 @@ func (r *reader) groupsPath(profile AuthProfile, key string) []string {
 	return path
 }
 
+// OIDC holds the settings for AuthOIDC: the provider's issuer, this application's
+// client credentials and redirect address, the scopes requested, the path to the groups
+// claim, and the access token types accepted. An empty ClientSecret makes it a public
+// client.
 type OIDC struct {
 	Issuer       string
 	ClientID     string
