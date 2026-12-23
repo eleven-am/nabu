@@ -11,6 +11,12 @@ import (
 
 const sessionTransitionPage = 500
 
+// TransitionSessionExpiry runs the periodic bank-session expiry pass for the System in
+// one transaction. Active sessions past their validity are marked expired, and
+// sessions inside the warning window that are their bank's current connection are
+// marked warned. Each transition enqueues a notification, deduplicated per session,
+// only for administrator owners and only when notifications are enabled. At most 500
+// sessions of each kind are handled per run.
 func TransitionSessionExpiry(ctx context.Context, system System[Principal], deps Dependencies) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		now := deps.Now()
@@ -25,6 +31,8 @@ func TransitionSessionExpiry(ctx context.Context, system System[Principal], deps
 	})
 }
 
+// expireLapsedSessions marks active sessions whose validity has passed as expired and
+// enqueues an operator notice for each.
 func expireLapsedSessions(ctx context.Context, tx *SystemTx[Principal], notices operatorNotices, now time.Time) error {
 	lapsed, err := tx.BankSessions.FindMany(ctx,
 		BankSessions.Where(lapsedActiveSession(now)),
@@ -55,6 +63,8 @@ func expireLapsedSessions(ctx context.Context, tx *SystemTx[Principal], notices 
 	return nil
 }
 
+// revokeSession marks the session revoked and ends its validity now, when it is still
+// active.
 func revokeSession(ctx context.Context, system System[Principal], deps Dependencies, sessionID golem.UUID) error {
 	_, err := system.BankSessions.UpdateMany(ctx,
 		BankSessions.ID.Eq(sessionID).And(BankSessions.Status.Eq(SessionActive)),
@@ -63,6 +73,8 @@ func revokeSession(ctx context.Context, system System[Principal], deps Dependenc
 	return err
 }
 
+// warnExpiringSessions stamps each not-yet-warned session that is about to expire and
+// is current for its bank, and enqueues an operator notice for it.
 func warnExpiringSessions(ctx context.Context, tx *SystemTx[Principal], deps Dependencies, notices operatorNotices, now time.Time) error {
 	expiring, err := tx.BankSessions.FindMany(ctx,
 		BankSessions.Where(expiringSession(now, deps.Policy.ConsentWarnWindow).And(BankSessions.ExpiryWarnedAt.IsNull())),
@@ -104,6 +116,8 @@ func warnExpiringSessions(ctx context.Context, tx *SystemTx[Principal], deps Dep
 	return nil
 }
 
+// currentsAmongOwnersOf determines which session is the current connection of each bank
+// for the owners of the given sessions.
 func currentsAmongOwnersOf(ctx context.Context, tx *SystemTx[Principal], sessions []golem.Row[BankSession], now time.Time) (bankCurrents, error) {
 	owners := make([]golem.UUID, 0, len(sessions))
 	for _, session := range sessions {
@@ -120,12 +134,14 @@ func currentsAmongOwnersOf(ctx context.Context, tx *SystemTx[Principal], session
 	return currentOfEachBank(connections, now), nil
 }
 
+// sessionSubject is the identity of a bank session: id, owner and bank name.
 type sessionSubject struct {
 	id    golem.UUID
 	owner golem.UUID
 	bank  string
 }
 
+// sessionSubjectOf reads a session's id, owner and bank name from a row.
 func sessionSubjectOf(session golem.Row[BankSession]) (sessionSubject, error) {
 	id, ok := golem.Value(session, BankSessions.ID).Get()
 	if !ok {
@@ -142,15 +158,19 @@ func sessionSubjectOf(session golem.Row[BankSession]) (sessionSubject, error) {
 	return sessionSubject{id: id, owner: owner, bank: bank}, nil
 }
 
+// errSessionFieldMissing reports a session row missing a selected column.
 func errSessionFieldMissing(field string) error {
 	return fmt.Errorf("bank session row does not carry %s", field)
 }
 
+// operatorNotices delivers notifications to administrators only.
 type operatorNotices struct {
 	deps      Dependencies
 	operators map[golem.UUID]struct{}
 }
 
+// operatorNoticesOf loads the administrator ids; with notifications disabled the set
+// stays empty.
 func operatorNoticesOf(ctx context.Context, tx *SystemTx[Principal], deps Dependencies) (operatorNotices, error) {
 	notices := operatorNotices{deps: deps, operators: map[golem.UUID]struct{}{}}
 	if !deps.Notifications {
@@ -170,6 +190,8 @@ func operatorNoticesOf(ctx context.Context, tx *SystemTx[Principal], deps Depend
 	return notices, nil
 }
 
+// enqueue queues the notification for the owner when the owner is an administrator,
+// de-duplicating on the key; otherwise it does nothing.
 func (n operatorNotices) enqueue(ctx context.Context, tx *SystemTx[Principal], owner golem.UUID, payload NotifyPayload, dedupeKey string) error {
 	if _, operator := n.operators[owner]; !operator {
 		return nil

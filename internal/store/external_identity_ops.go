@@ -15,10 +15,16 @@ import (
 	"github.com/eleven-am/nabu/internal/config"
 )
 
+// ExternalSurface names the entry point an external identity signs in through. It
+// decides whether an assertion without scopes is accepted.
 type ExternalSurface string
 
 const (
+	// SurfaceAPI is the HTTP/GraphQL API surface; an unscoped assertion is granted
+	// read-write here.
 	SurfaceAPI ExternalSurface = "api"
+	// SurfaceMCP is the MCP surface; an assertion must carry the configured read or
+	// write scope.
 	SurfaceMCP ExternalSurface = "mcp"
 )
 
@@ -29,10 +35,22 @@ const (
 )
 
 var (
-	ErrExternalAccessDenied    = errors.New("external identity is not permitted to use nabu")
+	// ErrExternalAccessDenied wraps every refusal of an external identity: missing
+	// issuer or subject, a service identity, a missing required group, no granted scope,
+	// no usable email (SignInExternal only), an email linked to another identity, or no
+	// free username.
+	ErrExternalAccessDenied = errors.New("external identity is not permitted to use nabu")
+	// ErrExternalIdentityUnknown is returned by SignInKnownExternal when no user is linked
+	// to the identity.
 	ErrExternalIdentityUnknown = errors.New("external identity has not signed in to nabu")
 )
 
+// ExternalIdentity is the verified assertion about a person or service from the
+// external identity provider: who they are (Issuer and Subject), their email and
+// whether it is verified, display name, group memberships (GroupsStated says whether
+// the assertion listed groups at all), granted scopes (Unscoped marks an assertion
+// that carries no scopes), whether it is a Machine identity, and when it stops being
+// valid.
 type ExternalIdentity struct {
 	Issuer        string
 	Subject       string
@@ -47,10 +65,13 @@ type ExternalIdentity struct {
 	ValidUntil    time.Time
 }
 
+// denyExternal builds an ErrExternalAccessDenied with a formatted reason.
 func denyExternal(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrExternalAccessDenied, fmt.Sprintf(format, args...))
 }
 
+// externalAdmission is the outcome of admitting an identity: the scope it may use and
+// the role the configured groups assign, if any.
 type externalAdmission struct {
 	identity       ExternalIdentity
 	scope          Scope
@@ -58,11 +79,25 @@ type externalAdmission struct {
 	roleConfigured bool
 }
 
+// externalSignIn is an admission plus the identity's normalised email.
 type externalSignIn struct {
 	externalAdmission
 	email string
 }
 
+// SignInExternal admits an external identity and returns the Principal for its nabu
+// user, creating or linking the user when needed. It is called by the System
+// after the assertion was verified.
+//
+// In one transaction it finds the user linked to the issuer and subject; failing that,
+// for a verified email it adopts an existing unlinked user with that email. It then
+// links the identity, adopts a verified email when free, and applies the group-assigned
+// role. An unknown identity gets a new user with no password; its role comes from the
+// groups, else admin for the very first user and member afterwards.
+//
+// It fails with ErrExternalAccessDenied when the identity is not admitted or its email
+// belongs to an account linked to a different identity, and with a golem conflict
+// error when the transaction keeps conflicting.
 func SignInExternal(ctx context.Context, system System[Principal], deps Dependencies, identity ExternalIdentity, surface ExternalSurface) (Principal, error) {
 	admission, err := admitExternal(deps.Auth, identity, surface)
 	if err != nil {
@@ -85,6 +120,12 @@ func SignInExternal(ctx context.Context, system System[Principal], deps Dependen
 	return admission.principal(userID), nil
 }
 
+// SignInKnownExternal admits an external identity that must already be linked to a
+// user and returns that user's Principal. It never creates or links users; it only
+// reapplies the group-assigned role when the assertion stated groups.
+//
+// It fails with ErrExternalAccessDenied when the identity is not admitted and with
+// ErrExternalIdentityUnknown when no user is linked to it.
 func SignInKnownExternal(ctx context.Context, system System[Principal], deps Dependencies, identity ExternalIdentity, surface ExternalSurface) (Principal, error) {
 	admission, err := admitExternal(deps.Auth, identity, surface)
 	if err != nil {
@@ -108,6 +149,9 @@ func SignInKnownExternal(ctx context.Context, system System[Principal], deps Dep
 	return admission.principal(userID), nil
 }
 
+// admitExternal decides whether an identity may sign in on a surface: it must be
+// eligible, hold any required group, and carry a scope. It returns the scope and the
+// configured role, or ErrExternalAccessDenied.
 func admitExternal(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (externalAdmission, error) {
 	scope, err := externalScope(auth, identity, surface)
 	if err != nil {
@@ -123,10 +167,14 @@ func admitExternal(auth config.Auth, identity ExternalIdentity, surface External
 	return externalAdmission{identity: identity, scope: scope, role: role, roleConfigured: roleConfigured}, nil
 }
 
+// principal builds the external-credential Principal for a user under the admitted scope.
 func (a externalAdmission) principal(userID golem.UUID) Principal {
 	return Principal{UserID: userID, Scope: a.scope, Authenticated: true, Credential: CredentialExternal}
 }
 
+// roleChanges returns the update that moves a user from its current role to the
+// group-assigned role, or nil when no role is configured, groups were not stated, or
+// the role already matches.
 func (a externalAdmission) roleChanges(current Role) []golem.UpdateValue[User] {
 	if !a.roleConfigured || !a.identity.GroupsStated || current == a.role {
 		return nil
@@ -134,6 +182,9 @@ func (a externalAdmission) roleChanges(current Role) []golem.UpdateValue[User] {
 	return []golem.UpdateValue[User]{Users.System().Role.Set(a.role)}
 }
 
+// externalScope maps the assertion's scopes to an access scope: the write scope gives
+// read-write, the read scope gives read, and an unscoped assertion on the API surface
+// gives read-write. Anything else is denied.
 func externalScope(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (Scope, error) {
 	switch {
 	case slices.Contains(identity.Scopes, auth.WriteScope):
@@ -147,6 +198,8 @@ func externalScope(auth config.Auth, identity ExternalIdentity, surface External
 	}
 }
 
+// assignedRole returns the role the identity's groups assign (admin inside the admin
+// group, member otherwise) and whether any admin group is configured at all.
 func assignedRole(auth config.Auth, identity ExternalIdentity) (Role, bool) {
 	switch {
 	case auth.AdminGroup == "":
@@ -158,6 +211,7 @@ func assignedRole(auth config.Auth, identity ExternalIdentity) (Role, bool) {
 	}
 }
 
+// requireEligible rejects identities without issuer and subject and service identities.
 func requireEligible(identity ExternalIdentity) error {
 	if identity.Issuer == "" || identity.Subject == "" {
 		return denyExternal("the identity has no issuer and subject")
@@ -168,6 +222,8 @@ func requireEligible(identity ExternalIdentity) error {
 	return nil
 }
 
+// requireRequiredGroup rejects an identity outside the configured required group, when
+// one is configured.
 func requireRequiredGroup(auth config.Auth, identity ExternalIdentity) error {
 	if auth.RequiredGroup != "" && !slices.Contains(identity.Groups, auth.RequiredGroup) {
 		return denyExternal("the identity is not in group %q", auth.RequiredGroup)
@@ -175,6 +231,10 @@ func requireRequiredGroup(auth config.Auth, identity ExternalIdentity) error {
 	return nil
 }
 
+// StartExternalBrowserSession issues a browser session token for a user who has just
+// signed in externally. It reads the user's current credential version, so a later
+// sign-out-everywhere invalidates the token. It fails with ErrCredentialRejected
+// when the user does not exist.
 func StartExternalBrowserSession(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID) (AccessToken, error) {
 	user, found, err := system.Users.FindFirst(ctx, Users.Where(Users.ID.Eq(userID)), Users.Select(Users.CredentialVersion))
 	if err != nil {
@@ -187,6 +247,7 @@ func StartExternalBrowserSession(ctx context.Context, system System[Principal], 
 	return issueExternalSessionToken(deps, userID, version, deps.Now())
 }
 
+// externalUser is the part of a user row that external sign-in needs.
 type externalUser struct {
 	id          golem.UUID
 	email       string
@@ -194,6 +255,9 @@ type externalUser struct {
 	hasIdentity bool
 }
 
+// resolveExternalUser finds the user for a sign-in or creates one, inside the caller's
+// transaction. Lookup is by linked identity, then by verified email; an email held by
+// a user already linked to another identity is denied.
 func resolveExternalUser(ctx context.Context, tx *SystemTx[Principal], signIn externalSignIn) (golem.UUID, error) {
 	identity := signIn.identity
 	user, found, err := findExternalUser(ctx, tx, linkedTo(identity))
@@ -215,10 +279,13 @@ func resolveExternalUser(ctx context.Context, tx *SystemTx[Principal], signIn ex
 	return user.id, syncExternalUser(ctx, tx, user, signIn)
 }
 
+// linkedTo matches the user linked to the identity's issuer and subject.
 func linkedTo(identity ExternalIdentity) golem.Predicate[User] {
 	return Users.ExternalIssuer.Eq(identity.Issuer).And(Users.ExternalSubject.Eq(identity.Subject))
 }
 
+// findExternalUser returns the first user matching the predicate, with its id, email,
+// role and whether it is linked to an external identity.
 func findExternalUser(ctx context.Context, tx *SystemTx[Principal], matches golem.Predicate[User]) (externalUser, bool, error) {
 	row, found, err := tx.Users.FindFirst(ctx, Users.Where(matches),
 		Users.Select(Users.ID, Users.Email, Users.Role, Users.ExternalSubject))
@@ -233,6 +300,9 @@ func findExternalUser(ctx context.Context, tx *SystemTx[Principal], matches gole
 	return user, true, nil
 }
 
+// syncExternalUser brings an existing user up to date with the identity: it links an
+// unlinked user, adopts the verified email when no other user holds it, and applies
+// the role change.
 func syncExternalUser(ctx context.Context, tx *SystemTx[Principal], user externalUser, signIn externalSignIn) error {
 	changes := []golem.UpdateValue[User]{}
 	if !user.hasIdentity {
@@ -252,6 +322,7 @@ func syncExternalUser(ctx context.Context, tx *SystemTx[Principal], user externa
 	return updateExternalUser(ctx, tx, user.id, append(changes, signIn.roleChanges(user.role)...))
 }
 
+// updateExternalUser applies the changes to the user; with none it does nothing.
 func updateExternalUser(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, changes []golem.UpdateValue[User]) error {
 	if len(changes) == 0 {
 		return nil
@@ -260,11 +331,15 @@ func updateExternalUser(ctx context.Context, tx *SystemTx[Principal], userID gol
 	return err
 }
 
+// emailAvailable reports whether the email is unused or held by the given user.
 func emailAvailable(ctx context.Context, tx *SystemTx[Principal], email string, except golem.UUID) (bool, error) {
 	holder, held, err := emailHolder(ctx, tx.Users, email)
 	return err == nil && (!held || holder == except), err
 }
 
+// createExternalUser creates a passwordless user linked to the identity with a derived
+// username and the resolved role, storing the email only when verified. It returns a
+// denial when that email is already taken.
 func createExternalUser(ctx context.Context, tx *SystemTx[Principal], signIn externalSignIn) (golem.UUID, error) {
 	username, err := availableExternalUsername(ctx, tx, signIn.identity)
 	if err != nil {
@@ -294,6 +369,8 @@ func createExternalUser(ctx context.Context, tx *SystemTx[Principal], signIn ext
 	return createdUserID(ctx, tx, row, err)
 }
 
+// newExternalUserRole returns the group-assigned role when configured; otherwise admin
+// for the first user ever created and member for all later ones.
 func newExternalUserRole(ctx context.Context, tx *SystemTx[Principal], signIn externalSignIn) (Role, error) {
 	if signIn.roleConfigured {
 		return signIn.role, nil
@@ -305,6 +382,8 @@ func newExternalUserRole(ctx context.Context, tx *SystemTx[Principal], signIn ex
 	return RoleAdmin, nil
 }
 
+// availableExternalUsername returns the derived username, or that name with a short
+// hash of the identity as suffix when taken; if both are taken it denies the sign-in.
 func availableExternalUsername(ctx context.Context, tx *SystemTx[Principal], identity ExternalIdentity) (string, error) {
 	base := externalUsernameBase(identity)
 	digest := sha256.Sum256([]byte(identity.Issuer + "\x00" + identity.Subject))
@@ -321,6 +400,8 @@ func availableExternalUsername(ctx context.Context, tx *SystemTx[Principal], ide
 	return "", denyExternal("no free username could be derived for the identity")
 }
 
+// externalUsernameBase derives a username from the email's local part, else the display
+// name, else "user".
 func externalUsernameBase(identity ExternalIdentity) string {
 	local, _, _ := strings.Cut(identity.Email, "@")
 	for _, source := range []string{local, identity.Name} {
@@ -331,6 +412,8 @@ func externalUsernameBase(identity ExternalIdentity) string {
 	return externalUsernameFallback
 }
 
+// sanitizedUsername lowercases the text, keeps letters, digits, dot, underscore and
+// hyphen, turns spaces and plus into hyphens, and drops everything else.
 func sanitizedUsername(raw string) string {
 	var out strings.Builder
 	for _, r := range strings.ToLower(strings.TrimSpace(raw)) {
@@ -344,6 +427,7 @@ func sanitizedUsername(raw string) string {
 	return out.String()
 }
 
+// truncatedUsername cuts the name so that it plus reserved bytes fits the username limit.
 func truncatedUsername(name string, reserved int) string {
 	const maxUsernameBytes = 64
 	limit := maxUsernameBytes - reserved
