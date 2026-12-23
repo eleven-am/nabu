@@ -21,6 +21,9 @@ const (
 	ledgerDeleteBatch = 100
 )
 
+// LedgerRegroup counts what a regroup of the ledger changed: events inserted,
+// updated, removed and relinked to other records, and bank lines merged because
+// their bank ID moved.
 type LedgerRegroup struct {
 	Inserted int32
 	Updated  int32
@@ -29,10 +32,13 @@ type LedgerRegroup struct {
 	Merged   int32
 }
 
+// Written counts the event writes of the regroup: inserted, updated, removed and
+// relinked. Merged is not part of it.
 func (r LedgerRegroup) Written() int32 {
 	return r.Inserted + r.Updated + r.Removed + r.Relinked
 }
 
+// add accumulates the write counts of another regroup. Merged is not added.
 func (r *LedgerRegroup) add(other LedgerRegroup) {
 	r.Inserted += other.Inserted
 	r.Updated += other.Updated
@@ -40,6 +46,8 @@ func (r *LedgerRegroup) add(other LedgerRegroup) {
 	r.Relinked += other.Relinked
 }
 
+// payeeKeyChanges says whether a regroup carries payee decisions over to payees
+// whose key changed.
 type payeeKeyChanges int
 
 const (
@@ -47,10 +55,18 @@ const (
 	followPayeeKeyChanges
 )
 
+// RegroupLedger recomputes the events of one user's ledger from their bank lines,
+// corrections and payee rules, and writes the difference: events inserted,
+// updated, removed and relinked. It then reconciles the user's recurring series.
+// The system calls it; it is serialised per user within the process, and it does
+// not follow payee key changes. It returns the counts of writes and the first
+// failure.
 func RegroupLedger(ctx context.Context, system System[Principal], userID golem.UUID) (LedgerRegroup, error) {
 	return regroupLedger(ctx, system, userID, leavePayeeKeyChanges)
 }
 
+// regroupLedger plans the regroup in one transaction, writes it, then reconciles
+// recurring series, all under the user's ledger lock.
 func regroupLedger(ctx context.Context, system System[Principal], userID golem.UUID, keyChanges payeeKeyChanges) (LedgerRegroup, error) {
 	unlock := lockLedgerOf(userID)
 	defer unlock()
@@ -74,6 +90,9 @@ func regroupLedger(ctx context.Context, system System[Principal], userID golem.U
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
+// planRegroup computes the events the ledger should hold and how they map onto
+// the stored ones. When asked to follow payee key changes, it first carries the
+// user's payee decisions over to the new keys and plans again.
 func planRegroup(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, keyChanges payeeKeyChanges) (regroupPlan, payeeKeysFollowed, error) {
 	stored, err := storedEventsOf(ctx, tx, userID)
 	if err != nil {
@@ -98,6 +117,7 @@ func planRegroup(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID
 	return regroupPlan{userID: userID, planned: planned, assignment: assignStoredEvents(planned, stored), links: book.links}, followed, nil
 }
 
+// plannedLedger loads the user's ledger and groups it into events.
 func plannedLedger(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) (ledgerBook, []plannedEvent, error) {
 	book, err := loadLedgerBook(ctx, tx, userID)
 	if err != nil {
@@ -107,6 +127,8 @@ func plannedLedger(ctx context.Context, tx *SystemTx[Principal], userID golem.UU
 	return book, planned, err
 }
 
+// enqueueRegroup queues a regroup job for the user through the transaction, so it
+// is queued only if the transaction commits.
 func enqueueRegroup(ctx context.Context, tx jobEnqueuer, userID golem.UUID) error {
 	deps, err := installed()
 	if err != nil {
@@ -120,6 +142,8 @@ func enqueueRegroup(ctx context.Context, tx jobEnqueuer, userID golem.UUID) erro
 	return err
 }
 
+// reportCommittedRecountFailure logs, when err is not nil, that a change was
+// saved but the immediate regroup failed and the queued job will finish it.
 func reportCommittedRecountFailure(ctx context.Context, deps Dependencies, operation string, userID golem.UUID, err error) {
 	if err == nil {
 		return
@@ -128,6 +152,9 @@ func reportCommittedRecountFailure(ctx context.Context, deps Dependencies, opera
 		"operation", operation, "user_id", userID.String(), "error", err.Error())
 }
 
+// RunRegroup is the queue handler of the regroup job: it regroups the ledger of
+// the user in the payload. An invalid user ID fails terminally, without retries;
+// other failures are returned for retry.
 func RunRegroup(ctx context.Context, system System[Principal], job queue.Job[RegroupPayload]) error {
 	userID, err := golem.ParseUUID(job.Payload.UserID)
 	if err != nil {
@@ -139,6 +166,8 @@ func RunRegroup(ctx context.Context, system System[Principal], job queue.Job[Reg
 
 var ledgerLocks sync.Map
 
+// lockLedgerOf takes the in-process lock of one user's ledger and returns the
+// function that releases it.
 func lockLedgerOf(userID golem.UUID) func() {
 	lock, _ := ledgerLocks.LoadOrStore(userID, &sync.Mutex{})
 	mutex := lock.(*sync.Mutex)
@@ -146,6 +175,11 @@ func lockLedgerOf(userID golem.UUID) func() {
 	return mutex.Unlock
 }
 
+// RegroupEveryUser repairs the ledger of every user: it merges bank lines stored
+// twice under a moved bank ID, merges payees and regroups, following payee key
+// changes. The system calls it. A failure for one user is recorded and the
+// others still run; it returns the number of users, the combined counts and all
+// failures joined.
 func RegroupEveryUser(ctx context.Context, system System[Principal]) (int, LedgerRegroup, error) {
 	users, err := allUserIDs(ctx, system)
 	if err != nil {
@@ -169,6 +203,8 @@ func RegroupEveryUser(ctx context.Context, system System[Principal]) (int, Ledge
 	return len(users), total, errors.Join(failures...)
 }
 
+// ledgerBook is one user's ledger as loaded for a regroup: the ledger input and
+// the lookups needed to turn grouped events back into rows.
 type ledgerBook struct {
 	input         ledger.Ledger
 	accounts      map[string]ledger.Account
@@ -179,12 +215,16 @@ type ledgerBook struct {
 	profiles      merchantProfiles
 }
 
+// categoryChoices holds the categories the user chose, per bank line and per
+// payee, and the IDs of the built-in categories.
 type categoryChoices struct {
 	byRecord map[string]golem.Null[golem.UUID]
 	byPayee  map[string]golem.UUID
 	builtins map[string]golem.UUID
 }
 
+// loadLedgerBook reads a user's accounts, bank lines, corrections, payee rules
+// and payee identities into a ledgerBook.
 func loadLedgerBook(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) (ledgerBook, error) {
 	book := ledgerBook{
 		accounts:      map[string]ledger.Account{},
@@ -236,6 +276,8 @@ type bankSessionReader interface {
 	FindMany(ctx context.Context, options ...golem.ReadOption[BankSession]) ([]golem.Row[BankSession], error)
 }
 
+// ledgerAccountsOf reads a user's accounts as the ledger sees them, with their
+// bank names.
 func ledgerAccountsOf(ctx context.Context, accounts accountReader, sessions bankSessionReader, userID golem.UUID) ([]ledger.Account, error) {
 	banks, err := bankNamesOf(ctx, sessions, userID)
 	if err != nil {
@@ -268,6 +310,8 @@ func ledgerAccountsOf(ctx context.Context, accounts accountReader, sessions bank
 	return ledgerAccounts, nil
 }
 
+// holderNamesOf finds the account holder's names: those that look like a person's
+// name and appear on accounts at two or more banks.
 func holderNamesOf(accounts []ledger.Account) []ledger.PersonName {
 	accountNames := make([]ledger.PersonName, len(accounts))
 	for n, account := range accounts {
@@ -302,6 +346,8 @@ func (book *ledgerBook) loadRecords(ctx context.Context, tx *SystemTx[Principal]
 	})
 }
 
+// forEachLedgerRecord reads all of a user's bank lines page by page and passes
+// each to handle.
 func forEachLedgerRecord(ctx context.Context, records recordReader, userID golem.UUID, handle func(loadedRecord)) error {
 	return forEachPage(
 		ledgerPageSize,
@@ -340,6 +386,8 @@ type loadedRecord struct {
 	eventID      golem.Null[golem.UUID]
 }
 
+// loadedRecordOf reads a bank line selected with ledgerRecordColumns, returning
+// errIncompleteRow or the parse error of an amount.
 func loadedRecordOf(row golem.Row[Record]) (loadedRecord, error) {
 	fields := rowFields[Record]{row: row}
 	id := required(&fields, Records.ID)
@@ -397,6 +445,8 @@ type userCorrections struct {
 	categories map[string]golem.Null[golem.UUID]
 }
 
+// correctionsOf reads a user's corrections in the order they were made. Category
+// corrections are kept apart from those the ledger groups by.
 func correctionsOf(ctx context.Context, reader correctionReader, userID golem.UUID) (userCorrections, error) {
 	rows, err := reader.FindMany(ctx, Corrections.Where(Corrections.UserID.Eq(userID)),
 		Corrections.OrderBy(Corrections.CreatedAt.Asc(), Corrections.ID.Asc()),
@@ -512,6 +562,7 @@ func optional[M, V any](fields *rowFields[M], field golem.ScalarColumn[M, V]) go
 	return value
 }
 
+// bankNamesOf maps a user's bank session IDs to bank names.
 func bankNamesOf(ctx context.Context, sessions bankSessionReader, userID golem.UUID) (map[golem.UUID]string, error) {
 	rows, err := sessions.FindMany(ctx, BankSessions.Where(BankSessions.UserID.Eq(userID)), BankSessions.Select(BankSessions.ID, BankSessions.AspspName))
 	if err != nil {

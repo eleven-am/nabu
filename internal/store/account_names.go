@@ -15,6 +15,9 @@ const (
 	ibanTailLength     = 4
 )
 
+// AccountName is how one account is shown to its owner: the label that tells
+// the owner's accounts apart, the bank it belongs to, and the masked end of its
+// IBAN.
 type AccountName struct {
 	DisplayName string
 	Bank        string
@@ -61,6 +64,9 @@ func ibanTailOf(iban string) string {
 	return "•• " + iban[max(0, len(iban)-ibanTailLength):]
 }
 
+// accountNamesOf names the accounts of one owner. A bank holding several
+// non-savings currencies adds the currency to its accounts' labels, and any
+// labels still shared by several accounts gain the IBAN tail to tell them apart.
 func accountNamesOf(accounts []namedAccount, bankOfSession map[golem.UUID]string) map[golem.UUID]AccountName {
 	currenciesOfBank := map[string][]string{}
 	for _, account := range accounts {
@@ -86,6 +92,9 @@ func accountNamesOf(accounts []namedAccount, bankOfSession map[golem.UUID]string
 	return names
 }
 
+// baseAccountName builds the label of an account before duplicates are
+// resolved, from the bank name and the account type, adding the currency when the
+// owner holds several currencies at that bank.
 func baseAccountName(account namedAccount, bank string, bankHoldsSeveralCurrencies bool) string {
 	switch {
 	case account.accountType == cardAccountType:
@@ -99,6 +108,8 @@ func baseAccountName(account namedAccount, bank string, bankHoldsSeveralCurrenci
 	}
 }
 
+// accountNamesOfOwners names every account of the given owners. It returns an
+// empty map for no owners.
 func accountNamesOfOwners(ctx context.Context, accounts accountReader, sessions bankSessionReader, owners []golem.UUID) (map[golem.UUID]AccountName, error) {
 	if len(owners) == 0 {
 		return map[golem.UUID]AccountName{}, nil
@@ -106,6 +117,9 @@ func accountNamesOfOwners(ctx context.Context, accounts accountReader, sessions 
 	return accountNamesWhere(ctx, accounts, sessions, Accounts.UserID.In(owners...), BankSessions.UserID.In(owners...))
 }
 
+// accountNamesWhere reads the bank sessions and accounts matching the given
+// predicates through the given readers and names the accounts, one owner at a
+// time. It returns errIncompleteRow when a selected column is missing.
 func accountNamesWhere(ctx context.Context, accounts accountReader, sessions bankSessionReader, accountsOf golem.Predicate[Account], sessionsOf golem.Predicate[BankSession]) (map[golem.UUID]AccountName, error) {
 	sessionRows, err := sessions.FindMany(ctx, BankSessions.Where(sessionsOf), BankSessions.Select(BankSessions.ID, BankSessions.AspspName))
 	if err != nil {
@@ -141,10 +155,20 @@ func accountNamesWhere(ctx context.Context, accounts accountReader, sessions ban
 	return names, nil
 }
 
+// AccountNames returns the display names of every account visible to the
+// caller, keyed by account ID. The caller's own scope limits which accounts and
+// bank sessions are read, and each owner's accounts are named together so labels
+// stay unique among them. It fails only when a read fails or a row is
+// incomplete.
 func AccountNames(ctx context.Context, caller *Caller[Principal]) (map[golem.UUID]AccountName, error) {
 	return accountNamesWhere(ctx, caller.Accounts, caller.BankSessions, golem.All[Account](), golem.All[BankSession]())
 }
 
+// loadAccountNames names the given accounts through the bound system, so it is
+// not limited to the caller's scope: callers pass IDs taken from rows the caller
+// could already read. It names every account of the owners involved, then
+// returns the entries for all of them. It fails with the system binding error
+// when no system is bound.
 func loadAccountNames(ctx context.Context, accountIDs []golem.UUID) (map[golem.UUID]AccountName, error) {
 	if len(accountIDs) == 0 {
 		return map[golem.UUID]AccountName{}, nil
@@ -170,6 +194,8 @@ func loadAccountNames(ctx context.Context, accountIDs []golem.UUID) (map[golem.U
 	return accountNamesOfOwners(ctx, system.Accounts, system.BankSessions, owners)
 }
 
+// loadAccountNameField returns, for each requested account ID, one string field
+// of its AccountName. An account without a name yields the empty string.
 func loadAccountNameField(ctx context.Context, accountIDs []golem.UUID, field func(AccountName) string) (map[golem.UUID]string, error) {
 	names, err := loadAccountNames(ctx, accountIDs)
 	if err != nil {
@@ -182,10 +208,15 @@ func loadAccountNameField(ctx context.Context, accountIDs []golem.UUID, field fu
 	return values, nil
 }
 
+// LoadAccountDisplayNames is the batched loader of the Account displayName
+// GraphQL field. It returns each requested account's display name.
 func LoadAccountDisplayNames(ctx context.Context, accountIDs []golem.UUID, _ AccountFieldArgs) (map[golem.UUID]string, error) {
 	return loadAccountNameField(ctx, accountIDs, func(name AccountName) string { return name.DisplayName })
 }
 
+// LoadAccountIBANTails is the batched loader of the Account ibanTail GraphQL
+// field. It returns each requested account's masked IBAN tail, empty when the
+// account has no IBAN.
 func LoadAccountIBANTails(ctx context.Context, accountIDs []golem.UUID, _ AccountFieldArgs) (map[golem.UUID]string, error) {
 	return loadAccountNameField(ctx, accountIDs, func(name AccountName) string { return name.IBANTail })
 }

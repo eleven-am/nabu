@@ -8,6 +8,7 @@ import (
 	"github.com/eleven-am/golem/go/queue"
 )
 
+// syncScope says which bank sessions a sync covers: every bank or one.
 type syncScope struct {
 	bank    golem.UUID
 	oneBank bool
@@ -15,11 +16,15 @@ type syncScope struct {
 
 var allBanks = syncScope{}
 
+// syncScopeOf reads the scope of a request: one bank when it names a bank
+// session, every bank otherwise.
 func syncScopeOf(bank golem.InputValue[golem.UUID]) syncScope {
 	id, ok := bank.Get()
 	return syncScope{bank: id, oneBank: ok}
 }
 
+// syncScopeOfPayload reads the scope of a queued sync job. An invalid bank
+// session ID is returned as an error.
 func syncScopeOfPayload(payload SyncPayload) (syncScope, error) {
 	if payload.BankSessionID == "" {
 		return allBanks, nil
@@ -39,6 +44,7 @@ func (scope syncScope) payload(userID golem.UUID, trigger SyncTrigger) SyncPaylo
 	return payload
 }
 
+// sessions selects the user's usable bank sessions inside the scope.
 func (scope syncScope) sessions(userID golem.UUID, now time.Time) golem.Predicate[BankSession] {
 	usable := BankSessions.UserID.Eq(userID).And(usableSession(now))
 	if !scope.oneBank {
@@ -47,6 +53,8 @@ func (scope syncScope) sessions(userID golem.UUID, now time.Time) golem.Predicat
 	return usable.And(BankSessions.ID.Eq(scope.bank))
 }
 
+// job returns the queue to use: the per-bank sync queue for one bank, the general
+// queue for all banks.
 func (scope syncScope) job(deps Dependencies) queue.Type[SyncPayload] {
 	if scope.oneBank {
 		return deps.BankSyncJob
@@ -54,6 +62,8 @@ func (scope syncScope) job(deps Dependencies) queue.Type[SyncPayload] {
 	return deps.SyncJob
 }
 
+// dedupeKey returns the key that makes a queued sync of this scope unique per
+// user.
 func (scope syncScope) dedupeKey(userID golem.UUID) string {
 	if !scope.oneBank {
 		return syncDedupeKey(userID)
@@ -61,6 +71,8 @@ func (scope syncScope) dedupeKey(userID golem.UUID) string {
 	return syncDedupeKey(userID) + ":" + scope.bank.String()
 }
 
+// lastSynced returns when balances of the scope were last fetched, nil when none
+// were.
 func (scope syncScope) lastSynced(ctx context.Context, tx *CallerTx[Principal]) (*time.Time, error) {
 	fetched, held, err := scope.balances(ctx, tx)
 	if err != nil || !held {
@@ -81,6 +93,8 @@ func (scope syncScope) lastSynced(ctx context.Context, tx *CallerTx[Principal]) 
 	return &fetchedAt, nil
 }
 
+// balances selects the balances belonging to the scope. The second result is
+// false when the scope's bank has no accounts yet.
 func (scope syncScope) balances(ctx context.Context, tx *CallerTx[Principal]) (golem.Predicate[Balance], bool, error) {
 	var none golem.Predicate[Balance]
 	if !scope.oneBank {
@@ -106,14 +120,20 @@ func (scope syncScope) balances(ctx context.Context, tx *CallerTx[Principal]) (g
 	return Balances.AccountID.In(ids...), true, nil
 }
 
+// WatchOwnAvailabilitySyncRuns selects the actor's sync runs, whose change
+// invalidates the sync availability.
 func WatchOwnAvailabilitySyncRuns(_ context.Context, actor Actor, _ SyncAvailabilityArgs) (golem.Predicate[SyncRun], error) {
 	return SyncRuns.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnAvailabilitySessions selects the actor's bank sessions, whose change
+// invalidates the sync availability.
 func WatchOwnAvailabilitySessions(_ context.Context, actor Actor, _ SyncAvailabilityArgs) (golem.Predicate[BankSession], error) {
 	return BankSessions.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnAvailabilityBalances selects the actor's balances, whose change
+// invalidates the sync availability.
 func WatchOwnAvailabilityBalances(_ context.Context, actor Actor, _ SyncAvailabilityArgs) (golem.Predicate[Balance], error) {
 	return Balances.UserID.Eq(actor.UserID), nil
 }
