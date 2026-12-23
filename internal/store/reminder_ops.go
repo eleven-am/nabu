@@ -20,8 +20,17 @@ import (
 	"github.com/eleven-am/nabu/internal/recurring"
 )
 
+// ReminderJobTimeout is the time one reminder job may run. A claim on a reminder that is older
+// than this plus a minute is treated as abandoned and may be taken over.
 const ReminderJobTimeout = 2 * time.Minute
 
+// Constants of the reminders. chargeDigestWeekday and chargeDigestDays define the charge digest
+// week: seven days starting on a Monday. reminderPageSize is the page size of reads;
+// reminderConflicts bounds retries of a conflicting transaction; reminderSettleTimeout bounds the
+// detached write that marks a claim delivered or releases it; reminderClaimLifetime is how long a
+// claim stands before it counts as abandoned; reminderDedupePrefix starts the queue deduplication
+// key; chargeSubjectJoin and reminderSubjectsJoin are the separators of the subject encodings;
+// remindersReason is the footer line of every reminder mail.
 const (
 	chargeDigestWeekday   = time.Monday
 	chargeDigestDays      = 7
@@ -36,37 +45,52 @@ const (
 	remindersReason       = "You get this because nabu reminds you about recurring payments and bank connections."
 )
 
+// Errors of reminder processing: a payload with a kind that is not one of the three reminder
+// kinds, a charge subject that cannot be parsed, and a mail that was sent but whose claim could
+// not be marked delivered.
 var (
 	errUnknownReminderKind = errors.New("unknown reminder kind")
 	errBadReminderSubject  = errors.New("reminder subject is malformed")
 	errReminderNotMarked   = errors.New("reminder was sent but not marked delivered")
 )
 
+// chargeSubjectParts is the decoded form of one charge subject: the payee key and currency of an
+// active recurring series and the date its next charge is due.
 type chargeSubjectParts struct {
 	payeeKey string
 	currency string
 	dueOn    golem.Date
 }
 
+// reminderCandidate is one reminder to send: the user, the kind, and the subjects it covers. The
+// subjects identify what is reminded about, a bank session id for an ending consent, an alert id
+// for a price increase, or an encoded charge for the charge digest.
 type reminderCandidate struct {
 	userID   golem.UUID
 	kind     ReminderKind
 	subjects []string
 }
 
+// subjectKey joins the subjects into the single string stored with the job payload and the
+// reminder log.
 func (c reminderCandidate) subjectKey() string {
 	return strings.Join(c.subjects, reminderSubjectsJoin)
 }
 
+// dedupeKey is the queue deduplication key of the reminder: the user, the kind and a hash of its
+// subjects, so the same reminder is queued once.
 func (c reminderCandidate) dedupeKey() string {
 	digest := sha256.Sum256([]byte(c.subjectKey()))
 	return reminderDedupePrefix + c.userID.String() + ":" + string(c.kind) + ":" + hex.EncodeToString(digest[:])
 }
 
+// payload returns the job payload that carries the candidate to RunReminder.
 func (c reminderCandidate) payload() ReminderPayload {
 	return ReminderPayload{UserID: c.userID.String(), Kind: c.kind, SubjectKey: c.subjectKey()}
 }
 
+// digestCandidates turns subjects grouped by user into one candidate of kind per user, with the
+// subjects sorted. It sorts the slices in place.
 func digestCandidates(kind ReminderKind, subjectsByUser map[golem.UUID][]string) []reminderCandidate {
 	candidates := make([]reminderCandidate, 0, len(subjectsByUser))
 	for userID, subjects := range subjectsByUser {
@@ -76,6 +100,12 @@ func digestCandidates(kind ReminderKind, subjectsByUser map[golem.UUID][]string)
 	return candidates
 }
 
+// EnqueueDueReminders is called by the system on a schedule. It does nothing when no mail settings
+// are configured. Otherwise it collects the reminders that are due: ending bank consents
+// (endingConsentReminders), the weekly charge digest (upcomingChargeReminders) and price increases
+// (priceIncreaseReminders). For each one belonging to a user with an email address it queues a
+// reminder job (enqueueReminder). A failure in one collection or one user does not stop the
+// others; all failures are returned joined.
 func EnqueueDueReminders(ctx context.Context, system System[Principal], deps Dependencies) error {
 	configured, err := system.MailSettingses.Count(ctx)
 	if err != nil || configured == 0 {
@@ -101,6 +131,7 @@ func EnqueueDueReminders(ctx context.Context, system System[Principal], deps Dep
 	return errors.Join(failures...)
 }
 
+// usersWithEmail returns the ids of all users who have an email address, read page by page.
 func usersWithEmail(ctx context.Context, system System[Principal]) (map[golem.UUID]struct{}, error) {
 	rows, err := readAllPages(
 		reminderPageSize,
@@ -132,6 +163,9 @@ func usersWithEmail(ctx context.Context, system System[Principal]) (map[golem.UU
 	return recipients, nil
 }
 
+// endingConsentReminders returns one candidate per bank connection that is the current one of its
+// bank and is expiring within warnWindow of now, addressed to the connection's user and with the
+// connection id as its subject. It reads all bank sessions page by page.
 func endingConsentReminders(ctx context.Context, system System[Principal], warnWindow time.Duration, now time.Time) ([]reminderCandidate, error) {
 	rows, err := readAllPages(
 		reminderPageSize,
@@ -170,6 +204,19 @@ func endingConsentReminders(ctx context.Context, system System[Principal], warnW
 	return candidates, nil
 }
 
+// upcomingChargeReminders collects the weekly charge digests that are still to be sent, one
+// candidate per user.
+//
+// The digest week is the seven days beginning on the Monday on or before today in the
+// application's zone. A digest belongs to the week its charges fall due in: it lists the active
+// recurring series whose next expected charge is due today or later and still inside that week,
+// never one that falls due the following week even when it is within seven days. A user who
+// already has a delivered digest for the current week (usersDigestedForWeek) is skipped for the
+// rest of the week. Because the check runs repeatedly, a user whose digest was not sent
+// earlier, because nothing was due yet, the send failed or the claim was abandoned, is caught up
+// later in the same week with the charges still ahead.
+//
+// It fails with errIncompleteRow when a column is missing, or with the store or date error.
 func upcomingChargeReminders(ctx context.Context, system System[Principal], deps Dependencies) ([]reminderCandidate, error) {
 	today, err := deps.ApplicationToday()
 	if err != nil {
@@ -228,6 +275,8 @@ func upcomingChargeReminders(ctx context.Context, system System[Principal], deps
 	return digestCandidates(ReminderChargeUpcoming, dueByUser), nil
 }
 
+// chargeDigestWeekStart returns midnight, in zone, of the Monday that starts the week containing
+// today.
 func chargeDigestWeekStart(today golem.Date, zone *time.Location) time.Time {
 	daysSinceWeekStart := (int(dayStart(today).Weekday()) - int(chargeDigestWeekday) + daysPerWeek) % daysPerWeek
 	return time.Date(today.Year(), today.Month(), today.Day()-daysSinceWeekStart, 0, 0, 0, 0, zone)
@@ -301,14 +350,20 @@ func dueInDigestWeek(due, weekStartDay golem.Date) bool {
 	return recurring.DueWithin(due, weekStartDay, chargeDigestDays)
 }
 
+// dayStart returns midnight UTC of the date, for date arithmetic.
 func dayStart(date golem.Date) time.Time {
 	return time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
 }
 
+// chargeSubject encodes a charge as one subject string, payee key, currency and due date joined by
+// chargeSubjectJoin. parseChargeSubject is its inverse.
 func chargeSubject(parts chargeSubjectParts) string {
 	return strings.Join([]string{parts.payeeKey, parts.currency, parts.dueOn.String()}, chargeSubjectJoin)
 }
 
+// parseChargeSubject decodes a subject made by chargeSubject. The payee key may itself contain the
+// separator, so only the last two fields are the currency and the date. It fails with
+// errBadReminderSubject when there are too few fields or the date does not parse.
 func parseChargeSubject(subject string) (chargeSubjectParts, error) {
 	fields := strings.Split(subject, chargeSubjectJoin)
 	if len(fields) < 3 {
@@ -326,16 +381,23 @@ func parseChargeSubject(subject string) (chargeSubjectParts, error) {
 	}, nil
 }
 
+// reminderLogsOf selects the reminder log rows of the candidate's user and kind for the given
+// subjects.
 func reminderLogsOf(candidate reminderCandidate, subjects ...string) golem.Predicate[ReminderLog] {
 	return ReminderLogs.UserID.Eq(candidate.userID).
 		And(ReminderLogs.Kind.Eq(candidate.kind)).
 		And(ReminderLogs.SubjectKey.Compare(golem.DefaultComparison()).In(subjects...))
 }
 
+// abandonedClaim selects log rows that were claimed but never delivered and whose claim is older
+// than reminderClaimLifetime at now, so another run may take them over.
 func abandonedClaim(now time.Time) golem.Predicate[ReminderLog] {
 	return ReminderLogs.DeliveredAt.IsNull().And(ReminderLogs.ClaimedAt.LTE(now.Add(-reminderClaimLifetime)))
 }
 
+// pendingSubjects returns the candidate's subjects that still need sending: those with no log row,
+// or only an abandoned claim. A subject that is delivered, or claimed by a run that is still
+// within its lifetime, is left out.
 func pendingSubjects(ctx context.Context, logs reminderLogReader, candidate reminderCandidate, now time.Time) ([]string, error) {
 	rows, err := logs.FindMany(ctx,
 		ReminderLogs.Where(reminderLogsOf(candidate, candidate.subjects...).And(abandonedClaim(now).Not())),
@@ -361,10 +423,14 @@ func pendingSubjects(ctx context.Context, logs reminderLogReader, candidate remi
 	return pending, nil
 }
 
+// reminderLogReader is the read access to the reminder log shared by the system and a transaction.
 type reminderLogReader interface {
 	FindMany(ctx context.Context, options ...golem.ReadOption[ReminderLog]) ([]golem.Row[ReminderLog], error)
 }
 
+// enqueueReminder queues the reminder job for the candidate in one retried transaction, covering
+// only the subjects that are still pending. Nothing is queued when every subject is handled. The
+// job is deduplicated by the pending subjects.
 func enqueueReminder(ctx context.Context, system System[Principal], deps Dependencies, candidate reminderCandidate) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		pending, err := pendingSubjects(ctx, tx.ReminderLogs, candidate, claimInstant(deps.Now()))
@@ -381,6 +447,19 @@ func enqueueReminder(ctx context.Context, system System[Principal], deps Depende
 	}, golem.RetryConflicts(reminderConflicts))
 }
 
+// RunReminder is the queue handler of a reminder job, called by the system. It sends one reminder
+// mail and records that it did.
+//
+// It decodes the payload (a bad user id or unknown kind is terminal), finds the user's email
+// address (a user without one is terminal with errMailNoRecipient), and claims the subjects that
+// are still pending by writing a reminder log row for each (claimReminder). With nothing pending
+// it returns nil. It then composes and sends the mail (sendReminder). When the mail was delivered
+// it marks the claimed rows delivered. When it was not, because the reminder was no longer due or
+// sending failed, it releases the claim by deleting its rows, and returns the send error, nil for
+// a reminder that was no longer due.
+//
+// A mail that was sent but could not be marked delivered fails terminally with
+// errReminderNotMarked, so it is not sent twice.
 func RunReminder(ctx context.Context, system System[Principal], deps Dependencies, job queue.Job[ReminderPayload]) error {
 	candidate, err := reminderOfPayload(job.Payload)
 	if err != nil {
@@ -404,6 +483,9 @@ func RunReminder(ctx context.Context, system System[Principal], deps Dependencie
 	return err
 }
 
+// sendReminder composes the mail for the candidate and delivers it to recipient. It returns true
+// only when the mail was delivered. It returns false with a nil error when the reminder is no
+// longer due, and false with the compose or delivery error otherwise.
 func sendReminder(ctx context.Context, system System[Principal], deps Dependencies, candidate reminderCandidate, recipient string) (bool, error) {
 	content, due, err := composeReminder(ctx, system, deps, candidate)
 	if err != nil || !due {
@@ -419,6 +501,8 @@ func sendReminder(ctx context.Context, system System[Principal], deps Dependenci
 	return true, nil
 }
 
+// terminalWhen makes err terminal for the queue when it is the permanent error, and leaves it
+// retryable otherwise.
 func terminalWhen(err, permanent error) error {
 	if errors.Is(err, permanent) {
 		return queue.Terminal(err)
@@ -426,6 +510,9 @@ func terminalWhen(err, permanent error) error {
 	return err
 }
 
+// reminderOfPayload decodes a job payload to a candidate. It fails when the user id does not
+// parse, or with errUnknownReminderKind for a kind other than consent ending, charge upcoming or
+// price increase.
 func reminderOfPayload(payload ReminderPayload) (reminderCandidate, error) {
 	userID, err := golem.ParseUUID(payload.UserID)
 	if err != nil {
@@ -439,6 +526,8 @@ func reminderOfPayload(payload ReminderPayload) (reminderCandidate, error) {
 	}
 }
 
+// composeReminder builds the mail of the candidate's kind. It returns the content and whether the
+// reminder is still due; when it is not, nothing should be sent.
 func composeReminder(ctx context.Context, system System[Principal], deps Dependencies, candidate reminderCandidate) (email.Content, bool, error) {
 	switch candidate.kind {
 	case ReminderConsentEnding:
@@ -450,6 +539,9 @@ func composeReminder(ctx context.Context, system System[Principal], deps Depende
 	}
 }
 
+// composeConsentReminder builds the mail that tells a user to reconnect a bank. The subject is the
+// bank session id; a malformed id is terminal. The reminder is not due when the session no longer
+// exists for the user, is no longer active or has already expired.
 func composeConsentReminder(ctx context.Context, system System[Principal], deps Dependencies, candidate reminderCandidate) (email.Content, bool, error) {
 	sessionID, err := golem.ParseUUID(candidate.subjects[0])
 	if err != nil {
@@ -479,6 +571,8 @@ func composeConsentReminder(ctx context.Context, system System[Principal], deps 
 	}, true, nil
 }
 
+// dueCharge is a recurring charge falling due: its series, amount, whether the amount is
+// approximate because the price varies, currency and due date.
 type dueCharge struct {
 	seriesID    golem.UUID
 	amount      string
@@ -487,6 +581,11 @@ type dueCharge struct {
 	dueOn       golem.Date
 }
 
+// composeChargeReminder builds the weekly charge digest mail. It decodes each subject (a malformed
+// one is terminal) and looks up the series due on that date (dueChargesOf). It is not due when
+// none of them is still due, for example because the series was cancelled or its next date moved.
+// Otherwise it lists each charge with its payee, due day and amount; one charge names the payee in
+// the headline, several show a count and, when they share a currency, a total.
 func composeChargeReminder(ctx context.Context, system System[Principal], deps Dependencies, candidate reminderCandidate) (email.Content, bool, error) {
 	var charges []dueCharge
 	for _, subjectKey := range candidate.subjects {
@@ -528,6 +627,8 @@ func composeChargeReminder(ctx context.Context, system System[Principal], deps D
 	return content, true, nil
 }
 
+// totalDue returns the "Total" line summing the charges, marked approximate when any amount is, or
+// an empty string when an amount cannot be read or the currencies differ.
 func totalDue(charges []dueCharge) string {
 	total := new(big.Rat)
 	approximate := false
@@ -544,6 +645,7 @@ func totalDue(charges []dueCharge) string {
 	return "Total " + sum.String()
 }
 
+// dueDayNote names the due day relative to today: Today, Tomorrow, or the weekday.
 func dueDayNote(dueOn, today golem.Date) string {
 	due := dayStart(dueOn)
 	switch due.Sub(dayStart(today)) {
@@ -556,6 +658,8 @@ func dueDayNote(dueOn, today golem.Date) string {
 	}
 }
 
+// dueChargesOf returns the user's active recurring series of the payee and currency in subject
+// whose next expected charge falls on the subject's date.
 func dueChargesOf(ctx context.Context, system System[Principal], userID golem.UUID, subject chargeSubjectParts) ([]dueCharge, error) {
 	series, err := system.RecurringSerieses.FindMany(ctx,
 		RecurringSerieses.Where(RecurringSerieses.UserID.Eq(userID).
@@ -586,11 +690,15 @@ func dueChargesOf(ctx context.Context, system System[Principal], userID golem.UU
 	return due, nil
 }
 
+// reminderRows are the table rows of a charge digest mail and the inline images its payee marks
+// need.
 type reminderRows struct {
 	rows   []email.Row
 	images []notify.InlineImage
 }
 
+// chargeRows builds one mail row per charge with the series name, payee mark, due day note and
+// debit amount, and collects the inline images of the marks.
 func chargeRows(ctx context.Context, system System[Principal], charges []dueCharge, today golem.Date) (reminderRows, error) {
 	seriesIDs := make([]golem.UUID, len(charges))
 	for i, charge := range charges {
@@ -620,22 +728,32 @@ func chargeRows(ctx context.Context, system System[Principal], charges []dueChar
 	return result, nil
 }
 
+// reminderClaim is one run's hold on a reminder: the candidate narrowed to the subjects claimed,
+// the claim time and the ids of the log rows written for it.
 type reminderClaim struct {
 	reminder  reminderCandidate
 	claimedAt time.Time
 	rows      []golem.UUID
 }
 
+// ownUnsettledRows selects the claim's log rows that are still undelivered and still carry this
+// claim's time, so a row another run took over is never touched.
 func (c reminderClaim) ownUnsettledRows() golem.Predicate[ReminderLog] {
 	return ReminderLogs.ID.In(c.rows...).
 		And(ReminderLogs.DeliveredAt.IsNull()).
 		And(ReminderLogs.ClaimedAt.Eq(c.claimedAt))
 }
 
+// claimInstant is the time as stored on a claim: UTC at microsecond precision, so it compares
+// equal after a round trip through the store.
 func claimInstant(now time.Time) time.Time {
 	return now.UTC().Truncate(time.Microsecond)
 }
 
+// claimReminder writes a log row for each subject that is still pending, in one retried
+// transaction, so that other runs see them as handled. An abandoned row is taken over by giving it
+// the new claim time. It returns the claim; the claimed reminder has no subjects when everything
+// was already handled.
 func claimReminder(ctx context.Context, system System[Principal], candidate reminderCandidate, now time.Time) (reminderClaim, error) {
 	claimedAt := claimInstant(now)
 	var claim reminderClaim
@@ -658,6 +776,8 @@ func claimReminder(ctx context.Context, system System[Principal], candidate remi
 	return claim, err
 }
 
+// claimSubject claims one subject: it takes over an abandoned log row when there is one and
+// otherwise creates a new one, and returns the row id.
 func claimSubject(ctx context.Context, tx *SystemTx[Principal], candidate reminderCandidate, subject string, claimedAt time.Time) (golem.UUID, error) {
 	abandoned, found, err := tx.ReminderLogs.FindFirst(ctx,
 		ReminderLogs.Where(reminderLogsOf(candidate, subject).And(abandonedClaim(claimedAt))),
@@ -681,6 +801,7 @@ func claimSubject(ctx context.Context, tx *SystemTx[Principal], candidate remind
 	return claimRowID(created)
 }
 
+// retakeClaim gives an abandoned log row the new claim time and returns its id.
 func retakeClaim(ctx context.Context, tx *SystemTx[Principal], abandoned golem.Row[ReminderLog], claimedAt time.Time) (golem.UUID, error) {
 	id, err := claimRowID(abandoned)
 	if err != nil {
@@ -690,6 +811,7 @@ func retakeClaim(ctx context.Context, tx *SystemTx[Principal], abandoned golem.R
 	return id, err
 }
 
+// claimRowID reads the id of a log row; it fails with errIncompleteRow when it is missing.
 func claimRowID(row golem.Row[ReminderLog]) (golem.UUID, error) {
 	id, ok := golem.Value(row, ReminderLogs.ID).Get()
 	if !ok {
@@ -698,6 +820,10 @@ func claimRowID(row golem.Row[ReminderLog]) (golem.UUID, error) {
 	return id, nil
 }
 
+// markReminderDelivered records the claim's rows as delivered at now. It uses a context detached
+// from the job's cancellation, limited by reminderSettleTimeout, because the mail has been sent
+// already. It fails terminally with errReminderNotMarked when the update fails or does not update
+// every claimed row.
 func markReminderDelivered(ctx context.Context, system System[Principal], claim reminderClaim, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reminderSettleTimeout)
 	defer cancel()
@@ -714,6 +840,8 @@ func markReminderDelivered(ctx context.Context, system System[Principal], claim 
 	return nil
 }
 
+// releaseReminder deletes the claim's own undelivered rows so the reminder can be tried again. It
+// uses a detached context limited by reminderSettleTimeout.
 func releaseReminder(ctx context.Context, system System[Principal], claim reminderClaim) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reminderSettleTimeout)
 	defer cancel()
