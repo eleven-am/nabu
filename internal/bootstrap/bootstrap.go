@@ -24,25 +24,27 @@ import (
 
 // Options supplies Run with its inputs. Lookup resolves configuration keys, Logs
 // receives the JSON log output, and Bundle is the web UI. Listener, when set, is used
-// instead of opening the configured port; Run takes ownership of it.
+// instead of opening the configured port; Run takes ownership of it. Build is the
+// version and commit the server logs at startup.
 type Options struct {
 	Lookup   config.Lookup
 	Logs     io.Writer
 	Bundle   fs.FS
 	Listener net.Listener
+	Build    server.Build
 }
 
-// Main runs nabu with configuration from the environment, logs to standard error, and
-// the embedded web UI. It returns when the server stops or startup fails; an interrupt
-// or SIGTERM shuts it down.
-func Main() error {
+// Main runs nabu with configuration from the environment, logs to standard error, the
+// embedded web UI and build's version and commit. It returns when the server stops or
+// startup fails; an interrupt or SIGTERM shuts it down.
+func Main(build server.Build) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	bundle, err := webui.Bundle()
 	if err != nil {
 		return fmt.Errorf("open embedded ui: %w", err)
 	}
-	return Run(ctx, Options{Lookup: os.LookupEnv, Logs: os.Stderr, Bundle: bundle})
+	return Run(ctx, Options{Lookup: os.LookupEnv, Logs: os.Stderr, Bundle: bundle, Build: build})
 }
 
 // Run loads the configuration, builds the logger, opens the listener, and serves
@@ -57,7 +59,7 @@ func Run(ctx context.Context, options Options) error {
 	if err != nil {
 		return err
 	}
-	return server.Run(ctx, cfg, log, options.Bundle, listener)
+	return server.Run(ctx, cfg, options.Build, log, options.Bundle, listener)
 }
 
 func prepare(options Options) (config.Config, *slog.Logger, error) {

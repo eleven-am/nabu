@@ -24,8 +24,10 @@ var (
 	companyForms         = []string{"sas", "sasu", "sarl", "eurl", "sa", "sci", "snc", "scp", "selarl", "ltd", "limited", "gmbh", "ag", "bv", "nv", "inc", "llc", "plc", "corp", "sl", "srl", "oy", "ab", "pbc", "et cie"}
 )
 
+// PayeeRules indexes payee rules by payee key.
 type PayeeRules map[string]PayeeRule
 
+// PayeeRulesOf indexes rules by their payee key.
 func PayeeRulesOf(rules []PayeeRule) PayeeRules {
 	byKey := make(PayeeRules, len(rules))
 	for _, rule := range rules {
@@ -34,6 +36,7 @@ func PayeeRulesOf(rules []PayeeRule) PayeeRules {
 	return byKey
 }
 
+// Resolve follows same-as rules from key to the key every alias stands for. A cycle ends the walk and returns the key reached.
 func (rules PayeeRules) Resolve(key string) string {
 	for range len(rules) {
 		rule, found := rules[key]
@@ -45,6 +48,7 @@ func (rules PayeeRules) Resolve(key string) string {
 	return key
 }
 
+// MergedPayeeValue returns own when it is set, otherwise the one value all non-zero members agree on, otherwise the zero value.
 func MergedPayeeValue[T comparable](own T, members []T) T {
 	var none T
 	if own != none {
@@ -63,22 +67,26 @@ func MergedPayeeValue[T comparable](own T, members []T) T {
 	return agreed
 }
 
+// PayeeKeyOf returns the normalised key of the record's payee, with processor prefixes, references and company forms removed.
 func PayeeKeyOf(record Record) string {
 	return NameKey(cleanPayeeName(record))
 }
 
+// NamesCompany reports whether the record's payee text contains a company form such as SAS or Ltd.
 func NamesCompany(record Record) bool {
 	return slices.ContainsFunc(strings.Fields(payeeText(record)), func(word string) bool {
 		return slices.Contains(companyForms, NameKey(word))
 	})
 }
 
+// PayeeLine classifies what a record's line says about its payee.
 type PayeeLine struct {
 	NamesMerchant bool
 	Describable   bool
 	BankService   bool
 }
 
+// PayeeLineOf classifies a record. merchantCode is the merchant category code when the bank supplies one, otherwise empty.
 func PayeeLineOf(account Account, record Record, merchantCode string) PayeeLine {
 	meaning := Meaning(account.Bank, record.BankCode, record.Remittance)
 	method := paymentMethod(account, record, meaning)
@@ -100,6 +108,7 @@ func namesMerchant(record Record, method Method, merchantCode string) bool {
 	return merchantCode != "" || NamesCompany(record) || strings.Contains(DescriptorText(record), "*")
 }
 
+// PayeeNameOf returns the payee's cleaned name in display case.
 func PayeeNameOf(record Record) string {
 	words := strings.Fields(cleanPayeeName(record))
 	for index, word := range words {
@@ -151,6 +160,7 @@ func payeeText(record Record) string {
 	return name
 }
 
+// CardNumberTail returns the last digits of the card number printed in the record, or empty when none is printed.
 func CardNumberTail(record Record) string {
 	for _, source := range []string{firstLine(record.Remittance), record.counterpartyName()} {
 		if fields := cardNumberSuffix.FindStringSubmatch(source); fields != nil {
@@ -160,6 +170,7 @@ func CardNumberTail(record Record) string {
 	return ""
 }
 
+// DescriptorText returns the merchant descriptor the bank printed for the record, or empty when there is none.
 func DescriptorText(record Record) string {
 	for _, source := range []string{descriptionName(record.Remittance), record.counterpartyName()} {
 		if descriptor := merchantDescriptor(source); NameKey(descriptor) != "" {
@@ -291,6 +302,7 @@ func withoutRepeatedEnding(words []string) []string {
 	return words
 }
 
+// NameKey lower-cases name and keeps only its letters and digits, so equal names compare equal.
 func NameKey(name string) string {
 	var key strings.Builder
 	for _, r := range strings.ToLower(name) {

@@ -91,15 +91,17 @@ func TestTheApplicationZoneDecidesTheDigestMondayAndItsDayLabels(t *testing.T) {
 	assert.Contains(t, plainBody(message), "- Anki · Today · −€12.99\n- Bolt · Tomorrow · −€12.99\n")
 }
 
-func TestALateMondayScanThatIsAlreadyTuesdayInTheApplicationZoneSendsNoDigest(t *testing.T) {
+func TestADeliveryBeforeTheApplicationZonesMondayDoesNotCountForTheDigestWeek(t *testing.T) {
 	tuesdayInParis := time.Date(2026, time.December, 7, 23, 30, 0, 0, time.UTC)
 	world := reminderWorldOn(t, storetest.New(t, storetest.WithClockStart(tuesdayInParis), storetest.WithApplicationZone(paris(t))))
+	namedPayee(t, world.env, world.ana, "netflix", "Netflix")
 	world.addSeries(t, world.ana, "netflix", "2026-11-09", store.RecurringActive)
+	world.env.StartWorker(t)
 
 	world.scan(t)
 
-	world.expectSilence(t)
-	assert.Zero(t, world.loggedReminders(t))
+	message := awaitMessages(t, world.server, 1)[0]
+	assert.Equal(t, "Netflix charges you this week.", message.Subject)
 }
 
 func TestPayeeSummaryStartsTheYearAndTheChartAtTheViewersDay(t *testing.T) {

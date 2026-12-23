@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+// PlainText renders the content as the plain-text body of the email, leaving out the
+// parts the content does not have.
 func (c Content) PlainText() string {
 	var text strings.Builder
 	text.WriteString(strings.ToUpper(c.Eyebrow) + "\n" + c.Headline + "\n")
