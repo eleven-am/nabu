@@ -12,7 +12,12 @@ import (
 	"github.com/eleven-am/nabu/internal/banking"
 )
 
-const maxFlowGroups = 2 * 400
+const (
+	maxFlowGroups           = 2 * 400
+	flowTotalsOperation     = "flowTotals"
+	monthTotalsOperation    = "monthTotals"
+	categoryTotalsOperation = "categoryTotals"
+)
 
 type FlowBucket string
 
@@ -34,7 +39,7 @@ func (FlowBucket) GolemEnum() golem.EnumSpec[FlowBucket] {
 
 func FlowTotals(ctx context.Context, caller *Caller[Principal], args FlowTotalsArgs) ([]FlowTotal, error) {
 	period := golem.And(Events.Currency.Eq(args.Currency), Events.Date.GTE(args.From), Events.Date.LTE(args.To))
-	shape := flowShape{by: args.By, groups: maxFlowGroups}
+	shape := flowShape{operation: flowTotalsOperation, by: args.By, groups: maxFlowGroups}
 	account, ofAccount := args.Account.Get()
 	if !ofAccount {
 		sums, err := incomeAndSpending(ctx, caller, period, shape)
@@ -80,7 +85,7 @@ func MonthTotals(ctx context.Context, caller *Caller[Principal], args Transactio
 		return nil, err
 	}
 	shown := monthFiguresFor(args.Direction)
-	byMonth := flowShape{by: FlowBucketMonth, groups: maxFlowGroups}
+	byMonth := flowShape{operation: monthTotalsOperation, by: FlowBucketMonth, groups: maxFlowGroups}
 	var sums []flowSum
 	if shown.received {
 		received, err := incomeSums(ctx, caller, filter, byMonth)
@@ -155,7 +160,7 @@ type CategorySpending struct {
 
 func CategoryTotals(ctx context.Context, caller *Caller[Principal], args CategoryTotalsArgs) (CategorySpending, error) {
 	period := golem.And(Events.Currency.Eq(args.Currency), Events.Date.GTE(args.From), Events.Date.LTE(args.To))
-	spent, err := spendingSums(ctx, caller, period, flowShape{by: FlowBucketNone, byCategory: true, groups: maxFlowGroups})
+	spent, err := spendingSums(ctx, caller, period, flowShape{operation: categoryTotalsOperation, by: FlowBucketNone, byCategory: true, groups: maxFlowGroups})
 	if err != nil {
 		return CategorySpending{}, err
 	}

@@ -344,6 +344,7 @@ func TestFlowTotalsRefuseAPeriodWithMoreGroupsThanTheyCanReturn(t *testing.T) {
 	_, categorised := store.Query(context.Background(), fixture.env.Caller(t, fixture.user, store.ScopeRead), store.CategoryTotals, store.CategoryTotalsArgs{Currency: "EUR", From: from, To: to})
 
 	assert.ErrorContains(t, byDay, "the period spans more than 800 groups of totals")
+	assert.Equal(t, "flowTotals", insightsErrorOf(t, byDay).Operation)
 	assert.NoError(t, monthErr)
 	assert.Len(t, byMonth, 27)
 	assert.NoError(t, categorised)

@@ -9,8 +9,6 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
-var refuseOverbroadTotals = refusal{"INVALID_PERIOD", "totals", "to", fmt.Sprintf("the period spans more than %d groups of totals; choose a shorter period or a wider bucket", maxFlowGroups)}.err
-
 type flowKey struct {
 	bucket      golem.Date
 	bucketed    bool
@@ -28,9 +26,15 @@ type flowSum struct {
 }
 
 type flowShape struct {
+	operation  string
 	by         FlowBucket
 	byCategory bool
 	groups     int
+}
+
+func (shape flowShape) refuseOverbroad() error {
+	message := fmt.Sprintf("the period spans more than %d groups of totals; choose a shorter period or a wider bucket", shape.groups)
+	return refusal{"INVALID_PERIOD", shape.operation, "to", message}.err(nil)
 }
 
 func (shape flowShape) dimensions() ([]golem.LocalGroupDimension[Event], error) {
@@ -89,7 +93,7 @@ func flowSums(ctx context.Context, caller *Caller[Principal], where golem.Predic
 		return nil, err
 	}
 	if len(groups) > shape.groups {
-		return nil, refuseOverbroadTotals(nil)
+		return nil, shape.refuseOverbroad()
 	}
 	sums := make([]flowSum, 0, len(groups))
 	for _, group := range groups {

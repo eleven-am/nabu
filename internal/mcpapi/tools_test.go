@@ -10,7 +10,6 @@ import (
 
 	"github.com/eleven-am/golem/go/golem"
 
-	"github.com/eleven-am/nabu/internal/notify/smtpfake"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
@@ -26,7 +25,7 @@ var readTools = []string{
 }
 
 var writeTools = []string{
-	"request_sync", "start_bank_connection", "create_invite", "revoke_invite",
+	"request_sync", "start_bank_connection", "revoke_invite",
 	"create_category", "update_category", "delete_category", "assign_category", "reset_category",
 	"mark_recurring", "dismiss_recurring", "restore_recurring", "link_payee",
 	"create_tab", "add_to_tab", "remove_from_tab",
@@ -482,39 +481,37 @@ func TestSyncStatusReturnsTheCallersRunsUpToTheLimit(t *testing.T) {
 	}
 }
 
-func TestCreateInviteIsRefusedToMembers(t *testing.T) {
-	env := storetest.New(t)
-	member := env.AddUser(t, "member", store.RoleMember)
-	c := connect(t, env, member, store.ScopeReadWrite)
-
-	text := c.refused(t, "create_invite", nil)
-
-	if strings.Contains(text, "internal") {
-		t.Fatalf("refusal %q reads as an internal failure, want a policy refusal", text)
-	}
-}
-
-func TestCreateInviteNamesTheNeededScopeOnlyForReadCredentials(t *testing.T) {
-	env := storetest.New(t)
-	member := env.AddUser(t, "member", store.RoleMember)
-
-	readText := connect(t, env, member, store.ScopeRead).refused(t, "create_invite", nil)
-	writeText := connect(t, env, member, store.ScopeReadWrite).refused(t, "create_invite", nil)
-
-	if !strings.Contains(readText, "this credential has read scope; this tool needs read_write") {
-		t.Fatalf("read credential saw %q, want the read_write refusal", readText)
-	}
-	if strings.Contains(writeText, "read_write") {
-		t.Fatalf("read_write credential saw %q, want the generic forbidden refusal", writeText)
-	}
-}
-
 func TestListInvitesIsRefusedToMembers(t *testing.T) {
 	env := storetest.New(t)
 	member := env.AddUser(t, "member", store.RoleMember)
 	c := connect(t, env, member, store.ScopeRead)
 
 	c.refused(t, "list_invites", nil)
+}
+
+func TestAnAPIKeyAdminListsAndRevokesInvites(t *testing.T) {
+	env := storetest.New(t)
+	admin := env.AddUser(t, "admin", store.RoleAdmin)
+	created, err := store.Mutate(context.Background(), env.Caller(t, admin, store.ScopeReadWrite), store.CreateInvite, store.CreateInviteArgs{Email: "guest@example.test"})
+	if err != nil {
+		t.Fatalf("create invite: %v", err)
+	}
+	invite := created.Invite
+	id, _ := golem.Value(invite, store.Invites.ID).Get()
+	c := connect(t, env, admin, store.ScopeReadWrite)
+	var listed, revoked struct {
+		Invites []struct{ ID string } `json:"invites"`
+		Invite  struct {
+			Revoked bool `json:"revoked"`
+		} `json:"invite"`
+	}
+
+	c.succeed(t, "list_invites", nil, &listed)
+	c.succeed(t, "revoke_invite", map[string]any{"id": id.String()}, &revoked)
+
+	if len(listed.Invites) != 1 || listed.Invites[0].ID != id.String() || !revoked.Invite.Revoked {
+		t.Fatalf("listed = %+v, revoked = %+v, want the invite listed and then revoked", listed.Invites, revoked.Invite)
+	}
 }
 
 func TestWriteToolsNameTheNeededScopeForReadCredentials(t *testing.T) {
@@ -527,7 +524,6 @@ func TestWriteToolsNameTheNeededScopeForReadCredentials(t *testing.T) {
 		arguments map[string]any
 	}{
 		{"request_sync", nil},
-		{"create_invite", nil},
 		{"start_bank_connection", map[string]any{"aspsp_name": "Boursorama", "country": "FR"}},
 		{"revoke_invite", map[string]any{"id": golem.UUID{1}.String()}},
 	} {
@@ -552,22 +548,5 @@ func TestAnInternalFailureShowsNoCauseToTheClient(t *testing.T) {
 	}
 	if text == "internal error" && !strings.Contains(c.logs.String(), "list_accounts") {
 		t.Fatalf("internal failure left no server log: %q", c.logs.String())
-	}
-}
-
-func TestCreateInviteSaysWhetherItIsBeingEmailed(t *testing.T) {
-	env := storetest.New(t)
-	admin := env.AddUserWithEmail(t, "owner", store.RoleAdmin, "owner@example.test")
-	c := connect(t, env, admin, store.ScopeReadWrite)
-	var withoutMail, withMail struct {
-		Emailed bool `json:"emailed"`
-	}
-
-	c.succeed(t, "create_invite", map[string]any{"email": "first@example.test"}, &withoutMail)
-	env.ConfigureMail(t, admin, smtpfake.New(t))
-	c.succeed(t, "create_invite", map[string]any{"email": "second@example.test"}, &withMail)
-
-	if withoutMail.Emailed || !withMail.Emailed {
-		t.Fatalf("emailed without a mail server = %v, with one = %v; want false then true", withoutMail.Emailed, withMail.Emailed)
 	}
 }

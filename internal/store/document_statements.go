@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -18,7 +19,7 @@ const statementOperation = "accountStatement"
 var (
 	refuseUnknownStatementAccount = refusal{"UNKNOWN_ACCOUNT", statementOperation, "accountId", "the account does not exist"}.err
 	refuseBackwardsPeriod         = refusal{"INVALID_PERIOD", statementOperation, "to", "the period must end on or after its first day"}.err
-	refuseOverlongPeriod          = refusal{"INVALID_PERIOD", statementOperation, "to", "the period must not exceed 366 days"}.err
+	refuseOverlongPeriod          = refusal{"INVALID_PERIOD", statementOperation, "to", fmt.Sprintf("the period must not exceed %d days", maxStatementDays)}.err
 )
 
 const (
