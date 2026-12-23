@@ -36,7 +36,7 @@ func (w *Watcher) Address() netip.Addr {
 	return netip.Addr{}
 }
 
-// Run refreshes the address on every interval until ctx ends. A watcher without lookups returns at once.
+// Run refreshes the address immediately and then on every interval until ctx ends. A watcher without lookups returns at once.
 func (w *Watcher) Run(ctx context.Context) error {
 	if !w.hasLookups() {
 		return nil
