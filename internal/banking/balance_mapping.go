@@ -19,7 +19,8 @@ type MappedBalance struct {
 }
 
 // MapBalance converts a bank balance entry, stamping it with the day it was fetched. It
-// returns an error when the balance type is missing or the amount is malformed.
+// returns an error when the balance type is missing, the amount is malformed, has more
+// than three decimals or more than fifteen integer digits, or the currency is missing.
 func MapBalance(entry enablebanking.BalanceEntry, fetchedOn golem.Date) (MappedBalance, error) {
 	balanceType := strings.TrimSpace(entry.BalanceType)
 	if balanceType == "" {

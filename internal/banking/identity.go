@@ -32,9 +32,9 @@ type AccountIdentity struct {
 }
 
 // AccountKeys returns one stable key per account, in the same order. An account with an
-// IBAN is keyed by it, plus its currency when several accounts in the batch share the
-// IBAN; otherwise it is keyed by a digest of its bank and other identifier, or of its
-// bank, name and account type.
+// IBAN is keyed by it, with its currency added only when the accounts in the batch
+// sharing that IBAN have more than one distinct currency; otherwise it is keyed by a
+// digest of its bank and other identifier, or of its bank, name and account type.
 func AccountKeys(accounts []AccountIdentity) []string {
 	currenciesPerIBAN := make(map[string]map[string]struct{}, len(accounts))
 	for _, account := range accounts {
@@ -52,9 +52,10 @@ func AccountKeys(accounts []AccountIdentity) []string {
 	return keys
 }
 
-// SupersededAccountKeys returns the keys the account may have been stored under before
-// the current key scheme, so stored accounts can be matched and re-keyed. It returns
-// the IBAN forms when there is an IBAN and the name based forms otherwise.
+// SupersededAccountKeys returns the keys an account may be stored under, current or
+// earlier, so stored accounts can be matched and re-keyed. With an IBAN it returns the
+// IBAN key and the IBAN-and-currency key; without one it returns the plain name-and-type
+// key, preceded by the bank, name and type digest key when there is an other identifier.
 func SupersededAccountKeys(account AccountIdentity) []string {
 	if iban := normalizeCode(account.IBAN); iban != "" {
 		return []string{"iban:" + iban, "iban:" + iban + ":" + normalizeCode(account.Currency)}

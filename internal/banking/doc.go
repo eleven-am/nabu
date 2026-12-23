@@ -2,8 +2,9 @@
 // transport. It turns what a bank reports into nabu's own records and answers
 // questions about them.
 //
-// Mapping (mapping.go) converts Enable Banking transaction and balance entries into
-// MappedRecord and MappedBalance, validating amounts, dates, statuses and currencies.
+// Mapping (record_mapping.go, balance_mapping.go and the shared parsing in parse.go)
+// converts Enable Banking transaction and balance entries into MappedRecord and
+// MappedBalance, validating amounts, dates, statuses and currencies.
 //
 // Identity (identity.go) derives stable keys for accounts (AccountKeys) and for
 // transactions (IdentifyRecords), so repeated fetches update existing rows and

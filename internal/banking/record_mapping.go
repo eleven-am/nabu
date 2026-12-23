@@ -32,10 +32,13 @@ const (
 	RecordCancelled RecordStatus = "cancelled"
 )
 
-// MappedRecord is one bank transaction in nabu's own terms. Amount is always positive and
-// Direction says which way the money moved. Text fields are trimmed, codes are
-// upper-cased, and absent values are empty or null. EffectiveDate is the date the
-// transaction counts on. Raw is the bank's original entry.
+// MappedRecord is one bank transaction in nabu's own terms. Amount is never negative
+// and Direction says which way the money moved. References, party names, reference
+// number, exchange rate and note are trimmed; currencies, IBANs, BICs and bank codes
+// are upper-cased; RemittanceInformation is the bank's remittance lines joined by
+// newlines, untrimmed. Absent values are empty or null. EffectiveDate is the booking
+// date, else the value date, else the transaction date. Raw is the bank's original
+// entry.
 type MappedRecord struct {
 	EntryReference        string
 	TransactionID         string
