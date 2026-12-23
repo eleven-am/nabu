@@ -16,12 +16,20 @@ const (
 	allowedMethodsValue = "GET, HEAD"
 )
 
+// ErrBundleMissing is returned by NewHandler when the bundle has no index.html.
 var ErrBundleMissing = errors.New("ui bundle is missing its index.html")
 
 type handler struct {
 	bundle fs.FS
 }
 
+// NewHandler returns an http.Handler serving the single-page web app held in bundle.
+// It wraps ErrBundleMissing when bundle is nil or has no index.html at its root.
+//
+// The handler answers GET and HEAD only. A request for an existing file serves that
+// file; a request for a missing path under assets/ or with a file extension is a 404;
+// any other path serves index.html so the client-side router can resolve it. Files
+// under assets/ are cached as immutable; everything else must be revalidated.
 func NewHandler(bundle fs.FS) (http.Handler, error) {
 	if bundle == nil {
 		return nil, ErrBundleMissing

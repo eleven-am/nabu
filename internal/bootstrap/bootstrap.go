@@ -1,3 +1,8 @@
+// Package bootstrap is the process entry point of nabu: it loads the configuration,
+// builds the logger, and runs the server.
+//
+// Main runs the production process from the environment and OS signals. Run is the
+// same startup with every input supplied through Options, for tests and embedding.
 package bootstrap
 
 import (
@@ -17,6 +22,9 @@ import (
 	"github.com/eleven-am/nabu/internal/webui"
 )
 
+// Options supplies Run with its inputs. Lookup resolves configuration keys, Logs
+// receives the JSON log output, and Bundle is the web UI. Listener, when set, is used
+// instead of opening the configured port; Run takes ownership of it.
 type Options struct {
 	Lookup   config.Lookup
 	Logs     io.Writer
@@ -24,6 +32,9 @@ type Options struct {
 	Listener net.Listener
 }
 
+// Main runs nabu with configuration from the environment, logs to standard error, and
+// the embedded web UI. It returns when the server stops or startup fails; an interrupt
+// or SIGTERM shuts it down.
 func Main() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -34,6 +45,9 @@ func Main() error {
 	return Run(ctx, Options{Lookup: os.LookupEnv, Logs: os.Stderr, Bundle: bundle})
 }
 
+// Run loads the configuration, builds the logger, opens the listener, and serves
+// until ctx is cancelled or the server fails. When the configuration or logger setup
+// fails, the supplied Listener is closed before the error is returned.
 func Run(ctx context.Context, options Options) error {
 	cfg, log, err := prepare(options)
 	if err != nil {

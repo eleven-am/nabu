@@ -1,3 +1,9 @@
+// Package identity authenticates people and machines through an external identity
+// provider.
+//
+// Gate verifies the signed assertion a trusted proxy attaches to each request.
+// RelyingParty runs the OpenID Connect sign-in flow and verifies bearer tokens for the
+// API. Both report who the caller is as a store.ExternalIdentity.
 package identity
 
 import (

@@ -16,6 +16,7 @@ import (
 	"github.com/eleven-am/nabu/internal/netaddr"
 )
 
+// MinSyncInterval is the shortest allowed interval between bank syncs.
 const MinSyncInterval = time.Hour
 
 const (
@@ -27,9 +28,13 @@ const (
 
 var logLevels = []string{"debug", "info", "warn", "error"}
 
+// SQLiteProfile names how the SQLite database is opened for the storage it sits on.
 type SQLiteProfile string
 
 const (
+	// SQLiteLocal, SQLiteNetwork and SQLiteNetworkWAL are the supported SQLiteProfile
+	// values: a local disk, a network filesystem, and a network filesystem with
+	// write-ahead logging.
 	SQLiteLocal      SQLiteProfile = "local"
 	SQLiteNetwork    SQLiteProfile = "network"
 	SQLiteNetworkWAL SQLiteProfile = "network-wal"
@@ -37,6 +42,8 @@ const (
 
 var sqliteProfiles = []string{string(SQLiteLocal), string(SQLiteNetwork), string(SQLiteNetworkWAL)}
 
+// Config is the validated configuration of one nabu process, read from the
+// environment by Load or LoadFrom.
 type Config struct {
 	Port          int
 	LogLevel      string
@@ -68,16 +75,23 @@ type Config struct {
 	Zone *time.Location
 }
 
+// NotificationsEnabled reports whether Pushover notifications are configured.
 func (c Config) NotificationsEnabled() bool {
 	return c.PushoverUserKey != ""
 }
 
+// Lookup resolves a configuration key to its value and reports whether it is set.
+// os.LookupEnv is the production Lookup.
 type Lookup func(key string) (string, bool)
 
+// Load reads the configuration from the process environment. See LoadFrom.
 func Load() (Config, error) {
 	return LoadFrom(os.LookupEnv)
 }
 
+// LoadFrom reads and validates the configuration through lookup, filling defaults for
+// unset optional keys. It checks every key and returns all problems together as one
+// joined error naming each offending key; the Config is then the zero value.
 func LoadFrom(lookup Lookup) (Config, error) {
 	r := reader{lookup: lookup}
 	bankingBaseURL := r.absoluteURL("ENABLE_BANKING_BASE_URL", "https://api.enablebanking.com")
