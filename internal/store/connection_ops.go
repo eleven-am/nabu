@@ -36,23 +36,36 @@ var (
 )
 
 var (
-	ErrUnknownConnectionState  = errors.New("unknown, expired or used connection state")
+	// ErrUnknownConnectionState is returned by CompleteConnection when no live
+	// pending connection matches the callback state: it never existed, expired or was
+	// already used.
+	ErrUnknownConnectionState = errors.New("unknown, expired or used connection state")
+	// ErrConnectionOfAnotherUser is returned by CompleteConnection when the callback
+	// state belongs to a connection another user started.
 	ErrConnectionOfAnotherUser = errors.New("the connection was started by another user")
-	ErrAccountKeysCollide      = errors.New("accounts of the bank session share an account key")
-	errNoBankCredentials       = errors.New("banking credentials are not configured")
+	// ErrAccountKeysCollide is returned by CompleteConnection when two accounts of the
+	// bank's session resolve to the same account key, so they cannot be told apart.
+	ErrAccountKeysCollide = errors.New("accounts of the bank session share an account key")
+	errNoBankCredentials  = errors.New("banking credentials are not configured")
 )
 
+// pendingConnection is a bank connection a user started and has not yet
+// completed: who started it and which bank it targets.
 type pendingConnection struct {
 	userID golem.UUID
 	bank   Bank
 }
 
+// bankLink is a completed bank authorisation ready to be stored: the pending
+// connection, the bank's session and its accounts.
 type bankLink struct {
 	pendingConnection
 	session  *enablebanking.SessionResponse
 	accounts []linkedAccount
 }
 
+// linkedAccount is a bank account of a session with its identity, its account key
+// and the older keys the same account used to be stored under.
 type linkedAccount struct {
 	enablebanking.AccountResponse
 	identity       banking.AccountIdentity
@@ -60,6 +73,14 @@ type linkedAccount struct {
 	supersededKeys []string
 }
 
+// StartBankConnection begins linking a bank for the signed-in user. It needs a
+// read_write credential and configured banking credentials. It validates the bank
+// name and country, records a pending connection that lasts
+// pendingConnectionLifetime, then asks the bank service for an authorisation URL
+// carrying a fresh random state. It refuses with INVALID_BANK, INVALID_COUNTRY,
+// NO_CREDENTIALS, BANK_REJECTED (the service answered 4xx) or
+// BANK_CONNECTION_COOLDOWN (the user started one within BankConnectionCooldown).
+// When the bank service fails, the pending connection is released again.
 func StartBankConnection(ctx context.Context, caller *Caller[Principal], args StartBankConnectionArgs) (BankAuthorization, error) {
 	if err := requireWritable(ctx, startBankConnectionOperation); err != nil {
 		return BankAuthorization{}, err
@@ -99,6 +120,10 @@ func StartBankConnection(ctx context.Context, caller *Caller[Principal], args St
 	return BankAuthorization{AuthorizationURL: authorization.URL}, nil
 }
 
+// Banks lists the banks the bank service offers in a country, optionally
+// filtered by a search text. It needs a signed-in user and configured banking
+// credentials; it writes nothing. It refuses with INVALID_COUNTRY, NO_CREDENTIALS
+// or BANK_REJECTED.
 func Banks(ctx context.Context, _ *Caller[Principal], args BanksArgs) ([]Bank, error) {
 	if !golem.ActorFrom[Actor](ctx).Authenticated {
 		return nil, notGranted(banksOperation, banksOperation+" needs a signed-in user")
@@ -132,6 +157,11 @@ func Banks(ctx context.Context, _ *Caller[Principal], args BanksArgs) ([]Bank, e
 	return banks, nil
 }
 
+// BankCountries lists the country codes the bank service offers banks in, sorted,
+// marking as default the country where the caller already has most connections
+// (the first offered one when they have none). It needs a signed-in user and
+// configured banking credentials; it writes nothing. It refuses with
+// NO_CREDENTIALS or BANK_REJECTED.
 func BankCountries(ctx context.Context, caller *Caller[Principal], _ BankCountriesArgs) ([]BankCountry, error) {
 	if !golem.ActorFrom[Actor](ctx).Authenticated {
 		return nil, notGranted(bankCountriesOperation, bankCountriesOperation+" needs a signed-in user")
@@ -166,6 +196,14 @@ func BankCountries(ctx context.Context, caller *Caller[Principal], _ BankCountri
 	return countries, nil
 }
 
+// CompleteConnection finishes a bank connection when the bank redirects the user
+// back. The system calls it with the user the callback was authenticated as, the
+// state and the authorisation code. It consumes the pending connection, opens a
+// bank session with the code and stores the session and its accounts, replacing
+// sessions left without accounts and queueing a sync run for the user. It returns
+// ErrUnknownConnectionState, ErrConnectionOfAnotherUser or ErrAccountKeysCollide,
+// or a wrapped failure of the bank service or the store. When the session cannot
+// be stored, it is deleted at the bank again.
 func CompleteConnection(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID, state, code string) error {
 	pending, err := claimPendingConnection(ctx, system, deps.Now(), userID, state)
 	if err != nil {
@@ -185,6 +223,8 @@ func CompleteConnection(ctx context.Context, system System[Principal], deps Depe
 	return nil
 }
 
+// saveBankSession validates the bank's session response and stores it with its
+// accounts.
 func saveBankSession(ctx context.Context, system System[Principal], deps Dependencies, pending pendingConnection, session *enablebanking.SessionResponse) error {
 	link, err := newBankLink(pending, session)
 	if err != nil {
@@ -193,6 +233,8 @@ func saveBankSession(ctx context.Context, system System[Principal], deps Depende
 	return recordBankLink(ctx, system, deps, link)
 }
 
+// abandonBankSession deletes a session at the bank that could not be stored, and
+// returns the cause, joined with the deletion failure when that fails too.
 func abandonBankSession(ctx context.Context, client *enablebanking.Client, sessionID string, cause error) error {
 	if sessionID == "" {
 		return cause
@@ -203,6 +245,9 @@ func abandonBankSession(ctx context.Context, client *enablebanking.Client, sessi
 	return cause
 }
 
+// PurgeExpiredConnections deletes every pending connection whose expiry has
+// passed, page by page. The system calls it on a schedule. It returns the first
+// read or delete failure.
 func PurgeExpiredConnections(ctx context.Context, system System[Principal], deps Dependencies) error {
 	expired := PendingConnections.ExpiresAt.LTE(deps.Now())
 	for {
@@ -229,6 +274,8 @@ func PurgeExpiredConnections(ctx context.Context, system System[Principal], deps
 	}
 }
 
+// validatedBank checks the bank name (1 to 255 characters after trimming) and
+// country of a start request. It refuses with INVALID_BANK or INVALID_COUNTRY.
 func validatedBank(args StartBankConnectionArgs) (Bank, error) {
 	name := strings.TrimSpace(args.AspspName)
 	if name == "" || len(name) > maxAspspNameLength {
@@ -241,6 +288,8 @@ func validatedBank(args StartBankConnectionArgs) (Bank, error) {
 	return Bank{Name: name, Country: country}, nil
 }
 
+// validatedCountry upper-cases and checks a two letter country code, refusing
+// with INVALID_COUNTRY for the given operation otherwise.
 func validatedCountry(operation, raw string) (string, error) {
 	country := strings.ToUpper(strings.TrimSpace(raw))
 	if len(country) != 2 || country[0] < 'A' || country[0] > 'Z' || country[1] < 'A' || country[1] > 'Z' {
@@ -249,6 +298,7 @@ func validatedCountry(operation, raw string) (string, error) {
 	return country, nil
 }
 
+// newConnectionState returns a random URL-safe state for one connection attempt.
 func newConnectionState() (string, error) {
 	raw := make([]byte, connectionStateBytes)
 	if _, err := rand.Read(raw); err != nil {
@@ -257,6 +307,9 @@ func newConnectionState() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
+// callerBankClient builds the bank service client from the stored banking
+// credentials, for an operation run on behalf of a user. It refuses with
+// NO_CREDENTIALS when none are stored.
 func callerBankClient(ctx context.Context, deps Dependencies, operation string) (*enablebanking.Client, error) {
 	credentialRow, err := callerBankCredential(ctx, operation)
 	if err != nil {
@@ -265,6 +318,7 @@ func callerBankClient(ctx context.Context, deps Dependencies, operation string) 
 	return validatedBankClient(deps.BankClient(credentialRow))
 }
 
+// callerBankCatalogueClient is callerBankClient for the bank catalogue endpoint.
 func callerBankCatalogueClient(ctx context.Context, deps Dependencies, operation string) (*enablebanking.Client, error) {
 	credentialRow, err := callerBankCredential(ctx, operation)
 	if err != nil {
@@ -273,6 +327,8 @@ func callerBankCatalogueClient(ctx context.Context, deps Dependencies, operation
 	return validatedBankClient(deps.BankCatalogueClient(credentialRow))
 }
 
+// callerBankCredential reads the stored banking credential through the bound
+// system, refusing with NO_CREDENTIALS when none are stored.
 func callerBankCredential(ctx context.Context, operation string) (golem.Row[BankingCredential], error) {
 	system, err := boundSystem()
 	if err != nil {
@@ -285,6 +341,8 @@ func callerBankCredential(ctx context.Context, operation string) (golem.Row[Bank
 	return credentialRow, err
 }
 
+// sharedBankClient builds the bank service client for system work. It returns
+// errNoBankCredentials when no credentials are stored.
 func sharedBankClient(ctx context.Context, system System[Principal], deps Dependencies) (*enablebanking.Client, error) {
 	credentialRow, err := sharedBankCredential(ctx, system)
 	if err != nil {
@@ -293,11 +351,15 @@ func sharedBankClient(ctx context.Context, system System[Principal], deps Depend
 	return validatedBankClient(deps.BankClient(credentialRow))
 }
 
+// bankClients holds the data client and the catalogue client built from the same
+// credentials.
 type bankClients struct {
 	data      *enablebanking.Client
 	catalogue *enablebanking.Client
 }
 
+// sharedBankClients builds both bank service clients for system work. It returns
+// errNoBankCredentials when no credentials are stored.
 func sharedBankClients(ctx context.Context, system System[Principal], deps Dependencies) (bankClients, error) {
 	credentialRow, err := sharedBankCredential(ctx, system)
 	if err != nil {
@@ -314,6 +376,8 @@ func sharedBankClients(ctx context.Context, system System[Principal], deps Depen
 	return bankClients{data: data, catalogue: catalogue}, nil
 }
 
+// sharedBankCredential reads the single stored banking credential, returning
+// errNoBankCredentials when it is absent.
 func sharedBankCredential(ctx context.Context, system System[Principal]) (golem.Row[BankingCredential], error) {
 	row, found, err := system.BankingCredentials.FindFirst(ctx,
 		BankingCredentials.Where(BankingCredentials.ID.Eq(bankingCredentialID)),
@@ -328,6 +392,8 @@ func sharedBankCredential(ctx context.Context, system System[Principal]) (golem.
 	return row, nil
 }
 
+// validatedBankClient passes a built client through. A sealing failure is
+// returned as it is; any other build failure is wrapped in errCredentialsInvalid.
 func validatedBankClient(client *enablebanking.Client, err error) (*enablebanking.Client, error) {
 	if isSealingFailure(err) {
 		return nil, err
@@ -338,6 +404,8 @@ func validatedBankClient(client *enablebanking.Client, err error) (*enablebankin
 	return client, nil
 }
 
+// recordPendingConnection checks the user's connection cooldown and stores the
+// pending connection for the state in one transaction, retrying conflicts.
 func recordPendingConnection(ctx context.Context, caller *Caller[Principal], deps Dependencies, state string, bank Bank) error {
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	now := deps.Now()
@@ -356,6 +424,9 @@ func recordPendingConnection(ctx context.Context, caller *Caller[Principal], dep
 	}, golem.RetryConflicts(connectionConflictRetries))
 }
 
+// abandonPendingConnection deletes the caller's pending connection for the state.
+// It runs even when the request was cancelled, so a failed start does not keep
+// the cooldown.
 func abandonPendingConnection(ctx context.Context, caller *Caller[Principal], state string) error {
 	ctx = context.WithoutCancel(ctx)
 	userID := golem.ActorFrom[Actor](ctx).UserID
@@ -364,17 +435,24 @@ func abandonPendingConnection(ctx context.Context, caller *Caller[Principal], st
 	}, golem.RetryConflicts(connectionConflictRetries))
 }
 
+// ReleasePendingConnection deletes the user's pending connection for the state.
+// The system calls it when the bank redirects back without a code, so the user
+// can start again at once. Deleting nothing is not an error.
 func ReleasePendingConnection(ctx context.Context, system System[Principal], userID golem.UUID, state string) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		return deletePendingConnection(ctx, tx, userID, state)
 	}, golem.RetryConflicts(connectionConflictRetries))
 }
 
+// deletePendingConnection deletes the pending connection of the user for the
+// state within a transaction.
 func deletePendingConnection(ctx context.Context, system *SystemTx[Principal], userID golem.UUID, state string) error {
 	_, err := system.PendingConnections.DeleteMany(ctx, PendingConnections.State.Eq(state).And(PendingConnections.UserID.Eq(userID)))
 	return err
 }
 
+// bankRequestFailure turns a bank service failure into the operation's error: a
+// 4xx answer becomes the BANK_REJECTED refusal, anything else a wrapped error.
 func bankRequestFailure(operation string, err error) error {
 	var apiErr *enablebanking.APIError
 	if errors.As(err, &apiErr) && apiErr.Status >= 400 && apiErr.Status < 500 {
@@ -383,6 +461,10 @@ func bankRequestFailure(operation string, err error) error {
 	return fmt.Errorf("%s: %w", operation, err)
 }
 
+// claimPendingConnection takes the live pending connection for a state: it reads
+// it, checks it belongs to the user and deletes it so it cannot be used twice. It
+// returns ErrUnknownConnectionState when none is live or it was claimed
+// concurrently, and ErrConnectionOfAnotherUser when another user started it.
 func claimPendingConnection(ctx context.Context, system System[Principal], now time.Time, userID golem.UUID, state string) (pendingConnection, error) {
 	live := PendingConnections.State.Eq(state).And(PendingConnections.ExpiresAt.GT(now))
 	row, found, err := system.PendingConnections.FindFirst(ctx,
@@ -436,6 +518,9 @@ func bankingValue[M, V any](row golem.Row[M], field golem.ScalarColumn[M, V]) (V
 	return value, nil
 }
 
+// newBankLink validates a bank session response and derives the account identity
+// and key of each account. It returns ErrAccountKeysCollide when two accounts
+// share a key, and a plain error when the session or an account lacks an id.
 func newBankLink(pending pendingConnection, session *enablebanking.SessionResponse) (bankLink, error) {
 	if session.SessionID == "" || session.Access.ValidUntil.IsZero() {
 		return bankLink{}, errors.New("bank session response lacks a session id or validity")
@@ -460,6 +545,7 @@ func newBankLink(pending pendingConnection, session *enablebanking.SessionRespon
 	return bankLink{pendingConnection: pending, session: session, accounts: accounts}, nil
 }
 
+// collidingKey returns the first key that appears twice and whether there is one.
 func collidingKey(keys []string) (string, bool) {
 	seen := make(map[string]struct{}, len(keys))
 	for _, key := range keys {
@@ -471,6 +557,9 @@ func collidingKey(keys []string) (string, bool) {
 	return "", false
 }
 
+// recordBankLink stores the bank session and its accounts, replaces the user's
+// sessions left without accounts and queues a sync run for the user, all in one
+// transaction.
 func recordBankLink(ctx context.Context, system System[Principal], deps Dependencies, link bankLink) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		sessionID, err := createBankSession(ctx, tx, link)
@@ -490,6 +579,7 @@ func recordBankLink(ctx context.Context, system System[Principal], deps Dependen
 	}, golem.RetryConflicts(3))
 }
 
+// createBankSession inserts the bank session row and returns its ID.
 func createBankSession(ctx context.Context, tx *SystemTx[Principal], link bankLink) (golem.UUID, error) {
 	row, err := tx.BankSessions.Create(ctx, BankSessions.Create(
 		BankSessions.UserID.Create(link.userID),
@@ -504,6 +594,8 @@ func createBankSession(ctx context.Context, tx *SystemTx[Principal], link bankLi
 	return bankingValue(row, BankSessions.ID)
 }
 
+// linkAccount stores one account of a new session, reusing the row of an account
+// the user already has under the same or a superseded key.
 func linkAccount(ctx context.Context, tx *SystemTx[Principal], link bankLink, sessionID golem.UUID, account linkedAccount) error {
 	accountID, found, err := existingAccountOf(ctx, tx, link, sessionID, account)
 	if err != nil {

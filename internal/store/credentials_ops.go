@@ -22,6 +22,12 @@ var (
 	refuseInvalidPrivateKey = refusal{"INVALID_PRIVATE_KEY", setBankingCredentialsOperation, "privateKeyPem", "privateKeyPem must be a PEM encoded RSA private key"}.err
 )
 
+// SetBankingCredentials stores or replaces the application's banking
+// credentials, which every user's bank connections share. Only an administrator
+// using a browser session may call it. It validates the app ID (1 to 100
+// characters) and that the private key is PEM, seals the key and upserts the
+// single credential row, returning it without the key. It refuses with
+// INVALID_APP_ID or INVALID_PRIVATE_KEY.
 func SetBankingCredentials(ctx context.Context, caller *Caller[Principal], args SetBankingCredentialsArgs) (golem.Row[BankingCredential], error) {
 	if err := requireAdmin(ctx, setBankingCredentialsOperation); err != nil {
 		return golem.Row[BankingCredential]{}, err
@@ -59,6 +65,8 @@ func SetBankingCredentials(ctx context.Context, caller *Caller[Principal], args 
 	)
 }
 
+// validatedAppID trims the app ID and refuses with INVALID_APP_ID unless it is 1
+// to 100 characters.
 func validatedAppID(raw string) (string, error) {
 	appID := strings.TrimSpace(raw)
 	if appID == "" || len(appID) > maxAppIDLength {
@@ -67,6 +75,8 @@ func validatedAppID(raw string) (string, error) {
 	return appID, nil
 }
 
+// validatedPrivateKeyPEM returns the key bytes when they parse as a private key,
+// refusing with INVALID_PRIVATE_KEY otherwise.
 func validatedPrivateKeyPEM(raw string) ([]byte, error) {
 	privateKeyPEM := []byte(raw)
 	if _, err := enablebanking.ParsePrivateKey(privateKeyPEM); err != nil {

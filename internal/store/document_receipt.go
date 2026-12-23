@@ -14,16 +14,22 @@ const receiptOperation = "receipt"
 
 var refuseUnknownReceiptEvent = refusal{"UNKNOWN_EVENT", receiptOperation, "eventId", "the transaction does not exist"}.err
 
+// ReceiptAccount is an account as a receipt prints it: its display name and IBAN.
 type ReceiptAccount struct {
 	Name string
 	IBAN string
 }
 
+// ReceiptCounter is the other side of a move between accounts, with the day that
+// side booked it when the account is one of the user's own.
 type ReceiptCounter struct {
 	ReceiptAccount
 	BookedOn golem.Null[golem.Date]
 }
 
+// ReceiptRecurring is the recurring series a transaction belongs to: the series,
+// its name, how often it repeats and the earliest day any of its payments was
+// booked.
 type ReceiptRecurring struct {
 	SeriesID  golem.UUID
 	Name      string
@@ -31,12 +37,19 @@ type ReceiptRecurring struct {
 	FirstSeen golem.Date
 }
 
+// ReceiptRefund is a refund linked to a transaction, or the transaction a refund
+// repays: its event, day and amount.
 type ReceiptRefund struct {
 	EventID golem.UUID
 	Date    golem.Date
 	Amount  DocumentMoney
 }
 
+// ReceiptView is everything the printed receipt of one transaction shows: the
+// transaction row, the dates it was paid and booked, the account and its holder,
+// the banks involved, card or direct debit details, the other side of a move, the
+// recurring series it belongs to and the refunds linked to it. GeneratedOn is the
+// viewer's current day.
 type ReceiptView struct {
 	Row         DocumentRow
 	GeneratedOn golem.Date
@@ -56,6 +69,9 @@ type ReceiptView struct {
 	Pending     bool
 }
 
+// Receipt builds the receipt of one of the caller's transactions. It reads only
+// what the caller owns and writes nothing. It refuses with UNKNOWN_EVENT when the
+// transaction does not exist for the caller, and returns the failure of any read.
 func Receipt(ctx context.Context, caller *Caller[Principal], eventID golem.UUID) (ReceiptView, error) {
 	events, err := ownDocumentEvents(ctx, caller, Events.ID.Eq(eventID))
 	if err != nil {
@@ -93,6 +109,8 @@ func Receipt(ctx context.Context, caller *Caller[Principal], eventID golem.UUID)
 	return receipt, nil
 }
 
+// readMethodDetails sets the card label and tail for a card payment, or the
+// mandate for a direct debit, from the transaction's face record and account.
 func (receipt *ReceiptView) readMethodDetails(face ledger.Record, account ledger.Account) {
 	switch receipt.Row.Method {
 	case ledger.CardMethod:
@@ -105,6 +123,10 @@ func (receipt *ReceiptView) readMethodDetails(face ledger.Record, account ledger
 	}
 }
 
+// paymentDaysOf returns the day the face record was booked and, when the payment
+// was made on another day, the day it was paid. Both are empty when the record or
+// its booking date is unknown, and the paid day is empty when it equals the
+// booking day.
 func paymentDaysOf(ctx context.Context, caller *Caller[Principal], faceRecordID golem.UUID, face ledger.Record) (golem.Null[golem.Date], golem.Null[golem.Date], error) {
 	var none golem.Null[golem.Date]
 	row, found, err := caller.Records.FindFirst(ctx, Records.Where(Records.ID.Eq(faceRecordID)), Records.Select(Records.BookingDate))
@@ -129,6 +151,8 @@ func paymentDaysOf(ctx context.Context, caller *Caller[Principal], faceRecordID 
 	return booked, golem.Null[golem.Date]{Value: paidOn, Valid: true}, nil
 }
 
+// readAccounts sets the receipt's account, holder and banks, and for a move the
+// counter side, including the day the other own account booked it.
 func (receipt *ReceiptView) readAccounts(ctx context.Context, caller *Caller[Principal], sources documentSources, event documentEvent, face ledger.Record) error {
 	ledgerAccount := sources.ledgerAccounts[event.accountID.String()]
 	receipt.Account = ReceiptAccount{Name: sources.accounts[event.accountID].DisplayName, IBAN: ledgerAccount.IBAN}
@@ -160,6 +184,8 @@ func (receipt *ReceiptView) readAccounts(ctx context.Context, caller *Caller[Pri
 	return nil
 }
 
+// otherSideBookedOn returns the booking day of the earliest record of the event
+// on the counter account, empty when there is none.
 func otherSideBookedOn(ctx context.Context, caller *Caller[Principal], event documentEvent) (golem.Null[golem.Date], error) {
 	row, found, err := caller.Records.FindFirst(ctx,
 		Records.Where(golem.And(Records.EventID.Eq(event.id), Records.AccountID.Eq(event.counterAccountID.Value))),
@@ -171,6 +197,9 @@ func otherSideBookedOn(ctx context.Context, caller *Caller[Principal], event doc
 	return nullableValue(row, Records.BookingDate)
 }
 
+// recurringOfReceipt returns the recurring series that holds the event, or nil
+// when none does. FirstSeen is the earliest day of the event and the series'
+// payments.
 func recurringOfReceipt(ctx context.Context, caller *Caller[Principal], event documentEvent) (*ReceiptRecurring, error) {
 	holding, err := SeriesHoldingEvents(ctx, caller, []golem.UUID{event.id})
 	if err != nil {
@@ -207,6 +236,8 @@ func recurringOfReceipt(ctx context.Context, caller *Caller[Principal], event do
 	return linked, nil
 }
 
+// refundsOfReceipt returns the transaction the event refunds, when it refunds one
+// the caller can read, and the refunds of the event ordered by day.
 func refundsOfReceipt(ctx context.Context, caller *Caller[Principal], event documentEvent) (*ReceiptRefund, []ReceiptRefund, error) {
 	var refundOf *ReceiptRefund
 	if event.refundOf.Valid {
@@ -231,6 +262,7 @@ func refundsOfReceipt(ctx context.Context, caller *Caller[Principal], event docu
 	return refundOf, refundedBy, nil
 }
 
+// receiptRefundOf summarises an event as a ReceiptRefund.
 func receiptRefundOf(event documentEvent) ReceiptRefund {
 	return ReceiptRefund{EventID: event.id, Date: event.date, Amount: DocumentMoney{Amount: event.amount, Currency: event.currency}}
 }

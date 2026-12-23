@@ -22,6 +22,9 @@ const (
 
 var finishedSyncStatuses = []SyncStatus{SyncSucceeded, SyncPartial, SyncFailed}
 
+// SyncHistoryEntry is one line of the sync history: a run and how many runs it
+// stands for. Consecutive scheduled runs that found nothing are folded into one
+// entry covering From to To.
 type SyncHistoryEntry struct {
 	Run  golem.Row[SyncRun] `golem:"graphql=run"`
 	Runs int32              `golem:"graphql=runs"`
@@ -37,6 +40,11 @@ var syncRunsNewestFirst = rowKeyset[SyncRun, time.Time]{
 	text:      timeText,
 }
 
+// SyncHistory returns one page of the caller's sync runs, newest first, folding
+// consecutive scheduled runs that succeeded and found nothing into one entry. The
+// cursor carries the position and an open fold, so a page ends and resumes
+// without splitting one. It refuses with the invalid page cursor reason for a
+// cursor it did not issue.
 func SyncHistory(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[SyncHistoryArgs]) (golem.PageBatch[SyncHistoryEntry], error) {
 	var failed golem.PageBatch[SyncHistoryEntry]
 	resumed, err := syncHistoryCheckpointOf(request.State())
@@ -76,11 +84,14 @@ func SyncHistory(ctx context.Context, caller *Caller[Principal], request golem.P
 	return page.outOfBudget(fetched)
 }
 
+// syncHistoryCheckpoint is the page cursor of the sync history: where to continue
+// and the fold still open at the end of the page.
 type syncHistoryCheckpoint struct {
 	Position []byte       `json:"position"`
 	Fold     *carriedFold `json:"fold,omitempty"`
 }
 
+// carriedFold is a fold of quiet runs that did not fit in the page it started on.
 type carriedFold struct {
 	Run  golem.UUID `json:"run"`
 	Runs int32      `json:"runs"`
@@ -116,6 +127,8 @@ func syncRunsAfter(ctx context.Context, caller *Caller[Principal], position []by
 	return caller.SyncRuns.FindMany(ctx, options...)
 }
 
+// syncHistoryPage collects the entries of one history page and the positions
+// needed to cut the page.
 type syncHistoryPage struct {
 	take        int
 	entries     []SyncHistoryEntry
@@ -137,6 +150,8 @@ func (page *syncHistoryPage) resume(ctx context.Context, caller *Caller[Principa
 	return nil
 }
 
+// admit adds a run to the page, folding it into the last entry when both are
+// quiet. It reports false when the page is full and the run does not belong.
 func (page *syncHistoryPage) admit(row golem.Row[SyncRun]) (bool, error) {
 	requestedAt, ok := golem.Value(row, SyncRuns.RequestedAt).Get()
 	if !ok {
@@ -194,6 +209,8 @@ func (page *syncHistoryPage) batch(entries []SyncHistoryEntry, fetched int, chec
 	return golem.PageItems(entries, uint32(fetched), next), nil
 }
 
+// foundNothingOnSchedule reports whether the run was scheduled, succeeded and
+// ingested nothing, failed no account, skipped no entry and recorded no error.
 func foundNothingOnSchedule(row golem.Row[SyncRun]) (bool, error) {
 	trigger, triggerOK := golem.Value(row, SyncRuns.Trigger).Get()
 	status, statusOK := golem.Value(row, SyncRuns.Status).Get()
@@ -207,10 +224,16 @@ func foundNothingOnSchedule(row golem.Row[SyncRun]) (bool, error) {
 	return trigger == TriggerScheduled && status == SyncSucceeded && ingested == 0 && failed == 0 && skipped == 0 && !hasErrorCode, nil
 }
 
+// WatchOwnSyncHistory selects the actor's sync runs, whose change invalidates the
+// sync history.
 func WatchOwnSyncHistory(_ context.Context, actor Actor, _ SyncHistoryArgs) (golem.Predicate[SyncRun], error) {
 	return SyncRuns.UserID.Eq(actor.UserID), nil
 }
 
+// PurgeOldSyncRuns deletes finished sync runs older than 90 days for every user,
+// always keeping each user's newest run. The system calls it on a schedule. A
+// failure for one user is recorded and the others still run; the failures are
+// returned joined.
 func PurgeOldSyncRuns(ctx context.Context, system System[Principal], deps Dependencies) error {
 	users, err := allUserIDs(ctx, system)
 	if err != nil {
