@@ -3,47 +3,35 @@ package recurring
 import (
 	"slices"
 	"sort"
-	"time"
 
 	"github.com/eleven-am/golem/go/golem"
 )
 
-type Known struct {
-	ID golem.UUID
-	Tracked
-	Price     golem.Decimal
-	Marked    bool
-	Dismissed bool
-	CreatedAt time.Time
-}
-
-func (k Known) Suppresses(series Series, charges []Charge) bool {
-	return k.Dismissed && (k.anchors(series, charges) || k.nearPriceOf(series))
-}
-
-func (k Known) anchors(series Series, charges []Charge) bool {
-	return k.payee() == series.payee() && series.holds(charges, k.Anchor)
-}
-
-func (k Known) nearPriceOf(series Series) bool {
-	return k.payee() == series.payee() && SameAmountBand(k.Price, series.Price)
-}
-
-func (k Known) detected() bool {
-	return !k.Marked && !k.Dismissed
-}
-
+// Update replaces the stored series of a row.
 type Update struct {
 	ID     golem.UUID
 	Series Series
 }
 
+// Plan is the set of row changes that brings stored series in line with the charges.
 type Plan struct {
 	Updates []Update
 	Creates []Series
 	Deletes []golem.UUID
 }
 
+// Reconcile computes the changes needed to bring the stored rows in line with the
+// charges as of today. Marked rows are followed from their anchors first and
+// claim their payments; a marked row whose anchor payment is already claimed by an
+// earlier marked row is deleted as a duplicate, and one whose anchor payment is
+// not in the charges is left untouched. Detection then runs on the unclaimed
+// payments and discards series the user dismissed: one holding a dismissed
+// row's anchor is always discarded, and one at a near price of a dismissed row
+// is discarded unless a detected row already holds it. The rest is matched
+// against the detected rows: matches are updated, new series are created, and
+// detected rows with no series are deleted. Detection drops series that have
+// Ended, so a detected row is deleted once its series ends; that is where a
+// detected series stops counting.
 func Reconcile(charges []Charge, known []Known, today golem.Date) Plan {
 	marked := followMarked(charges, known)
 	plan := Plan{Updates: marked.updates, Deletes: marked.duplicates}
@@ -51,6 +39,9 @@ func Reconcile(charges []Charge, known []Known, today golem.Date) Plan {
 	return plan
 }
 
+// Holdings returns, for every known row, the charge positions its series holds.
+// Marked rows follow their anchors and claim payments first; remaining detected
+// rows follow as detection would, and dismissed rows follow over what is left.
 func Holdings(charges []Charge, known []Known) map[golem.UUID][]int {
 	marked := followMarked(charges, known)
 	holdings := make(map[golem.UUID][]int, len(known))
@@ -70,12 +61,16 @@ func Holdings(charges []Charge, known []Known) map[golem.UUID][]int {
 	return holdings
 }
 
+// markedSeries is the result of following every marked row: their updated series,
+// the rows that duplicate an earlier one, and which charges they claimed.
 type markedSeries struct {
 	updates    []Update
 	duplicates []golem.UUID
 	claimed    []bool
 }
 
+// followMarked follows marked rows in claim order. Each followed series claims its
+// payments, so later rows cannot reuse them.
 func followMarked(charges []Charge, known []Known) markedSeries {
 	marked := markedSeries{claimed: make([]bool, len(charges))}
 	for _, row := range claimOrder(known) {
@@ -96,6 +91,9 @@ func followMarked(charges []Charge, known []Known) markedSeries {
 	return marked
 }
 
+// claimOrder lists the marked, not dismissed rows: fixed-price rows first, then
+// varying-price rows, each oldest first, so fixed series claim payments before
+// the looser varying ones.
 func claimOrder(known []Known) []Known {
 	var fixed, varying []Known
 	for _, row := range oldestFirst(known) {
@@ -110,6 +108,9 @@ func claimOrder(known []Known) []Known {
 	return append(fixed, varying...)
 }
 
+// undismissed removes detected series the user has dismissed: a series holding a
+// dismissed row's anchor payment is removed, and so is one within 10 percent of a
+// dismissed row's price for the same payee, unless a detected row already shows it.
 func undismissed(chains []Series, charges []Charge, known []Known) []Series {
 	return slices.DeleteFunc(chains, func(series Series) bool {
 		if slices.ContainsFunc(known, func(row Known) bool { return row.Dismissed && row.anchors(series, charges) }) {
@@ -120,6 +121,9 @@ func undismissed(chains []Series, charges []Charge, known []Known) []Series {
 	})
 }
 
+// keepDetected adds the detected-row changes to the plan. Each series updates the
+// unmatched detected row whose anchor it holds, or becomes a create; detected
+// rows matched by no series are deleted.
 func (p *Plan) keepDetected(charges []Charge, known []Known, chains []Series) {
 	rows := slices.DeleteFunc(slices.Clone(known), func(row Known) bool { return !row.detected() })
 	matched := make([]bool, len(rows))
@@ -139,6 +143,7 @@ func (p *Plan) keepDetected(charges []Charge, known []Known, chains []Series) {
 	}
 }
 
+// rowOfChain finds the first unmatched row of the same payee and currency whose anchor the series holds.
 func rowOfChain(rows []Known, matched []bool, series Series, charges []Charge) (int, bool) {
 	for at, row := range rows {
 		if !matched[at] && row.payee() == series.payee() && series.holds(charges, row.Anchor) {
@@ -148,37 +153,7 @@ func rowOfChain(rows []Known, matched []bool, series Series, charges []Charge) (
 	return 0, false
 }
 
-type Marking struct {
-	Series   Series
-	Remarked golem.Null[golem.UUID]
-	Deletes  []golem.UUID
-}
-
-func Mark(charges []Charge, known []Known, payment int, frequency Frequency, pricing golem.Null[Pricing]) Marking {
-	paid := charges[payment]
-	tracked := Tracked{PayeeKey: paid.PayeeKey, Currency: NormalizeCurrency(paid.Currency), Frequency: frequency, Pricing: pricing.Value, Anchor: Anchor{On: paid.BookedOn, Amount: paid.Amount}}
-	if !pricing.Valid {
-		tracked.Pricing = InferPricing(charges, tracked.PayeeKey, tracked.Currency, frequency, tracked.Anchor)
-	}
-	marking := Marking{Series: Follow(charges, tracked)}
-	holdings := Holdings(charges, known)
-	for _, row := range oldestFirst(known) {
-		if row.payee() != tracked.payee() {
-			continue
-		}
-		holdsPayment := slices.Contains(holdings[row.ID], payment)
-		switch {
-		case row.Marked && !marking.Remarked.Valid && holdsPayment:
-			marking.Remarked = golem.Null[golem.UUID]{Valid: true, Value: row.ID}
-		case row.detected() && holdsPayment:
-			marking.Deletes = append(marking.Deletes, row.ID)
-		case row.Suppresses(marking.Series, charges):
-			marking.Deletes = append(marking.Deletes, row.ID)
-		}
-	}
-	return marking
-}
-
+// oldestFirst returns a copy of the rows ordered by creation time, oldest first.
 func oldestFirst(known []Known) []Known {
 	ordered := slices.Clone(known)
 	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].CreatedAt.Before(ordered[j].CreatedAt) })
