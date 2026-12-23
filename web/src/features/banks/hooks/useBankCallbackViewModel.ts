@@ -1,11 +1,11 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { getRouteApi } from '@tanstack/react-router'
 import { useMutation } from '@tanstack/react-query'
 import { failureText } from '@/lib/announce/failureText'
 import { failureOf } from '@/lib/data/operations'
 import { signInHref } from '@/lib/routing/redirect'
 import { useSessionState } from '@/lib/session/session'
-import { bankCallbackHref, completeBankConnection, type BankCallback } from '../data/callback'
+import { abandonBankConnection, bankCallbackHref, completeBankConnection, type BankCallback } from '../data/callback'
 
 const route = getRouteApi('/bank-callback')
 
@@ -20,7 +20,14 @@ export function useBankCallbackViewModel() {
   const signedIn = useSessionState((session) => session.status === 'signedIn')
   const username = useSessionState((session) => session.viewer?.username ?? '')
   const completion = useMutation({ mutationFn: completeBankConnection })
+  const abandonment = useMutation({ mutationFn: abandonBankConnection })
   const callback = useMemo<BankCallback | null>(() => (search.state !== undefined && search.code !== undefined ? { state: search.state, code: search.code } : null), [search.state, search.code])
+
+  const { mutate: abandon } = abandonment
+  const abandonedState = signedIn && search.code === undefined ? search.state : undefined
+  useEffect(() => {
+    if (abandonedState !== undefined) abandon(abandonedState)
+  }, [abandonedState, abandon])
 
   const view = useMemo<BankCallbackView>(() => {
     if (callback === null) return { stage: 'incomplete' }

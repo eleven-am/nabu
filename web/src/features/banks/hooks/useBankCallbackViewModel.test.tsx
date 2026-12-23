@@ -33,6 +33,29 @@ afterEach(() => {
 })
 
 describe('the bank callback page', () => {
+  it('releases the pending connection when the bank returns a state without a code', async () => {
+    search.state = 'state-1'
+    signedInAs('alice')
+    const refusal = { code: 'BAD_USER_INPUT', reason: 'CALLBACK_INCOMPLETE', message: 'The bank did not return to nabu with a finished connection.' }
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify(refusal), { status: 400 })))
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => useBankCallbackViewModel(), { wrapper })
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(fetchMock).toHaveBeenCalledWith('/v1/auth/callback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: 'state-1' }) })
+    expect(result.current.view).toEqual({ stage: 'incomplete' })
+  })
+
+  it('posts nothing when the bank returned neither a state nor a code', () => {
+    signedInAs('alice')
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => useBankCallbackViewModel(), { wrapper })
+
+    expect(result.current.view).toEqual({ stage: 'incomplete' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('says the bank did not finish when it returned without a state and code', () => {
     const { result } = renderHook(() => useBankCallbackViewModel(), { wrapper })
     expect(result.current.view).toEqual({ stage: 'incomplete' })
