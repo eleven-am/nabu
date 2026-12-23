@@ -10,6 +10,9 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
+// tabOf lays out a tab as a document: its period and details, a summary of spent and
+// received per currency with transaction and day counts, and one entry per
+// transaction. It returns the first money-formatting error.
 func tabOf(view store.TabStatementView) (documents.Tab, error) {
 	m := newPrintContext()
 	tab := documents.Tab{
