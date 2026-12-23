@@ -18,14 +18,10 @@ import (
 	"github.com/eleven-am/nabu/internal/secrets"
 )
 
-// Tuning and error-code constants of bank sync. syncConflictRetries bounds how often a sync
-// transaction is retried on a write conflict; ingestChunkSize is the number of fetched bank lines
-// stored per transaction; syncPageSize caps one page read of sessions, accounts and runs;
-// defaultRateLimitDelay is the wait after a bank rate limit that names no delay;
-// bankDailyLimitDelay is the minimum wait after a bank's daily access limit; dateLayout is the date
-// format sent to the bank. The code* values are
-// the error codes written to a sync run and returned to the queue when a run ends other than fully
-// succeeded.
+// syncConflictRetries bounds retries of a conflicting sync transaction and ingestChunkSize is the
+// number of fetched lines stored per transaction. defaultRateLimitDelay is the wait after a rate
+// limit that names no delay, and bankDailyLimitDelay the minimum wait after a bank's daily limit.
+// The code* values are the error codes recorded on a run that does not fully succeed.
 const (
 	syncConflictRetries   = 3
 	syncDedupePrefix      = "sync:"
@@ -628,8 +624,9 @@ type syncRun struct {
 // banking clients are built, and missing or invalid credentials end the run as failed with
 // codeCredentialsInvalid; the scope and its usable sessions are read, with none ending the run as
 // failed with codeNoActiveSession; syncAndConclude then syncs each session and concludes the run.
-// When the attempt will be retried, unattended-access charges taken without any bank call are
-// refunded and the retry is noted on the run.
+// Any outcome the queue will retry is recorded on the run (recordRetry), including the last
+// attempt; the unattended-access allowance taken without any bank call is refunded only when
+// another attempt follows.
 //
 // It returns nil for a succeeded run. A partial or failed run completes the job with an error code
 // (queue.CompletedWith) and is not retried. Transient bank failures, rate limits and a bank's
@@ -669,8 +666,9 @@ func RunSync(ctx context.Context, system System[Principal], deps Dependencies, j
 	return outcome
 }
 
-// recordRetry notes on the running run that its attempt will be retried: it clears the headers and
-// the previous error code, setting codeBankDailyLimit when the bank's daily limit caused it. It is
+// recordRetry notes a retry-classified outcome on the running run, including on the last attempt:
+// it clears the headers and the previous error code, setting codeBankDailyLimit when the bank's
+// daily limit caused it. MarkSyncFailed later keeps the code recorded here. It is
 // best effort and only logs when the update fails.
 func recordRetry(ctx context.Context, system System[Principal], deps Dependencies, run syncRun, outcome error) {
 	cause := SyncRuns.ErrorCode.Null()
@@ -1325,7 +1323,7 @@ type preparedAccount struct {
 // prepared account and ready=true on success. A bank error becomes a failed accountResult, and an
 // account whose data cannot be mapped at all fails permanently with the skipped count, in both
 // cases with ready=false and no error. It returns an error only when the context ends or the fetch
-// date cannot be derived.
+// date cannot be derived. Balances are dated by the application-zone day of the fetch.
 func prepareAccount(ctx context.Context, deps Dependencies, client *enablebanking.Client, account syncAccountRef) (preparedAccount, accountResult, bool, error) {
 	now := deps.Now()
 	fetched, err := fetchAccountData(ctx, client, account, now)
@@ -1464,7 +1462,8 @@ type mappedAccount struct {
 // mapAccountData maps every transaction and balance entry, counting entries that fail to map as
 // skipped instead of failing. It returns errAccountUnmappable, together with the partial result,
 // when transactions were fetched but none could be read, or when entries were fetched but nothing
-// could be read at all.
+// could be read at all. Mapped balances are dated fetchedOn whatever date the bank gave, so a
+// refetch on the same day replaces that day's balance of the type.
 func mapAccountData(fetched fetchedAccount, fetchedOn golem.Date) (mappedAccount, error) {
 	var mapped mappedAccount
 	for _, entry := range fetched.transactions {

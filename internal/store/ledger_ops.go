@@ -68,8 +68,9 @@ func (r *RecordIngest) add(other RecordIngest) {
 //
 // When the fetch left pending entries unmapped (UnmappedPending > 0) it stops there, because
 // the absence of a pending line proves nothing. Otherwise it marks stored pending rows inside
-// the fetch window that the bank no longer returned as gone, and hands their corrections and tab
-// memberships to the booked line that replaced them.
+// the fetch window that the bank no longer returned as gone. It then hands over, from every gone
+// pending line in the window that still holds corrections or tab memberships (not only those
+// retired by this call), to the booked line that replaced it, when one is found.
 //
 // It returns the counts accumulated so far together with any error, so a failure part-way still
 // reports the chunks already committed. Errors come from the store, from rows missing a

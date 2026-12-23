@@ -24,13 +24,10 @@ import (
 // than this plus a minute is treated as abandoned and may be taken over.
 const ReminderJobTimeout = 2 * time.Minute
 
-// Constants of the reminders. chargeDigestWeekday and chargeDigestDays define the charge digest
-// week: seven days starting on a Monday. reminderPageSize is the page size of reads;
-// reminderConflicts bounds retries of a conflicting transaction; reminderSettleTimeout bounds the
-// detached write that marks a claim delivered or releases it; reminderClaimLifetime is how long a
-// claim stands before it counts as abandoned; reminderDedupePrefix starts the queue deduplication
-// key; chargeSubjectJoin and reminderSubjectsJoin are the separators of the subject encodings;
-// remindersReason is the footer line of every reminder mail.
+// chargeDigestWeekday and chargeDigestDays define the digest week, seven days starting on a
+// Monday. reminderClaimLifetime is how long an undelivered claim stands before another run may take
+// it over, and reminderSettleTimeout bounds the detached write that marks a claim delivered or
+// releases it.
 const (
 	chargeDigestWeekday   = time.Monday
 	chargeDigestDays      = 7
@@ -216,7 +213,8 @@ func endingConsentReminders(ctx context.Context, system System[Principal], warnW
 // earlier, because nothing was due yet, the send failed or the claim was abandoned, is caught up
 // later in the same week with the charges still ahead.
 //
-// It fails with errIncompleteRow when a column is missing, or with the store or date error.
+// It fails with errIncompleteRow when a column is missing, with errBadReminderSubject when a stored
+// digest subject cannot be parsed, or with the store, date or next-charge calculation error.
 func upcomingChargeReminders(ctx context.Context, system System[Principal], deps Dependencies) ([]reminderCandidate, error) {
 	today, err := deps.ApplicationToday()
 	if err != nil {
