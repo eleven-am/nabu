@@ -7,35 +7,51 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
+// TrendStep is the width of one window in a balance trend: a day, a week or a month.
 type TrendStep string
 
 const (
-	TrendStepDay   TrendStep = "day"
-	TrendStepWeek  TrendStep = "week"
+	// TrendStepDay makes every window a single calendar day.
+	TrendStepDay TrendStep = "day"
+	// TrendStepWeek makes every window seven days long, counted from the start of the range.
+	TrendStepWeek TrendStep = "week"
+	// TrendStepMonth makes every window run from its start to the end of that calendar month.
 	TrendStepMonth TrendStep = "month"
 )
 
 var (
-	ErrTrendTooLong       = errors.New("trend range has more steps than allowed")
+	// ErrTrendTooLong is returned when a range needs more windows than the caller allows.
+	ErrTrendTooLong = errors.New("trend range has more steps than allowed")
+	// ErrTrendRangeReversed is returned when the range ends before it starts.
 	ErrTrendRangeReversed = errors.New("trend range ends before it starts")
-	ErrTrendStepUnknown   = errors.New("trend step is not day, week or month")
+	// ErrTrendStepUnknown is returned when the step is not one of the TrendStep values.
+	ErrTrendStepUnknown = errors.New("trend step is not day, week or month")
 )
 
+// AccountBalanceSeries is the end-of-day balance history of one account.
+// Days must be sorted by date, oldest first, with one balance per day.
 type AccountBalanceSeries struct {
 	Currency string
 	Days     []DailyBalance
 }
 
+// TrendPoint is the total balance of one currency at the start date of a trend window.
 type TrendPoint struct {
 	Date  golem.Date
 	Total golem.Decimal
 }
 
+// TrendWindow is an inclusive span of days that becomes one point in a trend.
 type TrendWindow struct {
 	Start golem.Date
 	End   golem.Date
 }
 
+// TrendWindows splits the inclusive range from..to into consecutive windows of the given
+// step. The first window starts on from and the last one is cut short at to.
+// It returns ErrTrendRangeReversed when to is before from, ErrTrendStepUnknown for an
+// unrecognised step, ErrTrendTooLong when more than limit windows would be needed, and
+// the conversion error if a window boundary is not a valid date.
 func TrendWindows(from, to golem.Date, step TrendStep, limit int) ([]TrendWindow, error) {
 	first, last := calendarDay(from), calendarDay(to)
 	if last.Before(first) {
@@ -64,6 +80,7 @@ func TrendWindows(from, to golem.Date, step TrendStep, limit int) ([]TrendWindow
 	return windows, nil
 }
 
+// nextTrendStart returns the first day of the window after the one starting at start.
 func nextTrendStart(start time.Time, step TrendStep) (time.Time, error) {
 	switch step {
 	case TrendStepDay:
@@ -92,6 +109,12 @@ func calendarDay(date golem.Date) time.Time {
 	return time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
 }
 
+// BalanceTrends totals account balances per currency for each window. For every window it
+// takes each account's latest balance on or before the window's end date, so a balance
+// carries forward across days without data, and skips accounts with no balance yet.
+// Each total is reported at the window's start date and a currency gets a point only in
+// windows where at least one account contributes. Series must be sorted by date.
+// It returns an error if a sum is not representable.
 func BalanceTrends(accounts []AccountBalanceSeries, windows []TrendWindow) (map[string][]TrendPoint, error) {
 	cursors := make([]int, len(accounts))
 	for i := range cursors {
@@ -117,6 +140,8 @@ func BalanceTrends(accounts []AccountBalanceSeries, windows []TrendWindow) (map[
 	return trends, nil
 }
 
+// lastKnownDay advances current to the last entry of days dated on or before day and returns
+// its index, or -1 when none is. current is the index found for an earlier, smaller day.
 func lastKnownDay(days []DailyBalance, current int, day golem.Date) int {
 	for current+1 < len(days) && days[current+1].Date.String() <= day.String() {
 		current++

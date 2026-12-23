@@ -60,7 +60,7 @@ func TestServerShutdownWaitsForWorker(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
-	go func() { served <- p.serve(ctx, env.Listener()) }()
+	go func() { served <- p.serve(ctx, env.Listener(), Build{}) }()
 	waitForHealth(t, env)
 
 	cancel()
@@ -84,6 +84,52 @@ func TestServerShutdownWaitsForWorker(t *testing.T) {
 	}
 }
 
+func TestServerShutdownClosesRequestsThatOutlastTheBudgetAndStillExitsCleanly(t *testing.T) {
+	logs := &servertest.LogBuffer{}
+	env := servertest.NewEnvironment(t, "http://bank.test")
+	p, err := open(context.Background(), loadConfig(t, env), newLogger(logs), servertest.Bundle())
+	if err != nil {
+		t.Fatalf("open process: %v", err)
+	}
+	p.shutdownBudget = 200 * time.Millisecond
+	release := make(chan struct{})
+	entered := make(chan struct{})
+	served := p.handler
+	p.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/slow-download" {
+			served.ServeHTTP(w, r)
+			return
+		}
+		close(entered)
+		<-release
+	})
+	t.Cleanup(func() { close(release) })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- p.serve(ctx, env.Listener(), Build{}) }()
+	waitForHealth(t, env)
+	go func() {
+		if response, err := http.Get(env.PublicURL + "/slow-download"); err == nil {
+			_ = response.Body.Close()
+		}
+	}()
+	<-entered
+
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("serve returned %v after a request outlasted the shutdown budget", err)
+		}
+	case <-time.After(shutdownTimeout):
+		t.Fatal("serve did not return after the context was cancelled")
+	}
+	if err := p.close(); err != nil {
+		t.Fatalf("close process: %v", err)
+	}
+}
+
 func TestListenReturnsAnErrorWhenThePortIsTaken(t *testing.T) {
 	occupied, err := net.Listen("tcp", ":0")
 	if err != nil {
@@ -103,7 +149,7 @@ func TestRunWithoutBundledMigrationsFailsBeforeOpeningTheDatabase(t *testing.T) 
 	env := servertest.NewEnvironment(t, "http://bank.test")
 	env.Set("NABU_GOLEM_BIN", t.TempDir()+"/golem")
 
-	err := Run(context.Background(), loadConfig(t, env), newLogger(&servertest.LogBuffer{}), servertest.Bundle(), env.Listener())
+	err := Run(context.Background(), loadConfig(t, env), Build{}, newLogger(&servertest.LogBuffer{}), servertest.Bundle(), env.Listener())
 
 	if !errors.Is(err, ErrMigrationsMissing) {
 		t.Fatalf("error = %v, want ErrMigrationsMissing", err)
@@ -119,7 +165,7 @@ func TestRunRefusesToStartWithoutAUIBundle(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env := servertest.NewEnvironment(t, "http://bank.test")
 
-			err := Run(context.Background(), loadConfig(t, env), newLogger(&servertest.LogBuffer{}), bundle, env.Listener())
+			err := Run(context.Background(), loadConfig(t, env), Build{}, newLogger(&servertest.LogBuffer{}), bundle, env.Listener())
 
 			if !errors.Is(err, webui.ErrBundleMissing) {
 				t.Fatalf("error = %v, want ErrBundleMissing", err)
@@ -140,7 +186,7 @@ func TestServerServesTheShellAtClientRoutesAndKeepsAPIRoutes(t *testing.T) {
 	t.Cleanup(func() { _ = p.close() })
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
-	go func() { served <- p.serve(ctx, env.Listener()) }()
+	go func() { served <- p.serve(ctx, env.Listener(), Build{}) }()
 	t.Cleanup(func() {
 		cancel()
 		<-served

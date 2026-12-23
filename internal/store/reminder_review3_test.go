@@ -13,7 +13,7 @@ import (
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
 
-func reminderLogWrites(t *testing.T, env *storetest.Env, statement string) {
+func execRawSQL(t *testing.T, env *storetest.Env, statement string) {
 	t.Helper()
 	raw, err := sql.Open("sqlite3", "file:"+env.DatabasePath)
 	if err != nil {
@@ -29,12 +29,12 @@ func TestAReminderWhoseLogFailedIsNotEmailedTwice(t *testing.T) {
 	world := newReminderWorld(t)
 	sessionID := addSession(t, world.env, world.ana, "Revolut", world.env.Clock.Now().Add(36*time.Hour), store.SessionActive)
 	job := queue.Job[store.ReminderPayload]{Payload: store.ReminderPayload{UserID: world.ana.ID.String(), Kind: store.ReminderConsentEnding, SubjectKey: sessionID.String()}}
-	reminderLogWrites(t, world.env, `CREATE TRIGGER "block_reminder_log" BEFORE INSERT ON "reminder_logs" BEGIN SELECT RAISE(ABORT, 'reminder log blocked'); END`)
+	execRawSQL(t, world.env, `CREATE TRIGGER "block_reminder_log" BEFORE INSERT ON "reminder_logs" BEGIN SELECT RAISE(ABORT, 'reminder log blocked'); END`)
 
 	if err := store.RunReminder(context.Background(), world.env.System, world.env.Deps, job); err == nil {
 		t.Fatal("the reminder ran although its log could not be written")
 	}
-	reminderLogWrites(t, world.env, `DROP TRIGGER "block_reminder_log"`)
+	execRawSQL(t, world.env, `DROP TRIGGER "block_reminder_log"`)
 	if err := store.RunReminder(context.Background(), world.env.System, world.env.Deps, job); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
