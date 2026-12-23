@@ -31,6 +31,11 @@ func callerRecurringTx(tx *CallerTx[Principal]) recurringTx {
 	return recurringTx{series: tx.RecurringSerieses, events: tx.Events, payeeRules: tx.PayeeRules, alerts: tx.Alerts}
 }
 
+// ReconcileRecurring recomputes userID's recurring series inside tx from the user's
+// counted purchases: existing series follow payee merges, series are created, updated,
+// ended or removed to match what the purchases show, and price increase alerts are raised
+// or refreshed. It is called by the System after the ledger changes and returns any
+// storage or calendar error.
 func ReconcileRecurring(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) error {
 	return refreshRecurring(ctx, systemRecurringTx(tx), userID)
 }

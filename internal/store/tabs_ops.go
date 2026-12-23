@@ -25,52 +25,68 @@ const (
 	tabListRevision       = "created-at-desc-id-asc-1"
 )
 
+// TabsArgs is the argument type of the tab list, which takes none.
 type TabsArgs struct{}
 
+// TabArgs names one tab by ID.
 type TabArgs struct {
 	ID golem.UUID `golem:"graphql=id"`
 }
 
+// TabTransactionsArgs names the tab whose transactions are listed.
 type TabTransactionsArgs struct {
 	TabID golem.UUID `golem:"graphql=tabId"`
 }
 
+// TabSuggestionsArgs names the tab to suggest transactions for and the first and last
+// dates, inclusive, of the transactions to consider.
 type TabSuggestionsArgs struct {
 	TabID golem.UUID `golem:"graphql=tabId"`
 	From  golem.Date `golem:"graphql=from"`
 	To    golem.Date `golem:"graphql=to"`
 }
 
+// EventTabsArgs names the event whose tabs are listed.
 type EventTabsArgs struct {
 	EventID golem.UUID `golem:"graphql=eventId"`
 }
 
+// CreateTabArgs gives the name, 1 to 80 characters, and optional note, up to 280
+// characters, of a new tab.
 type CreateTabArgs struct {
 	Name string                   `golem:"graphql=name"`
 	Note golem.InputValue[string] `golem:"graphql=note"`
 }
 
+// UpdateTabArgs names the tab to change and its new values. A name left out is kept and
+// null is refused; a note left out is kept, and a null or empty note clears it.
 type UpdateTabArgs struct {
 	ID   golem.UUID               `golem:"graphql=id"`
 	Name golem.InputValue[string] `golem:"graphql=name"`
 	Note golem.InputValue[string] `golem:"graphql=note"`
 }
 
+// DeleteTabArgs names the tab to delete.
 type DeleteTabArgs struct {
 	ID golem.UUID `golem:"graphql=id"`
 }
 
+// TabEventsArgs names a tab and the events to add to it or remove from it.
 type TabEventsArgs struct {
 	TabID    golem.UUID   `golem:"graphql=tabId"`
 	EventIDs []golem.UUID `golem:"graphql=eventIds"`
 }
 
+// TabTotal is the money spent and received in one currency by the events of a tab.
 type TabTotal struct {
 	Currency string        `golem:"graphql=currency"`
 	Spent    golem.Decimal `golem:"graphql=spent"`
 	Received golem.Decimal `golem:"graphql=received"`
 }
 
+// TabView is a tab with a summary of its events: the dates of the first and last, their
+// count, the number of days spanned, and totals per currency. First and Last are nil for an
+// empty tab.
 type TabView struct {
 	ID        golem.UUID  `golem:"graphql=id"`
 	Name      string      `golem:"graphql=name"`
@@ -96,10 +112,16 @@ func tabFields() golem.Projection[Tab] {
 	return Tabs.Select(Tabs.ID, Tabs.Name, Tabs.Note, Tabs.CreatedAt, Tabs.UpdatedAt)
 }
 
+// EventsInTab returns the predicate matching the events that have a record in the tab
+// tabID. It does not check that the tab belongs to the caller; callers read through a
+// user-scoped client.
 func EventsInTab(tabID golem.UUID) golem.Predicate[Event] {
 	return Events.Records.Some(Records.TabMembers.Some(TabMembers.TabID.Eq(tabID)))
 }
 
+// ListTabs pages through the calling user's tabs, newest first with ID as the tie-break,
+// each with its summary, using keyset paging over request. It only reads, through the
+// Principal caller.
 func ListTabs(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[TabsArgs]) (golem.PageBatch[TabView], error) {
 	page, err := tabsNewestFirst.rows(request.State(), int(request.Take()), ownTabRows(ctx, caller))
 	if err != nil {
@@ -112,6 +134,8 @@ func ListTabs(ctx context.Context, caller *Caller[Principal], request golem.Page
 	return pageItemsOf(page, views), nil
 }
 
+// NewestTabs returns up to limit of the calling user's newest tabs with their summaries, and
+// whether there are more. It only reads, through the Principal caller.
 func NewestTabs(ctx context.Context, caller *Caller[Principal], limit int) ([]TabView, bool, error) {
 	page, err := tabsNewestFirst.rows(nil, limit, ownTabRows(ctx, caller))
 	if err != nil {
@@ -127,6 +151,8 @@ func ownTabRows(ctx context.Context, caller *Caller[Principal]) rowFinder[Tab] {
 	}
 }
 
+// ViewTab returns the calling user's tab args.ID with its summary, or nil when there is no
+// such tab. It only reads, through the Principal caller.
 func ViewTab(ctx context.Context, caller *Caller[Principal], args TabArgs) (*TabView, error) {
 	rows, err := caller.Tabs.FindMany(ctx, Tabs.Where(Tabs.ID.Eq(args.ID)), Tabs.Take(1), tabFields())
 	if err != nil || len(rows) == 0 {
@@ -139,6 +165,8 @@ func ViewTab(ctx context.Context, caller *Caller[Principal], args TabArgs) (*Tab
 	return &view, nil
 }
 
+// TabTransactions pages through the events of the tab request's TabID in transaction feed
+// order, using keyset paging over request. It only reads, through the Principal caller.
 func TabTransactions(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[TabTransactionsArgs]) (golem.PageBatch[golem.Row[Event]], error) {
 	rows, next, err := TransactionFeedPage(ctx, caller, EventsInTab(request.Arguments().TabID), request.State(), int(request.Take()))
 	if err != nil {
@@ -147,6 +175,9 @@ func TabTransactions(ctx context.Context, caller *Caller[Principal], request gol
 	return golem.PageItems(rows, uint32(len(rows)), next), nil
 }
 
+// TabSuggestions pages through the calling user's events dated between args.From and args.To
+// that are not in the tab args.TabID, as candidates to add. A tab that is not the caller's
+// yields an empty page. It only reads, through the Principal caller.
 func TabSuggestions(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[TabSuggestionsArgs]) (golem.PageBatch[golem.Row[Event]], error) {
 	args := request.Arguments()
 	visible, err := caller.Tabs.Count(ctx, Tabs.Where(Tabs.ID.Eq(args.TabID)))
@@ -161,6 +192,8 @@ func TabSuggestions(ctx context.Context, caller *Caller[Principal], request gole
 	return golem.PageItems(rows, uint32(len(rows)), next), nil
 }
 
+// EventTabs returns the IDs of the calling user's tabs, newest first and at most 200, that
+// contain the event args.EventID. It only reads, through the Principal caller.
 func EventTabs(ctx context.Context, caller *Caller[Principal], args EventTabsArgs) ([]golem.UUID, error) {
 	rows, err := caller.Tabs.FindMany(ctx,
 		Tabs.Where(Tabs.Members.Some(TabMembers.Record.Is(Records.EventID.Eq(args.EventID)))),
@@ -254,6 +287,10 @@ func validatedTabNote(operation, raw string) (golem.Null[string], error) {
 	return golem.Null[string]{Value: note, Valid: note != ""}, nil
 }
 
+// CreateTab creates a tab for the calling user and returns it with its summary. The name is
+// trimmed and must be 1 to 80 characters (INVALID_TAB_NAME); a note is trimmed, may be
+// empty, and is at most 280 characters (INVALID_TAB_NOTE). The user must be under the tab
+// limit. It needs a read_write credential. Rows written: one tab, with conflict retries.
 func CreateTab(ctx context.Context, caller *Caller[Principal], args CreateTabArgs) (TabView, error) {
 	if err := requireWritable(ctx, createTabOperation); err != nil {
 		return TabView{}, err
@@ -291,6 +328,10 @@ func CreateTab(ctx context.Context, caller *Caller[Principal], args CreateTabArg
 	return tabViewOf(ctx, caller, created)
 }
 
+// UpdateTab renames the calling user's tab args.ID and/or changes its note, and returns
+// it with its summary. Validation is as in CreateTab; a null name is refused with
+// INVALID_VALUE and a null or empty note clears the note. With no changes the tab is
+// returned as is. It needs a read_write credential. Rows written: the one tab.
 func UpdateTab(ctx context.Context, caller *Caller[Principal], args UpdateTabArgs) (TabView, error) {
 	if err := requireWritable(ctx, updateTabOperation); err != nil {
 		return TabView{}, err
@@ -340,6 +381,8 @@ func tabChanges(args UpdateTabArgs) ([]golem.UpdateValue[Tab], error) {
 	return changes, nil
 }
 
+// DeleteTab deletes the calling user's tab args.ID and returns true. It fails when the tab
+// is not the caller's. It needs a read_write credential. Rows written: the tab is deleted.
 func DeleteTab(ctx context.Context, caller *Caller[Principal], args DeleteTabArgs) (bool, error) {
 	if err := requireWritable(ctx, deleteTabOperation); err != nil {
 		return false, err
@@ -350,10 +393,18 @@ func DeleteTab(ctx context.Context, caller *Caller[Principal], args DeleteTabArg
 	return true, nil
 }
 
+// AddToTab puts the events args.EventIDs into the tab args.TabID by adding all of their
+// records, skipping records already in the tab, and returns true. At most 500 events can be
+// changed at once (TOO_MANY_EVENTS) and every event must be the caller's (EVENT_NOT_FOUND).
+// The tab must be the caller's. It needs a read_write credential. Rows written: tab members,
+// in one transaction under a per-tab lock with conflict retries.
 func AddToTab(ctx context.Context, caller *Caller[Principal], args TabEventsArgs) (bool, error) {
 	return changeTabMembers(ctx, caller, addToTabOperation, args, addTabMembers)
 }
 
+// RemoveFromTab takes the events args.EventIDs out of the tab args.TabID by removing all of
+// their records, and returns true. Limits, ownership and errors are as for AddToTab. It needs
+// a read_write credential. Rows written: tab members are deleted.
 func RemoveFromTab(ctx context.Context, caller *Caller[Principal], args TabEventsArgs) (bool, error) {
 	return changeTabMembers(ctx, caller, removeFromTabOperation, args, removeTabMembers)
 }

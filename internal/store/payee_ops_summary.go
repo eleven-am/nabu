@@ -12,10 +12,13 @@ const (
 	payeeChartMonths      = 12
 )
 
+// PayeeSummaryArgs names the payee, by payee key, whose summary is requested.
 type PayeeSummaryArgs struct {
 	PayeeKey string `golem:"graphql=payeeKey"`
 }
 
+// PayeeCurrencyFlow is a payee's counted payments in one currency: how many events, and the
+// amounts paid and received over all time and since the start of the current year.
 type PayeeCurrencyFlow struct {
 	Currency         string        `golem:"graphql=currency"`
 	Count            int32         `golem:"graphql=count"`
@@ -25,6 +28,8 @@ type PayeeCurrencyFlow struct {
 	ReceivedThisYear golem.Decimal `golem:"graphql=receivedThisYear"`
 }
 
+// PayeeMonthFlow is the amounts paid to and received from a payee in one currency in the
+// month starting on Month.
 type PayeeMonthFlow struct {
 	Month    golem.Date    `golem:"graphql=month"`
 	Currency string        `golem:"graphql=currency"`
@@ -32,12 +37,16 @@ type PayeeMonthFlow struct {
 	Received golem.Decimal `golem:"graphql=received"`
 }
 
+// PayeeSpan is the number of a payee's counted events and the dates of the first and last.
 type PayeeSpan struct {
 	Count int32      `golem:"graphql=count"`
 	First golem.Date `golem:"graphql=first"`
 	Last  golem.Date `golem:"graphql=last"`
 }
 
+// PayeeSummaryResult is the summary of one payee: totals per currency, the twelve month
+// starts the chart covers, the per-month flows inside that window, and the span of the
+// payee's history, which is nil when there are no counted events.
 type PayeeSummaryResult struct {
 	Currencies  []PayeeCurrencyFlow `golem:"graphql=currencies"`
 	ChartMonths []golem.Date        `golem:"graphql=chartMonths"`
@@ -50,6 +59,10 @@ type payeeWindow struct {
 	chartMonths []golem.Date
 }
 
+// PayeeSummary totals the calling user's counted events with args.PayeeKey: per currency
+// for all time and for the current year, and per month over the last twelve months ending
+// with the current month in the viewer's time zone. An invalid payee key is refused. It
+// only reads, through the Principal caller.
 func PayeeSummary(ctx context.Context, caller *Caller[Principal], args PayeeSummaryArgs) (PayeeSummaryResult, error) {
 	key, err := validatedPayeeKey(payeeSummaryOperation, "payeeKey", args.PayeeKey)
 	if err != nil {
@@ -131,6 +144,8 @@ func payeeSpanOf(allTime []currencyFlowGroup) *PayeeSpan {
 	return &PayeeSpan{Count: span.count, First: span.first, Last: span.last}
 }
 
+// WatchPayeeSummaryEvents is the live-query scope for PayeeSummary: the actor's events for
+// args.PayeeKey. It never fails.
 func WatchPayeeSummaryEvents(_ context.Context, actor Actor, args PayeeSummaryArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID).And(Events.PayeeKey.Eq(args.PayeeKey)), nil
 }

@@ -22,6 +22,12 @@ type accountDues struct {
 	amounts   []golem.Decimal
 }
 
+// UpcomingBills totals, per currency, the bills the calling user's active recurring series
+// will charge within the upcoming window (recurring.UpcomingWindowDays days from today in
+// the viewer's time zone), and lists the paying accounts whose current balance would not
+// cover them. Series in unusable currencies are skipped; at most 20 currencies are shown,
+// the rest counted as omitted. It only reads, through the Principal caller, and returns
+// ErrSystemNotBound when no system is bound.
 func UpcomingBills(ctx context.Context, caller *Caller[Principal], _ UpcomingBillsArgs) (UpcomingBillsResult, error) {
 	today, err := viewerToday(ctx)
 	if err != nil {
@@ -227,18 +233,26 @@ func (r seriesRecord) series() recurring.Series {
 	}
 }
 
+// WatchUpcomingSeries is the live-query scope for UpcomingBills' series: all of the actor's
+// series. It never fails.
 func WatchUpcomingSeries(_ context.Context, actor Actor, _ UpcomingBillsArgs) (golem.Predicate[RecurringSeries], error) {
 	return RecurringSerieses.UserID.Eq(actor.UserID), nil
 }
 
+// WatchUpcomingPayments is the live-query scope for UpcomingBills' payments: all of the
+// actor's events. It never fails.
 func WatchUpcomingPayments(_ context.Context, actor Actor, _ UpcomingBillsArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }
 
+// WatchUpcomingBalances is the live-query scope for UpcomingBills' balances: all of the
+// actor's balances. It never fails.
 func WatchUpcomingBalances(_ context.Context, actor Actor, _ UpcomingBillsArgs) (golem.Predicate[Balance], error) {
 	return Balances.UserID.Eq(actor.UserID), nil
 }
 
+// WatchUpcomingAccounts is the live-query scope for UpcomingBills' accounts: all of the
+// actor's accounts. It never fails.
 func WatchUpcomingAccounts(_ context.Context, actor Actor, _ UpcomingBillsArgs) (golem.Predicate[Account], error) {
 	return Accounts.UserID.Eq(actor.UserID), nil
 }
