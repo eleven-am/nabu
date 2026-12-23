@@ -115,7 +115,7 @@ func TestAReminderNotMarkedDeliveredIsResentOnceAfterItsClaimGoesStale(t *testin
 	world := newReminderWorld(t)
 	sessionID := addSession(t, world.env, world.ana, "Revolut", world.env.Clock.Now().Add(36*time.Hour), store.SessionActive)
 	job := world.consentJob(sessionID)
-	reminderLogWrites(t, world.env, `CREATE TRIGGER "block_reminder_delivery" BEFORE UPDATE OF "delivered_at" ON "reminder_logs" WHEN NEW."delivered_at" IS NOT NULL BEGIN SELECT RAISE(ABORT, 'reminder delivery blocked'); END`)
+	execRawSQL(t, world.env, `CREATE TRIGGER "block_reminder_delivery" BEFORE UPDATE OF "delivered_at" ON "reminder_logs" WHEN NEW."delivered_at" IS NOT NULL BEGIN SELECT RAISE(ABORT, 'reminder delivery blocked'); END`)
 
 	if err := store.RunReminder(context.Background(), world.env.System, world.env.Deps, job); err == nil {
 		t.Fatal("the reminder reported success although it was not marked delivered")
@@ -125,7 +125,7 @@ func TestAReminderNotMarkedDeliveredIsResentOnceAfterItsClaimGoesStale(t *testin
 	}
 	world.expectEmails(t, 1)
 
-	reminderLogWrites(t, world.env, `DROP TRIGGER "block_reminder_delivery"`)
+	execRawSQL(t, world.env, `DROP TRIGGER "block_reminder_delivery"`)
 	world.env.Clock.Advance(staleClaimWait)
 	if err := store.RunReminder(context.Background(), world.env.System, world.env.Deps, job); err != nil {
 		t.Fatalf("run after the claim went stale: %v", err)

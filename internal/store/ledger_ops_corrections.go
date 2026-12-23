@@ -22,6 +22,8 @@ const (
 	maxPayeeKeyLength = 255
 )
 
+// replacedByMarking lists, for each kind of marking, the corrections a new marking
+// of that kind replaces on the same record.
 var replacedByMarking = map[CorrectionKind][]CorrectionKind{
 	CorrectionMove:    {CorrectionMove, CorrectionNotMove, CorrectionRefund, CorrectionIncome},
 	CorrectionNotMove: {CorrectionMove, CorrectionNotMove},
@@ -29,6 +31,14 @@ var replacedByMarking = map[CorrectionKind][]CorrectionKind{
 	CorrectionIncome:  {CorrectionMove, CorrectionRefund, CorrectionIncome},
 }
 
+// MergeRecords makes the caller's two bank lines one transaction, replacing any
+// earlier decision to keep them apart. It needs a read_write credential. It
+// refuses with INVALID_RECORD for a line merged with itself, UNKNOWN_RECORD when
+// either line is not the caller's and MIXED_CURRENCIES when the lines are in
+// different currencies and are not one debit and one credit. The change queues a
+// regroup and the ledger is regrouped before it returns; a failure of that
+// regroup is logged and the queued job finishes it. It returns true once the
+// correction is saved.
 func MergeRecords(ctx context.Context, caller *Caller[Principal], args MergeRecordsArgs) (bool, error) {
 	if args.RecordID == args.OtherRecordID {
 		return false, refusal{"INVALID_RECORD", mergeRecordsOperation, "otherRecordId", "a line cannot be merged with itself"}.err(nil)
@@ -51,6 +61,8 @@ func MergeRecords(ctx context.Context, caller *Caller[Principal], args MergeReco
 	})
 }
 
+// requireTieHolds refuses with MIXED_CURRENCIES unless the merge of the record
+// holds for the user's ledger, checked as it stands inside the transaction.
 func requireTieHolds(ctx context.Context, tx *CallerTx[Principal], userID, recordID golem.UUID) error {
 	accounts, err := ledgerAccountsOf(ctx, tx.Accounts, tx.BankSessions, userID)
 	if err != nil {
@@ -70,6 +82,10 @@ func requireTieHolds(ctx context.Context, tx *CallerTx[Principal], userID, recor
 	return nil
 }
 
+// SplitRecord keeps the caller's bank line apart from any other line it was
+// merged with, replacing earlier merges of it. It needs a read_write credential,
+// refuses with UNKNOWN_RECORD for a line that is not the caller's and regroups
+// like MergeRecords. It returns true once saved.
 func SplitRecord(ctx context.Context, caller *Caller[Principal], args RecordCorrectionArgs) (bool, error) {
 	return correctLedger(ctx, caller, splitRecordOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
 		if err := requireOwnedRecords(ctx, tx, splitRecordOperation, args.RecordID); err != nil {
@@ -85,6 +101,13 @@ func SplitRecord(ctx context.Context, caller *Caller[Principal], args RecordCorr
 	})
 }
 
+// MarkMove marks the caller's bank line as a move between their own accounts,
+// optionally naming the other account, which must exist, belong to the caller and
+// differ from the line's account. With AlwaysForPayee it also records that the
+// line's payee is an own account, with the same other account when one is named.
+// It needs a read_write credential and refuses with UNKNOWN_RECORD,
+// INVALID_ACCOUNT, UNKNOWN_ACCOUNT or UNKNOWN_PAYEE. It regroups like MergeRecords
+// and returns true once saved.
 func MarkMove(ctx context.Context, caller *Caller[Principal], args MarkMoveArgs) (bool, error) {
 	return correctLedger(ctx, caller, markMoveOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
 		record, err := ownedLedgerRecord(ctx, tx, markMoveOperation, args.RecordID)
@@ -108,20 +131,36 @@ func MarkMove(ctx context.Context, caller *Caller[Principal], args MarkMoveArgs)
 	})
 }
 
+// MarkNotMove marks the caller's bank line as not a move between own accounts. It
+// needs a read_write credential, refuses with UNKNOWN_RECORD, regroups like
+// MergeRecords and returns true once saved.
 func MarkNotMove(ctx context.Context, caller *Caller[Principal], args RecordCorrectionArgs) (bool, error) {
 	return markRecordAs(ctx, caller, markNotMoveOperation, args.RecordID, CorrectionNotMove)
 }
 
+// MarkRefund marks the caller's bank line as a refund. It needs a read_write
+// credential, refuses with UNKNOWN_RECORD, regroups like MergeRecords and returns
+// true once saved.
 func MarkRefund(ctx context.Context, caller *Caller[Principal], args RecordCorrectionArgs) (bool, error) {
 	return markRecordAs(ctx, caller, markRefundOperation, args.RecordID, CorrectionRefund)
 }
 
+// MarkIncome marks the caller's bank line as income. It needs a read_write
+// credential, refuses with UNKNOWN_RECORD, regroups like MergeRecords and returns
+// true once saved.
 func MarkIncome(ctx context.Context, caller *Caller[Principal], args RecordCorrectionArgs) (bool, error) {
 	return markRecordAs(ctx, caller, markIncomeOperation, args.RecordID, CorrectionIncome)
 }
 
+// ledgerChange is a change to one user's corrections or payee rules, applied
+// inside a caller transaction by correctLedger.
 type ledgerChange func(tx *CallerTx[Principal], userID golem.UUID) error
 
+// SamePayee tells nabu that two payees are the same, so their transactions are
+// grouped under the target. It needs a read_write credential and refuses with
+// INVALID_PAYEE for malformed keys or a payee equated with itself, and with
+// UNKNOWN_PAYEE for a key no payment of the caller goes to. It regroups like
+// MergeRecords and returns true once saved.
 func SamePayee(ctx context.Context, caller *Caller[Principal], args SamePayeeArgs) (bool, error) {
 	change, err := samePayeeChange(ctx, args)
 	if err != nil {
@@ -130,6 +169,8 @@ func SamePayee(ctx context.Context, caller *Caller[Principal], args SamePayeeArg
 	return correctLedger(ctx, caller, samePayeeOperation, change)
 }
 
+// samePayeeChange validates the keys and returns the change that merges the
+// payee into the target as a user decision.
 func samePayeeChange(ctx context.Context, args SamePayeeArgs) (ledgerChange, error) {
 	key, err := validatedPayeeKey(samePayeeOperation, "payeeKey", args.PayeeKey)
 	if err != nil {
@@ -154,6 +195,10 @@ func samePayeeChange(ctx context.Context, args SamePayeeArgs) (ledgerChange, err
 	}, nil
 }
 
+// NotSamePayee records the user's decision that a payee is its own payee and not
+// to be merged into another. It needs a read_write credential, refuses with
+// INVALID_PAYEE for a malformed key, regroups like MergeRecords and returns true
+// once saved.
 func NotSamePayee(ctx context.Context, caller *Caller[Principal], args NotSamePayeeArgs) (bool, error) {
 	change, err := notSamePayeeChange(ctx, args)
 	if err != nil {
@@ -162,6 +207,8 @@ func NotSamePayee(ctx context.Context, caller *Caller[Principal], args NotSamePa
 	return correctLedger(ctx, caller, notSamePayeeOperation, change)
 }
 
+// notSamePayeeChange validates the key and returns the change that makes the
+// payee its own target as a user decision.
 func notSamePayeeChange(ctx context.Context, args NotSamePayeeArgs) (ledgerChange, error) {
 	key, err := validatedPayeeKey(notSamePayeeOperation, "payeeKey", args.PayeeKey)
 	if err != nil {
@@ -172,6 +219,10 @@ func notSamePayeeChange(ctx context.Context, args NotSamePayeeArgs) (ledgerChang
 	}, nil
 }
 
+// correctLedger runs a change to the caller's corrections or payee rules in one
+// transaction together with queueing a regroup job, then regroups the user's
+// ledger at once. It needs a read_write credential. A failure of the immediate
+// regroup is logged, not returned, because the queued job finishes it.
 func correctLedger(ctx context.Context, caller *Caller[Principal], operation string, change ledgerChange) (bool, error) {
 	if err := requireWritable(ctx, operation); err != nil {
 		return false, err
@@ -199,6 +250,8 @@ func correctLedger(ctx context.Context, caller *Caller[Principal], operation str
 	return true, nil
 }
 
+// markRecordAs marks one of the caller's bank lines with the correction kind and
+// regroups the ledger.
 func markRecordAs(ctx context.Context, caller *Caller[Principal], operation string, recordID golem.UUID, kind CorrectionKind) (bool, error) {
 	return correctLedger(ctx, caller, operation, func(tx *CallerTx[Principal], userID golem.UUID) error {
 		if err := requireOwnedRecords(ctx, tx, operation, recordID); err != nil {
@@ -208,6 +261,8 @@ func markRecordAs(ctx context.Context, caller *Caller[Principal], operation stri
 	})
 }
 
+// markRecord replaces the line's earlier markings the new kind overrides and
+// creates the new correction.
 func markRecord(ctx context.Context, tx *CallerTx[Principal], userID, recordID golem.UUID, kind CorrectionKind, values ...golem.CreateValue[Correction]) error {
 	if _, err := tx.Corrections.DeleteMany(ctx, Corrections.RecordID.Eq(recordID).And(Corrections.Kind.In(replacedByMarking[kind]...))); err != nil {
 		return err
@@ -215,6 +270,8 @@ func markRecord(ctx context.Context, tx *CallerTx[Principal], userID, recordID g
 	return createCorrection(ctx, tx, userID, recordID, kind, values...)
 }
 
+// createCorrection stores one correction of the kind on the record, with extra
+// column values.
 func createCorrection(ctx context.Context, tx *CallerTx[Principal], userID, recordID golem.UUID, kind CorrectionKind, values ...golem.CreateValue[Correction]) error {
 	_, err := tx.Corrections.Create(ctx, Corrections.Create(append([]golem.CreateValue[Correction]{
 		Corrections.UserID.Create(userID),
@@ -224,6 +281,8 @@ func createCorrection(ctx context.Context, tx *CallerTx[Principal], userID, reco
 	return err
 }
 
+// requireOwnedRecords refuses with UNKNOWN_RECORD unless every record is visible
+// to the transaction's caller.
 func requireOwnedRecords(ctx context.Context, tx *CallerTx[Principal], operation string, recordIDs ...golem.UUID) error {
 	found, err := tx.Records.Count(ctx, Records.Where(Records.ID.In(recordIDs...)))
 	if err != nil {
@@ -235,6 +294,8 @@ func requireOwnedRecords(ctx context.Context, tx *CallerTx[Principal], operation
 	return nil
 }
 
+// ownedLedgerRecord returns the caller's record as the ledger reads it, refusing
+// with UNKNOWN_RECORD when it is not theirs.
 func ownedLedgerRecord(ctx context.Context, tx *CallerTx[Principal], operation string, recordID golem.UUID) (ledger.Record, error) {
 	if err := requireOwnedRecords(ctx, tx, operation, recordID); err != nil {
 		return ledger.Record{}, err
@@ -247,6 +308,8 @@ func ownedLedgerRecord(ctx context.Context, tx *CallerTx[Principal], operation s
 	return loaded.record, err
 }
 
+// requireOtherOwnedAccount refuses with INVALID_ACCOUNT when the account is the
+// record's own account and UNKNOWN_ACCOUNT when the caller has no such account.
 func requireOtherOwnedAccount(ctx context.Context, tx *CallerTx[Principal], record ledger.Record, accountID golem.UUID) error {
 	if accountID.String() == record.AccountID {
 		return refusal{"INVALID_ACCOUNT", markMoveOperation, "accountId", "the other account must differ from the line's own account"}.err(nil)
@@ -261,6 +324,9 @@ func requireOtherOwnedAccount(ctx context.Context, tx *CallerTx[Principal], reco
 	return nil
 }
 
+// markOwnAccountPayee records on the payee rule of the record's payee that it is
+// one of the user's own accounts, with the other account when one is named. It
+// refuses with UNKNOWN_PAYEE when the line names no payee.
 func markOwnAccountPayee(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, record ledger.Record, otherAccount golem.InputValue[golem.UUID]) error {
 	key, err := resolvedPayeeKey(ctx, tx.PayeeRules, userID, ledger.PayeeKeyOf(record))
 	if err != nil {
@@ -279,6 +345,9 @@ func markOwnAccountPayee(ctx context.Context, tx *CallerTx[Principal], userID go
 	return err
 }
 
+// validatedPayeeKey returns the key when it is already in payee key form: lower
+// case letters and digits, at most 255 characters. It refuses with INVALID_PAYEE
+// naming the field otherwise.
 func validatedPayeeKey(operation, field, raw string) (string, error) {
 	key := ledger.NameKey(raw)
 	if key == "" || key != raw || utf8.RuneCountInString(key) > maxPayeeKeyLength {

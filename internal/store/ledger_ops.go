@@ -20,10 +20,11 @@ type RecordIngest struct {
 }
 
 type RecordFetch struct {
-	Records     []banking.MappedRecord
-	Unmapped    int32
-	ObservedAt  time.Time
-	WindowStart golem.Null[golem.Date]
+	Records         []banking.MappedRecord
+	Unmapped        int32
+	UnmappedPending int32
+	ObservedAt      time.Time
+	WindowStart     golem.Null[golem.Date]
 }
 
 func (fetch RecordFetch) covers() golem.Predicate[Record] {
@@ -66,7 +67,7 @@ func IngestRecords(ctx context.Context, system System[Principal], userID, accoun
 	if err != nil {
 		return ingest, err
 	}
-	if fetch.Unmapped > 0 {
+	if fetch.UnmappedPending > 0 {
 		return ingest, nil
 	}
 	retired, err := retireVanishedPendingRecords(ctx, system, accountID, returned, fetch)

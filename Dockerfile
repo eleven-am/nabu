@@ -1,4 +1,4 @@
-FROM node:24-alpine AS web
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS web
 
 WORKDIR /build
 
@@ -9,10 +9,12 @@ COPY web/ web/
 COPY internal/store/zz_golem_graphql.schema.graphqls internal/store/zz_golem_client.gen.ts internal/store/
 RUN npm run build --prefix web -- --outDir ../internal/webui/dist/app --emptyOutDir
 
-FROM golang:1.26.12-alpine AS builder
+FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS builder
 
 ARG TARGETOS
 ARG TARGETARCH
+ARG VERSION=dev
+ARG GIT_SHA=unknown
 
 WORKDIR /build
 
@@ -27,7 +29,7 @@ COPY --from=web /build/internal/webui/dist/app ./internal/webui/dist/app
 ENV GOMAXPROCS=2 GOFLAGS=-p=2
 
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build \
-    -ldflags='-w -s -extldflags "-static"' \
+    -ldflags="-w -s -extldflags '-static' -X main.version=${VERSION} -X main.commit=${GIT_SHA}" \
     -trimpath \
     -o /out/nabu ./cmd/nabu
 

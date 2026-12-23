@@ -11,6 +11,9 @@ type eventAccounts struct {
 	counter golem.Null[golem.UUID]
 }
 
+// LoadEventAccountNames is the batched loader of the Event accountName GraphQL
+// field. It returns the display name of the account each requested event belongs
+// to.
 func LoadEventAccountNames(ctx context.Context, eventIDs []golem.UUID, _ AccountFieldArgs) (map[golem.UUID]string, error) {
 	accounts, names, err := eventAccountNames(ctx, eventIDs)
 	if err != nil {
@@ -23,6 +26,9 @@ func LoadEventAccountNames(ctx context.Context, eventIDs []golem.UUID, _ Account
 	return shown, nil
 }
 
+// LoadEventCounterAccounts is the batched loader of the Event counterAccount
+// GraphQL field. It returns the counter account of each requested event as a
+// reference with its display name, or nil when the event has no counter account.
 func LoadEventCounterAccounts(ctx context.Context, eventIDs []golem.UUID, _ AccountFieldArgs) (map[golem.UUID]*AccountRef, error) {
 	accounts, names, err := eventAccountNames(ctx, eventIDs)
 	if err != nil {
@@ -39,6 +45,9 @@ func LoadEventCounterAccounts(ctx context.Context, eventIDs []golem.UUID, _ Acco
 	return counters, nil
 }
 
+// LoadRecordAccountNames is the batched loader of the Record accountName GraphQL
+// field. It returns the display name of the account each requested record
+// belongs to.
 func LoadRecordAccountNames(ctx context.Context, recordIDs []golem.UUID, _ AccountFieldArgs) (map[golem.UUID]string, error) {
 	system, err := boundSystem()
 	if err != nil {
@@ -68,6 +77,9 @@ func LoadRecordAccountNames(ctx context.Context, recordIDs []golem.UUID, _ Accou
 	return shown, nil
 }
 
+// eventAccountNames reads the account and optional counter account of each event
+// and the display names of all of them. It returns errIncompleteRow when a
+// selected column is missing.
 func eventAccountNames(ctx context.Context, eventIDs []golem.UUID) (map[golem.UUID]eventAccounts, map[golem.UUID]AccountName, error) {
 	system, err := boundSystem()
 	if err != nil {

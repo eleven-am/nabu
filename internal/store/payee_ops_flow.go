@@ -8,13 +8,17 @@ import (
 	"github.com/eleven-am/nabu/internal/banking"
 )
 
+// PayeeFlow names the direction of money between the user and a payee.
 type PayeeFlow string
 
 const (
-	PayeeFlowPaid     PayeeFlow = "paid"
+	// PayeeFlowPaid means the user mostly pays the payee.
+	PayeeFlowPaid PayeeFlow = "paid"
+	// PayeeFlowReceived means the payee mostly pays the user.
 	PayeeFlowReceived PayeeFlow = "received"
 )
 
+// GolemEnum registers PayeeFlow as the GraphQL enum with the values "paid" and "received".
 func (PayeeFlow) GolemEnum() golem.EnumSpec[PayeeFlow] {
 	return golem.DefineEnum(
 		golem.EnumValue(PayeeFlowPaid, golem.GraphQLValue("paid")),
@@ -22,6 +26,10 @@ func (PayeeFlow) GolemEnum() golem.EnumSpec[PayeeFlow] {
 	)
 }
 
+// PayeeFlowView summarises a payee's money flow. Leading is the main direction, taken from
+// the currency with the most counted events: received when that currency took in more than
+// it paid out, paid otherwise. PaidAny and ReceivedAny tell whether any counted event in any
+// currency paid out or took in a non-zero amount.
 type PayeeFlowView struct {
 	Leading     PayeeFlow `golem:"graphql=leading"`
 	PaidAny     bool      `golem:"graphql=paidAny"`

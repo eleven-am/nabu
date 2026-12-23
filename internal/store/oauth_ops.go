@@ -33,18 +33,32 @@ const (
 )
 
 var (
-	ErrOAuthInvalidGrant      = errors.New("oauth grant is invalid, expired or already used")
-	ErrOAuthInvalidTarget     = errors.New("oauth resource is not the mcp resource")
-	ErrOAuthScopeExceeded     = errors.New("oauth scope exceeds what was requested or granted")
-	ErrOAuthRequestNotFound   = errors.New("oauth authorization request is unknown or expired")
+	// ErrOAuthInvalidGrant is the refusal for an unknown, expired, already used, mismatched
+	// (client, redirect URI, PKCE verifier) or revoked authorization code, refresh token
+	// or grant.
+	ErrOAuthInvalidGrant = errors.New("oauth grant is invalid, expired or already used")
+	// ErrOAuthInvalidTarget is the refusal when the requested resource is not the MCP resource
+	// or differs from the one the code or token was issued for.
+	ErrOAuthInvalidTarget = errors.New("oauth resource is not the mcp resource")
+	// ErrOAuthScopeExceeded is the refusal when an approval or refresh asks for more scope
+	// than was requested or granted.
+	ErrOAuthScopeExceeded = errors.New("oauth scope exceeds what was requested or granted")
+	// ErrOAuthRequestNotFound is the refusal for an authorization request handle that is
+	// unknown, already decided or expired.
+	ErrOAuthRequestNotFound = errors.New("oauth authorization request is unknown or expired")
+	// ErrOAuthRegistrationLimit is returned when 1000 dynamically registered clients exist.
 	ErrOAuthRegistrationLimit = errors.New("oauth dynamic client limit reached")
-	ErrOAuthRequestLimit      = errors.New("oauth pending request limit reached")
+	// ErrOAuthRequestLimit is returned when 1000 unexpired authorization requests are pending.
+	ErrOAuthRequestLimit = errors.New("oauth pending request limit reached")
 )
 
+// scopeCovers reports whether a scope ceiling allows the wanted scope: read-write
+// covers both, read covers only read.
 func scopeCovers(ceiling, wanted Scope) bool {
 	return ceiling == ScopeReadWrite || ceiling == wanted
 }
 
+// newDynamicClientID generates a random client id with the dynamic-registration prefix.
 func newDynamicClientID() (string, error) {
 	random := make([]byte, oauthDynamicClientIDBytes)
 	if _, err := rand.Read(random); err != nil {
@@ -53,12 +67,17 @@ func newDynamicClientID() (string, error) {
 	return oauthDynamicClientPrefix + base64.RawURLEncoding.EncodeToString(random), nil
 }
 
+// pkceMatches reports, in constant time, whether the S256 challenge is the hash of the
+// verifier.
 func pkceMatches(challenge, verifier string) bool {
 	sum := sha256.Sum256([]byte(verifier))
 	computed := base64.RawURLEncoding.EncodeToString(sum[:])
 	return subtle.ConstantTimeCompare([]byte(computed), []byte(challenge)) == 1
 }
 
+// OAuthClientInfo describes a registered OAuth client: its id, how it was registered,
+// display name, allowed redirect URIs and, for metadata-document clients, when the
+// cached metadata expires.
 type OAuthClientInfo struct {
 	ClientID          string
 	Kind              OAuthClientKind
@@ -67,11 +86,16 @@ type OAuthClientInfo struct {
 	MetadataExpiresAt time.Time
 }
 
+// DynamicOAuthClient is the name and redirect URIs submitted by a dynamic client
+// registration.
 type DynamicOAuthClient struct {
 	Name         string
 	RedirectURIs []string
 }
 
+// MetadataOAuthClient is a client identified by a metadata document URL (its id), with
+// the name and redirect URIs read from that document and when the cache of them
+// expires.
 type MetadataOAuthClient struct {
 	ClientID     string
 	Name         string
@@ -79,10 +103,12 @@ type MetadataOAuthClient struct {
 	ExpiresAt    time.Time
 }
 
+// oauthClientProjection selects the columns OAuthClientInfo needs.
 func oauthClientProjection() golem.Projection[OAuthClient] {
 	return OAuthClients.Select(OAuthClients.ClientID, OAuthClients.Kind, OAuthClients.ClientName, OAuthClients.RedirectURIs, OAuthClients.MetadataExpiresAt)
 }
 
+// oauthClientInfo converts a client row to OAuthClientInfo.
 func oauthClientInfo(row golem.Row[OAuthClient]) OAuthClientInfo {
 	info := OAuthClientInfo{}
 	info.ClientID, _ = golem.Value(row, OAuthClients.ClientID).Get()
@@ -94,6 +120,7 @@ func oauthClientInfo(row golem.Row[OAuthClient]) OAuthClientInfo {
 	return info
 }
 
+// FindOAuthClient looks a client up by id for the System and reports whether it exists.
 func FindOAuthClient(ctx context.Context, system System[Principal], clientID string) (OAuthClientInfo, bool, error) {
 	row, found, err := system.OAuthClients.FindFirst(ctx, OAuthClients.Where(OAuthClients.ClientID.Eq(clientID)), oauthClientProjection())
 	if err != nil || !found {
@@ -102,6 +129,9 @@ func FindOAuthClient(ctx context.Context, system System[Principal], clientID str
 	return oauthClientInfo(row), true, nil
 }
 
+// RegisterDynamicOAuthClient stores a new dynamically registered client under a random
+// id and returns it. The System calls it for anonymous registrations. It fails with
+// ErrOAuthRegistrationLimit when the limit of dynamic clients is reached.
 func RegisterDynamicOAuthClient(ctx context.Context, system System[Principal], deps Dependencies, client DynamicOAuthClient) (OAuthClientInfo, error) {
 	var registered OAuthClientInfo
 	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -132,6 +162,8 @@ func RegisterDynamicOAuthClient(ctx context.Context, system System[Principal], d
 	return registered, err
 }
 
+// CacheMetadataOAuthClient stores or refreshes the cached details of a
+// metadata-document client, keyed by its id, and returns the stored client.
 func CacheMetadataOAuthClient(ctx context.Context, system System[Principal], deps Dependencies, client MetadataOAuthClient) (OAuthClientInfo, error) {
 	row, err := system.OAuthClients.Upsert(ctx, OAuthClients.ByClientID.Value(client.ClientID),
 		OAuthClients.Create(
@@ -155,6 +187,9 @@ func CacheMetadataOAuthClient(ctx context.Context, system System[Principal], dep
 	return oauthClientInfo(row), nil
 }
 
+// OAuthAuthorizationRequest is a pending authorization request from a client: the
+// client, redirect URI, caller state, PKCE challenge, target resource, requested
+// scope and when the request lapses.
 type OAuthAuthorizationRequest struct {
 	ClientID      string
 	RedirectURI   string
@@ -165,22 +200,29 @@ type OAuthAuthorizationRequest struct {
 	ExpiresAt     time.Time
 }
 
+// OAuthApproval is the signed-in user's decision to approve the pending request
+// identified by Handle, for the user and the scope granted.
 type OAuthApproval struct {
 	Handle string
 	UserID golem.UUID
 	Scope  Scope
 }
 
+// OAuthAuthorizationCode is the one-time code to hand back to the client, with the
+// redirect URI and state to return it to.
 type OAuthAuthorizationCode struct {
 	Code        string
 	RedirectURI string
 	State       string
 }
 
+// oauthCodeReader is the read capability the code lookups need.
 type oauthCodeReader interface {
 	FindFirst(ctx context.Context, options ...golem.ReadOption[OAuthCode]) (golem.Row[OAuthCode], bool, error)
 }
 
+// oauthCodeRecord is an authorization request or issued code row; the same row moves
+// from pending to issued.
 type oauthCodeRecord struct {
 	id            golem.UUID
 	userID        golem.UUID
@@ -195,6 +237,7 @@ type oauthCodeRecord struct {
 	used          bool
 }
 
+// oauthCodeProjection selects the columns oauthCodeRecord needs.
 func oauthCodeProjection() golem.Projection[OAuthCode] {
 	return OAuthCodes.Select(
 		OAuthCodes.ID, OAuthCodes.UserID, OAuthCodes.ClientID, OAuthCodes.RedirectURI, OAuthCodes.State,
@@ -202,6 +245,7 @@ func oauthCodeProjection() golem.Projection[OAuthCode] {
 	)
 }
 
+// oauthCodeRecordOf converts a code row to an oauthCodeRecord.
 func oauthCodeRecordOf(row golem.Row[OAuthCode]) oauthCodeRecord {
 	record := oauthCodeRecord{}
 	record.id, _ = golem.Value(row, OAuthCodes.ID).Get()
@@ -217,6 +261,7 @@ func oauthCodeRecordOf(row golem.Row[OAuthCode]) oauthCodeRecord {
 	return record
 }
 
+// request returns the authorization request the record holds.
 func (record oauthCodeRecord) request() OAuthAuthorizationRequest {
 	return OAuthAuthorizationRequest{
 		ClientID:      record.clientID,
@@ -229,6 +274,7 @@ func (record oauthCodeRecord) request() OAuthAuthorizationRequest {
 	}
 }
 
+// findOAuthCode finds the code or request with the given status by its secret.
 func findOAuthCode(ctx context.Context, codes oauthCodeReader, status OAuthCodeStatus, raw string) (oauthCodeRecord, bool, error) {
 	row, found, err := codes.FindFirst(ctx,
 		OAuthCodes.Where(golem.And(OAuthCodes.SecretHash.Eq(credential.HashOAuthSecret(raw)), OAuthCodes.Status.Eq(status))),
@@ -240,6 +286,8 @@ func findOAuthCode(ctx context.Context, codes oauthCodeReader, status OAuthCodeS
 	return oauthCodeRecordOf(row), true, nil
 }
 
+// findPendingOAuthRequest returns the unexpired pending request for the handle, or
+// ErrOAuthRequestNotFound.
 func findPendingOAuthRequest(ctx context.Context, codes oauthCodeReader, now time.Time, handle string) (oauthCodeRecord, error) {
 	record, found, err := findOAuthCode(ctx, codes, OAuthCodePending, handle)
 	if err != nil {
@@ -251,6 +299,10 @@ func findPendingOAuthRequest(ctx context.Context, codes oauthCodeReader, now tim
 	return record, nil
 }
 
+// CreateOAuthAuthorizationRequest stores a pending authorization request for 10
+// minutes and returns the opaque handle that identifies it; only its hash is
+// stored. It fails with ErrOAuthInvalidTarget when the resource is not the MCP
+// resource and ErrOAuthRequestLimit when too many requests are pending.
 func CreateOAuthAuthorizationRequest(ctx context.Context, system System[Principal], deps Dependencies, request OAuthAuthorizationRequest) (string, error) {
 	if request.Resource != deps.Endpoints.MCPResource {
 		return "", ErrOAuthInvalidTarget
@@ -289,6 +341,8 @@ func CreateOAuthAuthorizationRequest(ctx context.Context, system System[Principa
 	return handle, err
 }
 
+// FindOAuthAuthorizationRequest returns the pending request for the handle so the
+// consent screen can show it. It fails with ErrOAuthRequestNotFound.
 func FindOAuthAuthorizationRequest(ctx context.Context, system System[Principal], deps Dependencies, handle string) (OAuthAuthorizationRequest, error) {
 	record, err := findPendingOAuthRequest(ctx, system.OAuthCodes, deps.Now(), handle)
 	if err != nil {
@@ -297,6 +351,8 @@ func FindOAuthAuthorizationRequest(ctx context.Context, system System[Principal]
 	return record.request(), nil
 }
 
+// DenyOAuthAuthorization deletes the pending request and returns it so the caller can
+// redirect the denial to the client. It fails with ErrOAuthRequestNotFound.
 func DenyOAuthAuthorization(ctx context.Context, system System[Principal], deps Dependencies, handle string) (OAuthAuthorizationRequest, error) {
 	var denied OAuthAuthorizationRequest
 	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -317,6 +373,11 @@ func DenyOAuthAuthorization(ctx context.Context, system System[Principal], deps 
 	return denied, err
 }
 
+// ApproveOAuthAuthorization turns the pending request into a one-minute authorization
+// code bound to the approving user and the approved scope, and returns the code with
+// the redirect URI and state. The scope may not exceed the requested one
+// (ErrOAuthScopeExceeded); an unknown or expired handle fails with
+// ErrOAuthRequestNotFound.
 func ApproveOAuthAuthorization(ctx context.Context, system System[Principal], deps Dependencies, approval OAuthApproval) (OAuthAuthorizationCode, error) {
 	now := deps.Now()
 	var approved OAuthAuthorizationCode
@@ -348,6 +409,8 @@ func ApproveOAuthAuthorization(ctx context.Context, system System[Principal], de
 	return approved, err
 }
 
+// OAuthTokenSet is an issued access and refresh token, the access token's lifetime
+// and the scope they carry.
 type OAuthTokenSet struct {
 	AccessToken  string
 	RefreshToken string
@@ -355,6 +418,8 @@ type OAuthTokenSet struct {
 	Scope        Scope
 }
 
+// OAuthCodeExchange is a client's request to trade an authorization code, with its
+// client id, redirect URI, PKCE verifier and resource, for tokens.
 type OAuthCodeExchange struct {
 	Code         string
 	ClientID     string
@@ -363,6 +428,8 @@ type OAuthCodeExchange struct {
 	Resource     string
 }
 
+// OAuthRefresh is a client's request to trade a refresh token for new tokens,
+// optionally for a narrower scope or a repeated resource.
 type OAuthRefresh struct {
 	RefreshToken string
 	ClientID     string
@@ -370,15 +437,20 @@ type OAuthRefresh struct {
 	Scope        Scope
 }
 
+// oauthTokenOutcome is the result of a token operation: the tokens, or the refusal.
+// A refusal is carried in the value rather than as an error so that revocations done
+// while refusing are committed with the transaction.
 type oauthTokenOutcome struct {
 	tokens  OAuthTokenSet
 	refusal error
 }
 
+// refuseOAuth builds a refused outcome.
 func refuseOAuth(refusal error) (oauthTokenOutcome, error) {
 	return oauthTokenOutcome{refusal: refusal}, nil
 }
 
+// result returns the tokens or the refusal as an error.
 func (outcome oauthTokenOutcome) result() (OAuthTokenSet, error) {
 	if outcome.refusal != nil {
 		return OAuthTokenSet{}, outcome.refusal
@@ -386,6 +458,12 @@ func (outcome oauthTokenOutcome) result() (OAuthTokenSet, error) {
 	return outcome.tokens, nil
 }
 
+// ExchangeOAuthCode trades an issued authorization code for an access and a refresh
+// token in one transaction. The code must be unexpired and match the client, redirect
+// URI, resource and PKCE verifier; it is marked used. Presenting a used code revokes
+// the grant and every token it issued. The user's grant for the client is created or
+// reactivated, and tokens beyond a read-only grant's scope are revoked. Every refusal
+// is ErrOAuthInvalidGrant, except a resource mismatch (ErrOAuthInvalidTarget).
 func ExchangeOAuthCode(ctx context.Context, system System[Principal], deps Dependencies, exchange OAuthCodeExchange) (OAuthTokenSet, error) {
 	var outcome oauthTokenOutcome
 	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -399,6 +477,8 @@ func ExchangeOAuthCode(ctx context.Context, system System[Principal], deps Depen
 	return outcome.result()
 }
 
+// exchangeOAuthCode performs the checks and writes of ExchangeOAuthCode within the
+// transaction.
 func exchangeOAuthCode(ctx context.Context, tx *SystemTx[Principal], deps Dependencies, exchange OAuthCodeExchange) (oauthTokenOutcome, error) {
 	now := deps.Now()
 	code, found, err := findOAuthCode(ctx, tx.OAuthCodes, OAuthCodeIssued, exchange.Code)
@@ -452,6 +532,8 @@ func exchangeOAuthCode(ctx context.Context, tx *SystemTx[Principal], deps Depend
 	return oauthTokenOutcome{tokens: tokens}, err
 }
 
+// upsertOAuthGrant creates or reactivates the user's grant for the code's client with
+// the code's scope and returns its id.
 func upsertOAuthGrant(ctx context.Context, tx *SystemTx[Principal], code oauthCodeRecord, clientName string) (golem.UUID, error) {
 	row, err := tx.OAuthGrants.Upsert(ctx, OAuthGrants.UserID_ClientID.Value(code.userID, code.clientID),
 		OAuthGrants.Create(
@@ -470,6 +552,8 @@ func upsertOAuthGrant(ctx context.Context, tx *SystemTx[Principal], code oauthCo
 	return id, nil
 }
 
+// issueOAuthTokens creates an access token (one hour) and a refresh token (30 days)
+// for the grant, storing only their hashes.
 func issueOAuthTokens(ctx context.Context, tx *SystemTx[Principal], grantID golem.UUID, scope Scope, resource string, now time.Time) (OAuthTokenSet, error) {
 	access, err := credential.NewOAuthSecret()
 	if err != nil {
@@ -503,6 +587,8 @@ func issueOAuthTokens(ctx context.Context, tx *SystemTx[Principal], grantID gole
 	return OAuthTokenSet{AccessToken: access.Raw, RefreshToken: refresh.Raw, ExpiresIn: oauthAccessTokenLifetime, Scope: scope}, nil
 }
 
+// oauthTokenRecord is a token row: kind, resource, scope, expiry and whether it was
+// revoked or rotated.
 type oauthTokenRecord struct {
 	id        golem.UUID
 	grantID   golem.UUID
@@ -514,10 +600,12 @@ type oauthTokenRecord struct {
 	rotated   bool
 }
 
+// oauthTokenProjection selects the columns oauthTokenRecord needs.
 func oauthTokenProjection() golem.Projection[OAuthToken] {
 	return OAuthTokens.Select(OAuthTokens.ID, OAuthTokens.GrantID, OAuthTokens.Kind, OAuthTokens.Resource, OAuthTokens.Scope, OAuthTokens.ExpiresAt, OAuthTokens.RevokedAt, OAuthTokens.RotatedAt)
 }
 
+// oauthTokenRecordOf converts a token row to an oauthTokenRecord.
 func oauthTokenRecordOf(row golem.Row[OAuthToken]) oauthTokenRecord {
 	record := oauthTokenRecord{}
 	record.id, _ = golem.Value(row, OAuthTokens.ID).Get()
@@ -531,10 +619,12 @@ func oauthTokenRecordOf(row golem.Row[OAuthToken]) oauthTokenRecord {
 	return record
 }
 
+// oauthTokenReader is the read capability the token lookups need.
 type oauthTokenReader interface {
 	FindFirst(ctx context.Context, options ...golem.ReadOption[OAuthToken]) (golem.Row[OAuthToken], bool, error)
 }
 
+// findOAuthToken returns the first token matching the predicate.
 func findOAuthToken(ctx context.Context, tokens oauthTokenReader, predicate golem.Predicate[OAuthToken]) (oauthTokenRecord, bool, error) {
 	row, found, err := tokens.FindFirst(ctx, OAuthTokens.Where(predicate), oauthTokenProjection())
 	if err != nil || !found {
@@ -543,10 +633,12 @@ func findOAuthToken(ctx context.Context, tokens oauthTokenReader, predicate gole
 	return oauthTokenRecordOf(row), true, nil
 }
 
+// tokenWithHash matches the token of the given kind whose secret hashes from raw.
 func tokenWithHash(kind OAuthTokenKind, raw string) golem.Predicate[OAuthToken] {
 	return golem.And(OAuthTokens.TokenHash.Eq(credential.HashOAuthSecret(raw)), OAuthTokens.Kind.Eq(kind))
 }
 
+// oauthGrantRecord is a grant row: owner, client, last use and whether revoked.
 type oauthGrantRecord struct {
 	id         golem.UUID
 	userID     golem.UUID
@@ -556,10 +648,12 @@ type oauthGrantRecord struct {
 	revoked    bool
 }
 
+// oauthGrantProjection selects the columns oauthGrantRecord needs.
 func oauthGrantProjection() golem.Projection[OAuthGrant] {
 	return OAuthGrants.Select(OAuthGrants.ID, OAuthGrants.UserID, OAuthGrants.ClientID, OAuthGrants.LastUsedAt, OAuthGrants.RevokedAt)
 }
 
+// oauthGrantRecordOf converts a grant row to an oauthGrantRecord.
 func oauthGrantRecordOf(row golem.Row[OAuthGrant]) oauthGrantRecord {
 	record := oauthGrantRecord{}
 	record.id, _ = golem.Value(row, OAuthGrants.ID).Get()
@@ -570,10 +664,12 @@ func oauthGrantRecordOf(row golem.Row[OAuthGrant]) oauthGrantRecord {
 	return record
 }
 
+// oauthGrantReader is the read capability the grant lookups need.
 type oauthGrantReader interface {
 	FindFirst(ctx context.Context, options ...golem.ReadOption[OAuthGrant]) (golem.Row[OAuthGrant], bool, error)
 }
 
+// findOAuthGrant returns the first grant matching the predicate.
 func findOAuthGrant(ctx context.Context, grants oauthGrantReader, predicate golem.Predicate[OAuthGrant]) (oauthGrantRecord, bool, error) {
 	row, found, err := grants.FindFirst(ctx, OAuthGrants.Where(predicate), oauthGrantProjection())
 	if err != nil || !found {
@@ -582,6 +678,13 @@ func findOAuthGrant(ctx context.Context, grants oauthGrantReader, predicate gole
 	return oauthGrantRecordOf(row), true, nil
 }
 
+// RefreshOAuthToken trades a refresh token for a new access and refresh token in one
+// transaction and marks the presented token rotated. The client must be the grant's
+// client and the grant and token live; a repeated resource must match, and a
+// requested scope may not exceed the token's (ErrOAuthScopeExceeded). Presenting an
+// already rotated refresh token revokes the grant and all its tokens, but only when
+// the presented client id matches the grant's. Refusals are ErrOAuthInvalidGrant,
+// ErrOAuthInvalidTarget or ErrOAuthScopeExceeded.
 func RefreshOAuthToken(ctx context.Context, system System[Principal], deps Dependencies, refresh OAuthRefresh) (OAuthTokenSet, error) {
 	var outcome oauthTokenOutcome
 	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -595,6 +698,8 @@ func RefreshOAuthToken(ctx context.Context, system System[Principal], deps Depen
 	return outcome.result()
 }
 
+// refreshOAuthToken performs the checks and writes of RefreshOAuthToken within the
+// transaction.
 func refreshOAuthToken(ctx context.Context, tx *SystemTx[Principal], deps Dependencies, refresh OAuthRefresh) (oauthTokenOutcome, error) {
 	now := deps.Now()
 	token, found, err := findOAuthToken(ctx, tx.OAuthTokens, tokenWithHash(OAuthTokenRefresh, refresh.RefreshToken))
@@ -644,6 +749,9 @@ func refreshOAuthToken(ctx context.Context, tx *SystemTx[Principal], deps Depend
 	return oauthTokenOutcome{tokens: tokens}, err
 }
 
+// RevokeOAuthToken implements token revocation: an access token is revoked alone, a
+// refresh token revokes its whole grant and all its tokens. An unknown token is
+// ignored and succeeds.
 func RevokeOAuthToken(ctx context.Context, system System[Principal], deps Dependencies, raw string) error {
 	now := deps.Now()
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -662,6 +770,7 @@ func RevokeOAuthToken(ctx context.Context, system System[Principal], deps Depend
 	}, golem.RetryConflicts(oauthConflictRetries))
 }
 
+// revokeGrantOf revokes the user's grant for the client, with its tokens, if one exists.
 func revokeGrantOf(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, clientID string, now time.Time) error {
 	grant, found, err := findOAuthGrant(ctx, tx.OAuthGrants, golem.And(OAuthGrants.UserID.Eq(userID), OAuthGrants.ClientID.Eq(clientID)))
 	if err != nil || !found {
@@ -670,6 +779,7 @@ func revokeGrantOf(ctx context.Context, tx *SystemTx[Principal], userID golem.UU
 	return revokeOAuthGrantAndTokens(ctx, tx, grant.id, now)
 }
 
+// revokeGrantsOf revokes every unrevoked grant of the user, with their tokens.
 func revokeGrantsOf(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, now time.Time) error {
 	grants, err := tx.OAuthGrants.FindMany(ctx,
 		OAuthGrants.Where(golem.And(OAuthGrants.UserID.Eq(userID), OAuthGrants.RevokedAt.IsNull())),
@@ -690,6 +800,7 @@ func revokeGrantsOf(ctx context.Context, tx *SystemTx[Principal], userID golem.U
 	return nil
 }
 
+// revokeOAuthGrantAndTokens marks the grant revoked and revokes its live tokens.
 func revokeOAuthGrantAndTokens(ctx context.Context, tx *SystemTx[Principal], grantID golem.UUID, now time.Time) error {
 	if _, err := tx.OAuthGrants.UpdateMany(ctx,
 		golem.And(OAuthGrants.ID.Eq(grantID), OAuthGrants.RevokedAt.IsNull()),
@@ -700,10 +811,13 @@ func revokeOAuthGrantAndTokens(ctx context.Context, tx *SystemTx[Principal], gra
 	return revokeLiveOAuthTokens(ctx, tx, grantID, now)
 }
 
+// revokeLiveOAuthTokens revokes the grant's tokens that are still usable.
 func revokeLiveOAuthTokens(ctx context.Context, tx *SystemTx[Principal], grantID golem.UUID, now time.Time) error {
 	return revokeOAuthTokens(ctx, tx, liveOAuthTokensOf(grantID, now), now)
 }
 
+// revokeOAuthTokensBeyond revokes live tokens whose scope differs from a read-only
+// grant's scope; a read-write grant keeps all of them.
 func revokeOAuthTokensBeyond(ctx context.Context, tx *SystemTx[Principal], grantID golem.UUID, grantScope Scope, now time.Time) error {
 	if scopeCovers(grantScope, ScopeReadWrite) {
 		return nil
@@ -711,6 +825,8 @@ func revokeOAuthTokensBeyond(ctx context.Context, tx *SystemTx[Principal], grant
 	return revokeOAuthTokens(ctx, tx, golem.And(liveOAuthTokensOf(grantID, now), OAuthTokens.Scope.Ne(grantScope)), now)
 }
 
+// liveOAuthTokensOf matches the grant's tokens that are unrevoked, unrotated and
+// unexpired.
 func liveOAuthTokensOf(grantID golem.UUID, now time.Time) golem.Predicate[OAuthToken] {
 	return golem.And(
 		OAuthTokens.GrantID.Eq(grantID),
@@ -720,11 +836,15 @@ func liveOAuthTokensOf(grantID golem.UUID, now time.Time) golem.Predicate[OAuthT
 	)
 }
 
+// revokeOAuthTokens marks the tokens matching the predicate revoked.
 func revokeOAuthTokens(ctx context.Context, tx *SystemTx[Principal], revoked golem.Predicate[OAuthToken], now time.Time) error {
 	_, err := tx.OAuthTokens.UpdateMany(ctx, revoked, OAuthTokens.UpdateMany(OAuthTokens.RevokedAt.Set(now)))
 	return err
 }
 
+// RevokeOAuthGrant revokes one of the caller's OAuth grants by id, revokes its live
+// tokens, and returns the grant. It needs a read-write credential. Revoking an
+// already revoked grant returns it unchanged.
 func RevokeOAuthGrant(ctx context.Context, caller *Caller[Principal], args RevokeOAuthGrantArgs) (golem.Row[OAuthGrant], error) {
 	if err := requireWritable(ctx, "revokeOAuthGrant"); err != nil {
 		return golem.Row[OAuthGrant]{}, err
@@ -754,6 +874,9 @@ func RevokeOAuthGrant(ctx context.Context, caller *Caller[Principal], args Revok
 	return revoked, err
 }
 
+// authenticateOAuthToken resolves a raw access token to its user's Principal with the
+// token's scope. It records the grant's last use, at most once a minute. Rejections
+// wrap ErrCredentialRejected.
 func authenticateOAuthToken(ctx context.Context, system System[Principal], deps Dependencies, raw string) (Principal, Credential, error) {
 	token, grant, err := liveOAuthToken(ctx, system, deps, tokenWithHash(OAuthTokenAccess, raw))
 	if err != nil {
@@ -769,11 +892,15 @@ func authenticateOAuthToken(ctx context.Context, system System[Principal], deps 
 	return principal, Credential{Kind: CredentialOAuth, ExpiresAt: token.expiresAt}, nil
 }
 
+// liveOAuthGrant returns the grant of the access token matching the predicate, after
+// the same liveness checks as authentication.
 func liveOAuthGrant(ctx context.Context, system System[Principal], deps Dependencies, identifies golem.Predicate[OAuthToken]) (oauthGrantRecord, error) {
 	_, grant, err := liveOAuthToken(ctx, system, deps, golem.And(identifies, OAuthTokens.Kind.Eq(OAuthTokenAccess)))
 	return grant, err
 }
 
+// liveOAuthToken finds the token matching the predicate and its grant, rejecting it
+// when unknown, revoked, expired, for another resource or when its grant is revoked.
 func liveOAuthToken(ctx context.Context, system System[Principal], deps Dependencies, identifies golem.Predicate[OAuthToken]) (oauthTokenRecord, oauthGrantRecord, error) {
 	token, found, err := findOAuthToken(ctx, system.OAuthTokens, identifies)
 	if err != nil {
@@ -799,6 +926,7 @@ func liveOAuthToken(ctx context.Context, system System[Principal], deps Dependen
 	return token, grant, nil
 }
 
+// touchOAuthGrant stamps the grant's last use unless stamped within the last minute.
 func touchOAuthGrant(ctx context.Context, system System[Principal], grantID golem.UUID, now time.Time) error {
 	_, err := system.OAuthGrants.UpdateMany(ctx,
 		golem.And(
@@ -810,6 +938,9 @@ func touchOAuthGrant(ctx context.Context, system System[Principal], grantID gole
 	return err
 }
 
+// PurgeStaleOAuthClients deletes cached metadata clients a day past their expiry and
+// dynamic clients older than a day that no grant uses. It is run periodically by the
+// System.
 func PurgeStaleOAuthClients(ctx context.Context, system System[Principal], deps Dependencies) error {
 	now := deps.Now()
 	if err := purgeExpiredMetadataClients(ctx, system, now); err != nil {
@@ -818,6 +949,8 @@ func PurgeStaleOAuthClients(ctx context.Context, system System[Principal], deps 
 	return purgeIdleDynamicClients(ctx, system, now)
 }
 
+// purgeExpiredMetadataClients deletes metadata clients expired beyond the grace period,
+// in pages.
 func purgeExpiredMetadataClients(ctx context.Context, system System[Principal], now time.Time) error {
 	stale := golem.And(OAuthClients.Kind.Eq(OAuthClientCIMD), OAuthClients.MetadataExpiresAt.LT(now.Add(-oauthMetadataCacheGrace)))
 	for {
@@ -831,6 +964,8 @@ func purgeExpiredMetadataClients(ctx context.Context, system System[Principal], 
 	}
 }
 
+// purgeIdleDynamicClients deletes old dynamic clients without grants, in pages,
+// skipping the ones kept.
 func purgeIdleDynamicClients(ctx context.Context, system System[Principal], now time.Time) error {
 	idle := golem.And(OAuthClients.Kind.Eq(OAuthClientDCR), OAuthClients.CreatedAt.LT(now.Add(-oauthDynamicClientIdleLifetime)))
 	kept := 0
@@ -866,6 +1001,8 @@ func purgeIdleDynamicClients(ctx context.Context, system System[Principal], now 
 	}
 }
 
+// PurgeExpiredOAuthRecords deletes authorization codes and tokens that expired more
+// than an hour ago. It is run periodically by the System.
 func PurgeExpiredOAuthRecords(ctx context.Context, system System[Principal], deps Dependencies) error {
 	cutoff := deps.Now().Add(-oauthExpiredRecordGrace)
 	if err := purgeExpiredOAuthCodes(ctx, system, cutoff); err != nil {
@@ -874,6 +1011,7 @@ func PurgeExpiredOAuthRecords(ctx context.Context, system System[Principal], dep
 	return purgeExpiredOAuthTokens(ctx, system, cutoff)
 }
 
+// purgeExpiredOAuthCodes deletes codes expired before the cutoff, in pages.
 func purgeExpiredOAuthCodes(ctx context.Context, system System[Principal], cutoff time.Time) error {
 	for {
 		rows, err := system.OAuthCodes.FindMany(ctx, OAuthCodes.Where(OAuthCodes.ExpiresAt.LT(cutoff)), OAuthCodes.Take(oauthPurgePage), OAuthCodes.Select(OAuthCodes.ID))
@@ -886,6 +1024,7 @@ func purgeExpiredOAuthCodes(ctx context.Context, system System[Principal], cutof
 	}
 }
 
+// purgeExpiredOAuthTokens deletes tokens expired before the cutoff, in pages.
 func purgeExpiredOAuthTokens(ctx context.Context, system System[Principal], cutoff time.Time) error {
 	for {
 		rows, err := system.OAuthTokens.FindMany(ctx, OAuthTokens.Where(OAuthTokens.ExpiresAt.LT(cutoff)), OAuthTokens.Take(oauthPurgePage), OAuthTokens.Select(OAuthTokens.ID))
@@ -898,6 +1037,7 @@ func purgeExpiredOAuthTokens(ctx context.Context, system System[Principal], cuto
 	}
 }
 
+// rowIDs returns the ids of the rows.
 func rowIDs[M any](rows []golem.Row[M], id golem.ScalarColumn[M, golem.UUID]) []golem.UUID {
 	ids := make([]golem.UUID, 0, len(rows))
 	for _, row := range rows {

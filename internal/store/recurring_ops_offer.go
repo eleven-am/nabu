@@ -10,11 +10,16 @@ import (
 	"github.com/eleven-am/nabu/internal/recurring"
 )
 
+// RecurringOffer tells what the user may do with a payment about recurring series. CanMark
+// says the payment can be marked as recurring. TrackSeparately, when set, is the frequency
+// of the series the payee already has, so the payment can be offered as a separate series
+// beside it.
 type RecurringOffer struct {
 	CanMark         bool                `golem:"graphql=canMark"`
 	TrackSeparately *RecurringFrequency `golem:"graphql=trackSeparately"`
 }
 
+// EventFieldArgs is the argument type of per-event field loaders that take no arguments.
 type EventFieldArgs struct{}
 
 func markableEventColumns() golem.Projection[Event] {
@@ -65,6 +70,12 @@ type offerPayee struct {
 	currency string
 }
 
+// LoadEventRecurringOffers is the batch loader for an event's recurring offer: for each
+// event ID it returns whether the event can be marked as recurring and whether it may be
+// tracked beside an existing series. Events that are not booked counted purchases, and
+// events already held by a series, get the empty offer. Every requested ID has an entry.
+// It reads as the System and returns ErrSystemNotBound when none is bound. The args are
+// unused.
 func LoadEventRecurringOffers(ctx context.Context, eventIDs []golem.UUID, _ EventFieldArgs) (map[golem.UUID]RecurringOffer, error) {
 	offers := make(map[golem.UUID]RecurringOffer, len(eventIDs))
 	for _, id := range eventIDs {

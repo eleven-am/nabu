@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/eleven-am/nabu/internal/logodev"
+	"github.com/eleven-am/nabu/internal/netaddr"
 )
 
 const testKey = "sk_secret_value"
@@ -36,7 +38,7 @@ type fakeLogoDev struct {
 func newFake(t *testing.T) (*logodev.Client, *fakeLogoDev) {
 	t.Helper()
 	fake := &fakeLogoDev{download: writeImage("image/png", pngBytes)}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query := map[string]string{}
 		for name, values := range r.URL.Query() {
 			query[name] = values[0]
@@ -52,13 +54,13 @@ func newFake(t *testing.T) (*logodev.Client, *fakeLogoDev) {
 				fake.logoHandler(w, r)
 				return
 			}
-			_, _ = fmt.Fprintf(w, `{"data":{"object":"image","status":"ready","url":"http://%s/signed/logo","etag":"revision-1"}}`, r.Host)
+			_, _ = fmt.Fprintf(w, `{"data":{"object":"image","status":"ready","url":"https://%s/signed/logo","etag":"revision-1"}}`, r.Host)
 		default:
 			fake.download(w, r)
 		}
 	}))
 	t.Cleanup(server.Close)
-	client, err := logodev.NewClient(logodev.Config{BaseURL: server.URL}, testKey)
+	client, err := logodev.NewClient(logodev.Config{BaseURL: server.URL, HTTPClient: server.Client()}, testKey)
 	if err != nil {
 		t.Fatalf("new client: %v", err)
 	}
@@ -135,9 +137,9 @@ func TestSearchReportsStatusFailuresWithTheirRetryability(t *testing.T) {
 		http.StatusBadRequest:          false,
 	}
 	for code, retryable := range cases {
-		server := httptest.NewServer(status(code))
+		server := httptest.NewTLSServer(status(code))
 		defer server.Close()
-		client, err := logodev.NewClient(logodev.Config{BaseURL: server.URL}, testKey)
+		client, err := logodev.NewClient(logodev.Config{BaseURL: server.URL, HTTPClient: server.Client()}, testKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,7 +205,7 @@ func TestLookupReturnsTheSignedURLAndLogoDevsETagWithoutDownloading(t *testing.T
 func TestLookupRefusesAReadyResponseWithoutAnETag(t *testing.T) {
 	client, fake := newFake(t)
 	fake.logoHandler = func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"data":{"status":"ready","url":"http://%s/signed/logo"}}`, r.Host)
+		_, _ = fmt.Fprintf(w, `{"data":{"status":"ready","url":"https://%s/signed/logo"}}`, r.Host)
 	}
 
 	if _, err := client.Lookup(context.Background(), "netflix.com"); err == nil {
@@ -213,7 +215,7 @@ func TestLookupRefusesAReadyResponseWithoutAnETag(t *testing.T) {
 
 func TestAnExpiredSignedDownloadIsRetriedRatherThanTreatedAsARejectedKey(t *testing.T) {
 	client, _ := newFake(t)
-	expired := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	expired := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
 	t.Cleanup(expired.Close)
@@ -301,10 +303,10 @@ func TestLogoServerFailureIsAnAPIErrorNotAMissingLogo(t *testing.T) {
 }
 
 func TestTransportFailuresDoNotLeakTheKeyThroughTheRequestURL(t *testing.T) {
-	server := httptest.NewServer(http.NotFoundHandler())
-	url := server.URL
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	url, httpClient := server.URL, server.Client()
 	server.Close()
-	client, err := logodev.NewClient(logodev.Config{BaseURL: url}, testKey)
+	client, err := logodev.NewClient(logodev.Config{BaseURL: url, HTTPClient: httpClient}, testKey)
 	if err != nil {
 		t.Fatalf("new client: %v", err)
 	}
@@ -314,5 +316,81 @@ func TestTransportFailuresDoNotLeakTheKeyThroughTheRequestURL(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), testKey) {
 		t.Fatalf("error leaks the key: %v", err)
+	}
+}
+
+func TestDownloadRefusesAPlainHTTPURLWithoutRequestingIt(t *testing.T) {
+	client, _ := newFake(t)
+	var hits atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		writeImage("image/png", pngBytes)(w, r)
+	}))
+	t.Cleanup(plain.Close)
+
+	_, err := client.Download(context.Background(), logodev.Revision{URL: plain.URL + "/signed/logo", ETag: "revision-1"})
+
+	if !errors.Is(err, logodev.ErrNoLogo) {
+		t.Fatalf("error = %v, want ErrNoLogo", err)
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("plain http server hit %d times", got)
+	}
+}
+
+func TestDownloadRefusesARedirectDowngradingToPlainHTTP(t *testing.T) {
+	var hits atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		writeImage("image/png", pngBytes)(w, r)
+	}))
+	t.Cleanup(plain.Close)
+	redirecting := httptest.NewTLSServer(http.RedirectHandler(plain.URL+"/signed/logo", http.StatusFound))
+	t.Cleanup(redirecting.Close)
+	client, err := logodev.NewClient(logodev.Config{BaseURL: redirecting.URL, HTTPClient: redirecting.Client()}, testKey)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+
+	_, err = client.Download(context.Background(), logodev.Revision{URL: redirecting.URL + "/signed/logo", ETag: "revision-1"})
+
+	if !errors.Is(err, logodev.ErrNoLogo) {
+		t.Fatalf("error = %v, want ErrNoLogo", err)
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("plain http server hit %d times through a redirect", got)
+	}
+}
+
+func TestTheDefaultClientRefusesToReachLoopback(t *testing.T) {
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	client, err := logodev.NewClient(logodev.Config{BaseURL: server.URL}, testKey)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+
+	_, err = client.Download(context.Background(), logodev.Revision{URL: server.URL + "/signed/logo", ETag: "revision-1"})
+
+	if !errors.Is(err, netaddr.ErrNonPublicAddress) {
+		t.Fatalf("error = %v, want ErrNonPublicAddress", err)
+	}
+}
+
+func TestLookupAgainstAPlainHTTPBaseURLIsAMisconfigurationNotAMissingLogo(t *testing.T) {
+	plain := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(plain.Close)
+	client, err := logodev.NewClient(logodev.Config{BaseURL: plain.URL}, testKey)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+
+	_, err = client.Lookup(context.Background(), "example.com")
+
+	if err == nil || errors.Is(err, logodev.ErrNoLogo) {
+		t.Fatalf("error = %v, want a non-ErrNoLogo failure", err)
+	}
+	if !errors.Is(err, netaddr.ErrNotHTTPS) {
+		t.Fatalf("error = %v, want ErrNotHTTPS", err)
 	}
 }
