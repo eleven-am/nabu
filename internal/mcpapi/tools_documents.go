@@ -49,18 +49,22 @@ func (s *server) addDocumentTools() {
 }
 
 func getStatement(ctx context.Context, caller *store.Caller[store.Principal], input getStatementInput) (pdfdocs.File, error) {
-	period, err := parseDayRange("get_statement", input.From, input.To)
+	from, err := parseDay("get_statement", "from", input.From)
+	if err != nil {
+		return pdfdocs.File{}, err
+	}
+	to, err := parseDay("get_statement", "to", input.To)
 	if err != nil {
 		return pdfdocs.File{}, err
 	}
 	if input.AccountID == "" {
-		return pdfdocs.AllAccountsStatement(ctx, caller, period.from, period.to)
+		return pdfdocs.AllAccountsStatement(ctx, caller, from, to)
 	}
 	accountID, err := parseID("get_statement", "account_id", input.AccountID)
 	if err != nil {
 		return pdfdocs.File{}, err
 	}
-	return pdfdocs.AccountStatement(ctx, caller, accountID, period.from, period.to)
+	return pdfdocs.AccountStatement(ctx, caller, accountID, from, to)
 }
 
 func getReceipt(ctx context.Context, caller *store.Caller[store.Principal], input getReceiptInput) (pdfdocs.File, error) {

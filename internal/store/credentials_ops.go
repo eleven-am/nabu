@@ -26,7 +26,7 @@ func SetBankingCredentials(ctx context.Context, caller *Caller[Principal], args 
 	if err := requireAdmin(ctx, setBankingCredentialsOperation); err != nil {
 		return golem.Row[BankingCredential]{}, err
 	}
-	if err := requireWritable(ctx, setBankingCredentialsOperation); err != nil {
+	if err := requireBrowserSession(ctx, setBankingCredentialsOperation); err != nil {
 		return golem.Row[BankingCredential]{}, err
 	}
 	deps, err := installed()

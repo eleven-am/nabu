@@ -219,7 +219,7 @@ export function SettingsPage() {
 
         {view.managesCredentials ? (
           <Section className="rise" title="Password" aside={<Button tone="text" onClick={view.changePassword}>Change</Button>}>
-            <p className="py-3 text-[13px] text-ink-3">Changing it signs you out everywhere in the browser. Keys and connected apps keep working.</p>
+            <p className="py-3 text-[13px] text-ink-3">Changing it signs you out everywhere and revokes your API keys and connected apps.</p>
           </Section>
         ) : null}
       </div>

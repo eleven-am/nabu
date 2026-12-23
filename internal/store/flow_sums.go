@@ -26,9 +26,15 @@ type flowSum struct {
 }
 
 type flowShape struct {
+	operation  string
 	by         FlowBucket
 	byCategory bool
 	groups     int
+}
+
+func (shape flowShape) refuseOverbroad() error {
+	message := fmt.Sprintf("the period spans more than %d groups of totals; choose a shorter period or a wider bucket", shape.groups)
+	return refusal{"INVALID_PERIOD", shape.operation, "to", message}.err(nil)
 }
 
 func (shape flowShape) dimensions() ([]golem.LocalGroupDimension[Event], error) {
@@ -81,10 +87,13 @@ func flowSums(ctx context.Context, caller *Caller[Principal], where golem.Predic
 		Events.GroupWhere(where),
 		Events.GroupDimensions(dimensions[0], dimensions[1:]...),
 		Events.GroupMeasures(total, Events.CountAll()),
-		Events.GroupTake(shape.groups),
+		Events.GroupTake(shape.groups+1),
 	))
 	if err != nil {
 		return nil, err
+	}
+	if len(groups) > shape.groups {
+		return nil, shape.refuseOverbroad()
 	}
 	sums := make([]flowSum, 0, len(groups))
 	for _, group := range groups {

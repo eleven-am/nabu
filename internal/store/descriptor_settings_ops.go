@@ -46,7 +46,7 @@ func UpdateDescriptorSettings(ctx context.Context, caller *Caller[Principal], ar
 	if err := requireAdmin(ctx, updateDescriptorSettingsOperation); err != nil {
 		return DescriptorSettingsView{}, err
 	}
-	if err := requireWritable(ctx, updateDescriptorSettingsOperation); err != nil {
+	if err := requireBrowserSession(ctx, updateDescriptorSettingsOperation); err != nil {
 		return DescriptorSettingsView{}, err
 	}
 	deps, err := installed()

@@ -28,7 +28,9 @@ type recurringChargeView struct {
 	Status       string `json:"status"`
 }
 
-type recurringChargesInput struct{}
+type recurringChargesInput struct {
+	Status string `json:"status,omitempty" jsonschema:"active (the default) or dismissed; list dismissed charges to find the id restore_recurring needs"`
+}
 
 type recurringChargesOutput struct {
 	Charges []recurringChargeView `json:"charges"`
@@ -49,15 +51,19 @@ type recurringChargeOutput struct {
 }
 
 func (s *server) addRecurringTools() {
-	register(s, toolSpec{name: "recurring_charges", description: "Recurring charges: a payee charging on a schedule (monthly, quarterly or yearly) at most once per period, detected from the booked debit history or marked by the user. Detection needs three payments in consecutive periods at the same price (two a year apart for yearly), or four quiet months within 10% of each other; habits and repeat shopping are not recurring. Bills whose amount varies are marked by hand. Ended charges are listed with standing ended."}, recurringCharges)
+	register(s, toolSpec{name: "recurring_charges", description: "Recurring charges: a payee charging on a schedule (monthly, quarterly or yearly) at most once per period, detected from the booked debit history or marked by the user. Detection needs three payments in consecutive periods at the same price (two a year apart for yearly), or four quiet months within 10% of each other; habits and repeat shopping are not recurring. Bills whose amount varies are marked by hand. Ended charges are listed with standing ended. Pass status dismissed to list the charges that were dismissed."}, recurringCharges)
 	register(s, toolSpec{name: "mark_recurring", description: "Mark a purchase transaction as one instalment of a recurring charge with a frequency; the charge is followed from that payment in both directions. Pricing is fixed or varying, inferred when omitted. Marking a payment of an already marked charge updates it. Needs a read_write credential.", write: true}, markRecurring)
 	register(s, toolSpec{name: "dismiss_recurring", description: "Dismiss a recurring charge so it is no longer listed or reminded, and never detected again. Needs a read_write credential.", write: true}, dismissRecurring)
-	register(s, toolSpec{name: "restore_recurring", description: "Restore a dismissed recurring charge. Needs a read_write credential.", write: true}, restoreRecurring)
+	register(s, toolSpec{name: "restore_recurring", description: "Restore a dismissed recurring charge, by the id that recurring_charges shows when called with status dismissed. Needs a read_write credential.", write: true}, restoreRecurring)
 }
 
-func recurringCharges(ctx context.Context, caller *store.Caller[store.Principal], _ recurringChargesInput) (recurringChargesOutput, error) {
+func recurringCharges(ctx context.Context, caller *store.Caller[store.Principal], input recurringChargesInput) (recurringChargesOutput, error) {
+	status, err := parseRecurringStatus("recurring_charges", input.Status)
+	if err != nil {
+		return recurringChargesOutput{}, err
+	}
 	rows, err := caller.RecurringSerieses.FindMany(ctx,
-		store.RecurringSerieses.Where(store.RecurringSerieses.Status.Eq(store.RecurringActive)),
+		store.RecurringSerieses.Where(store.RecurringSerieses.Status.Eq(status)),
 		store.RecurringSerieses.OrderBy(store.RecurringSerieses.PayeeKey.Asc(), store.RecurringSerieses.ID.Asc()),
 		store.RecurringSerieses.Take(maxRecurringSeries),
 		store.RecurringSerieses.Select(recurringColumns()...),
@@ -131,6 +137,17 @@ func storedCharge(ctx context.Context, caller *store.Caller[store.Principal], ch
 	}
 	view, err := recurringViewOf(ctx, row)
 	return recurringChargeOutput{Charge: view}, err
+}
+
+func parseRecurringStatus(tool, value string) (store.RecurringStatus, error) {
+	switch status := store.RecurringStatus(value); status {
+	case "":
+		return store.RecurringActive, nil
+	case store.RecurringActive, store.RecurringDismissed:
+		return status, nil
+	default:
+		return "", invalidInput(tool, "status", "status must be active or dismissed")
+	}
 }
 
 func parseFrequency(tool, value string) (store.RecurringFrequency, error) {

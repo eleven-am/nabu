@@ -381,6 +381,19 @@ func TestAStatementRefusesAPeriodThatEndsBeforeItStarts(t *testing.T) {
 	assert.ErrorContains(t, err, "the period must end on or after its first day")
 }
 
+func TestEveryStatementRefusesAPeriodLongerThan366Days(t *testing.T) {
+	fixture := newLedgerFixture(t, "alice")
+	caller := fixture.env.Caller(t, fixture.user, store.ScopeRead)
+
+	_, accountErr := store.AccountStatement(context.Background(), caller, fixture.current.id, day(t, "2025-01-01"), day(t, "2026-01-02"))
+	_, allErr := store.AllAccountsStatement(context.Background(), caller, day(t, "2025-01-01"), day(t, "2026-01-02"))
+	_, leapYearErr := store.AllAccountsStatement(context.Background(), caller, day(t, "2024-01-01"), day(t, "2024-12-31"))
+
+	assert.ErrorContains(t, accountErr, "the period must not exceed 366 days")
+	assert.ErrorContains(t, allErr, "the period must not exceed 366 days")
+	assert.NoError(t, leapYearErr)
+}
+
 func TestAOneSidedMoveInReadsFromTheOtherAccountAndShowsOnBothStatements(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
 	fixture.cardRepaidFromCurrentSeenOnlyOnTheCard(t)

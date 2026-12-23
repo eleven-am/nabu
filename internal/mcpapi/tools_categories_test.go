@@ -331,3 +331,17 @@ func TestAssignCategoryResolvesAPayeeNameThroughItsAlias(t *testing.T) {
 		t.Fatalf("a name on an aliased key filed %q under petshop, want Groceries", got)
 	}
 }
+
+func TestCategoryToolsNameTheirOwnInputsWhenTheScopeIsMissing(t *testing.T) {
+	env := storetest.New(t)
+	alice := env.AddUser(t, "alice", store.RoleMember)
+	c := connect(t, env, alice, store.ScopeReadWrite)
+
+	for _, tool := range []string{"assign_category", "reset_category"} {
+		text := c.refused(t, tool, map[string]any{})
+
+		if !strings.Contains(text, "scope needs exactly one of payee and event_id") {
+			t.Errorf("%s refused with %q, want the MCP input names payee and event_id", tool, text)
+		}
+	}
+}

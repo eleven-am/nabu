@@ -291,7 +291,6 @@ func syncTransactionsPath(account syncAccount) string {
 
 func TestManualSyncWithAnUnreadableLineIsPartialWithCounts(t *testing.T) {
 	env := newSyncEnv(t)
-	env.StartWorker(t)
 	fixture := newSyncFixture(t, env, "alice", "acc-1", "acc-2")
 	fixture.bankHolds(append(syncEntries("t", 3), enablebanking.TransactionEntry{TransactionID: "bad", CreditDebitIndicator: "XXXX"}),
 		syncBalance("closingBooked", "100.50", "EUR"))
@@ -300,6 +299,7 @@ func TestManualSyncWithAnUnreadableLineIsPartialWithCounts(t *testing.T) {
 	if run.status != store.SyncQueued || run.trigger != store.TriggerManual {
 		t.Fatalf("requested run is %s/%s, want queued/manual", run.status, run.trigger)
 	}
+	env.StartWorker(t)
 	done := awaitSyncRun(t, env, run.id)
 
 	if done.status != store.SyncPartial || done.errorCode != "entries_skipped" {

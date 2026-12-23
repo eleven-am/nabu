@@ -10,7 +10,11 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
-const reasonInvalidPeriod golem.Reason = "INVALID_PERIOD"
+const (
+	reasonInvalidPeriod     golem.Reason = "INVALID_PERIOD"
+	monthlySummaryOperation              = "monthlySummary"
+	monthlyHistoryOperation              = "monthlyHistory"
+)
 
 const (
 	messageInvalidPeriod = "year and month must name a real calendar month"
@@ -32,7 +36,7 @@ func MonthlySummary(ctx context.Context, caller *Caller[Principal], args Monthly
 	if err != nil {
 		return MonthlySummaryResult{}, err
 	}
-	totals, err := monthlyTotalsOf(ctx, caller, []calendarMonth{month})
+	totals, err := monthlyTotalsOf(ctx, caller, monthlySummaryOperation, []calendarMonth{month})
 	if err != nil {
 		return MonthlySummaryResult{}, err
 	}
@@ -56,7 +60,7 @@ func MonthlyHistory(ctx context.Context, caller *Caller[Principal], args Monthly
 	if err != nil {
 		return nil, err
 	}
-	return monthlyTotalsOf(ctx, caller, months)
+	return monthlyTotalsOf(ctx, caller, monthlyHistoryOperation, months)
 }
 
 func ViewActivityStart(ctx context.Context, caller *Caller[Principal], _ ActivityStartArgs) (ActivityStart, error) {
@@ -85,7 +89,7 @@ func historyMonths(args MonthlyHistoryArgs) (int, error) {
 		return defaultHistoryMonths, nil
 	}
 	if months < 1 || months > maxHistoryMonths {
-		return 0, golem.InputError(reasonInvalidPeriod, "monthlyHistory", "months", messageInvalidMonths, nil)
+		return 0, golem.InputError(reasonInvalidPeriod, monthlyHistoryOperation, "months", messageInvalidMonths, nil)
 	}
 	return int(months), nil
 }
@@ -115,9 +119,9 @@ func calendarMonthStartingAt(start time.Time) (calendarMonth, error) {
 	return calendarMonth{first: first, next: next}, nil
 }
 
-func monthlyTotalsOf(ctx context.Context, caller *Caller[Principal], months []calendarMonth) ([]MonthlyTotalsResult, error) {
+func monthlyTotalsOf(ctx context.Context, caller *Caller[Principal], operation string, months []calendarMonth) ([]MonthlyTotalsResult, error) {
 	span := spanOf(months)
-	byMonth := flowShape{by: FlowBucketMonth, groups: len(months) * maxFlowGroups}
+	byMonth := flowShape{operation: operation, by: FlowBucketMonth, groups: len(months) * maxFlowGroups}
 	received, err := incomeSums(ctx, caller, span, byMonth)
 	if err != nil {
 		return nil, err
@@ -138,7 +142,7 @@ func monthlyTotalsOf(ctx context.Context, caller *Caller[Principal], months []ca
 }
 
 func categorySpendingIn(ctx context.Context, caller *Caller[Principal], month calendarMonth) ([]CategoryTotal, error) {
-	byCategory := flowShape{by: FlowBucketMonth, byCategory: true, groups: maxFlowGroups}
+	byCategory := flowShape{operation: monthlySummaryOperation, by: FlowBucketMonth, byCategory: true, groups: maxFlowGroups}
 	spent, err := spendingSums(ctx, caller, spanOf([]calendarMonth{month}), byCategory)
 	if err != nil {
 		return nil, err
@@ -190,7 +194,7 @@ func calendarMonthOf(args MonthlySummaryArgs) (calendarMonth, error) {
 }
 
 func invalidPeriod(cause error) error {
-	return golem.InputError(reasonInvalidPeriod, "monthlySummary", "month", messageInvalidPeriod, cause)
+	return golem.InputError(reasonInvalidPeriod, monthlySummaryOperation, "month", messageInvalidPeriod, cause)
 }
 
 func summaryEntriesOf(sums []flowSum) []MonthlySummaryEntry {

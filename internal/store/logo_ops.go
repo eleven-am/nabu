@@ -101,6 +101,10 @@ func SetMerchantWebsite(ctx context.Context, caller *Caller[Principal], args Set
 	if err != nil {
 		return false, err
 	}
+	system, err := boundSystem()
+	if err != nil {
+		return false, err
+	}
 	payeeKey, err := validatedMerchantKey(setMerchantWebsiteOperation, args.MerchantKey)
 	if err != nil {
 		return false, err
@@ -119,12 +123,9 @@ func SetMerchantWebsite(ctx context.Context, caller *Caller[Principal], args Set
 	if err != nil {
 		return false, err
 	}
-	system, err := boundSystem()
-	if err != nil {
-		return false, err
-	}
 	_, err = mergePayeesAndRegroup(ctx, system, userID, leavePayeeKeyChanges)
-	return err == nil, err
+	reportCommittedRecountFailure(ctx, deps, setMerchantWebsiteOperation, userID, err)
+	return true, nil
 }
 
 func validatedMerchantKey(operation, raw string) (string, error) {
@@ -187,7 +188,7 @@ func UpdateLogoSettings(ctx context.Context, caller *Caller[Principal], args Upd
 	if err := requireAdmin(ctx, updateLogoSettingsOperation); err != nil {
 		return LogoSettingsView{}, err
 	}
-	if err := requireWritable(ctx, updateLogoSettingsOperation); err != nil {
+	if err := requireBrowserSession(ctx, updateLogoSettingsOperation); err != nil {
 		return LogoSettingsView{}, err
 	}
 	deps, err := installed()

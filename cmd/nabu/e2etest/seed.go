@@ -239,26 +239,29 @@ func (s *seeder) fileTrip(ctx context.Context, token string, t trip) error {
 
 func (s *seeder) connectBothBeforeTheSyncRetries(ctx context.Context, token string) error {
 	all := connections(s.now)
-	states := make([]string, len(all))
-	for i, c := range all {
-		state, err := s.startConnection(ctx, token, c)
-		if err != nil {
-			return fmt.Errorf("start %s connection: %w", c.aspspName, err)
-		}
-		states[i] = state
-	}
 	s.bank.refuseFrenchTransactions()
-	if err := s.completeCallback(ctx, token, states[0], all[0].code); err != nil {
-		return fmt.Errorf("complete %s connection: %w", all[0].aspspName, err)
+	if err := s.connect(ctx, token, all[0]); err != nil {
+		return err
 	}
 	if err := s.awaitFirstSyncAttempt(ctx); err != nil {
 		return err
 	}
-	if err := s.completeCallback(ctx, token, states[1], all[1].code); err != nil {
-		return fmt.Errorf("complete %s connection: %w", all[1].aspspName, err)
+	if err := s.connect(ctx, token, all[1]); err != nil {
+		return err
 	}
 	s.bank.restoreFrenchTransactions()
 	s.bank.failPoundTransactions()
+	return nil
+}
+
+func (s *seeder) connect(ctx context.Context, token string, c connection) error {
+	state, err := s.startConnection(ctx, token, c)
+	if err != nil {
+		return fmt.Errorf("start %s connection: %w", c.aspspName, err)
+	}
+	if err = s.completeCallback(ctx, token, state, c.code); err != nil {
+		return fmt.Errorf("complete %s connection: %w", c.aspspName, err)
+	}
 	return nil
 }
 

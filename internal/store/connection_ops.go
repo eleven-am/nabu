@@ -28,6 +28,7 @@ const (
 	personalPSUType           = "personal"
 	maxAspspNameLength        = 255
 	purgePageSize             = 500
+	connectionConflictRetries = 3
 )
 
 var (
@@ -90,6 +91,9 @@ func StartBankConnection(ctx context.Context, caller *Caller[Principal], args St
 		PSUType:    personalPSUType,
 	})
 	if err != nil {
+		if abandoned := abandonPendingConnection(ctx, caller, state); abandoned != nil {
+			deps.Log.WarnContext(ctx, "the failed bank connection start could not be released", "user", golem.ActorFrom[Actor](ctx).UserID.String(), "error", abandoned)
+		}
 		return BankAuthorization{}, bankRequestFailure(startBankConnectionOperation, err)
 	}
 	return BankAuthorization{AuthorizationURL: authorization.URL}, nil
@@ -335,13 +339,39 @@ func validatedBankClient(client *enablebanking.Client, err error) (*enablebankin
 }
 
 func recordPendingConnection(ctx context.Context, caller *Caller[Principal], deps Dependencies, state string, bank Bank) error {
-	_, err := caller.PendingConnections.Create(ctx, PendingConnections.Create(
-		PendingConnections.State.Create(state),
-		PendingConnections.UserID.Create(golem.ActorFrom[Actor](ctx).UserID),
-		PendingConnections.AspspName.Create(bank.Name),
-		PendingConnections.AspspCountry.Create(bank.Country),
-		PendingConnections.ExpiresAt.Create(deps.Now().Add(pendingConnectionLifetime)),
-	))
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	now := deps.Now()
+	return caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		if err := requireBankConnectionCooldownElapsed(ctx, tx, userID, now); err != nil {
+			return err
+		}
+		_, err := tx.PendingConnections.Create(ctx, PendingConnections.Create(
+			PendingConnections.State.Create(state),
+			PendingConnections.UserID.Create(userID),
+			PendingConnections.AspspName.Create(bank.Name),
+			PendingConnections.AspspCountry.Create(bank.Country),
+			PendingConnections.ExpiresAt.Create(now.Add(pendingConnectionLifetime)),
+		))
+		return err
+	}, golem.RetryConflicts(connectionConflictRetries))
+}
+
+func abandonPendingConnection(ctx context.Context, caller *Caller[Principal], state string) error {
+	ctx = context.WithoutCancel(ctx)
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	return caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		return deletePendingConnection(ctx, SystemEscape(tx), userID, state)
+	}, golem.RetryConflicts(connectionConflictRetries))
+}
+
+func ReleasePendingConnection(ctx context.Context, system System[Principal], userID golem.UUID, state string) error {
+	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
+		return deletePendingConnection(ctx, tx, userID, state)
+	}, golem.RetryConflicts(connectionConflictRetries))
+}
+
+func deletePendingConnection(ctx context.Context, system *SystemTx[Principal], userID golem.UUID, state string) error {
+	_, err := system.PendingConnections.DeleteMany(ctx, PendingConnections.State.Eq(state).And(PendingConnections.UserID.Eq(userID)))
 	return err
 }
 

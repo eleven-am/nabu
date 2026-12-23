@@ -261,9 +261,12 @@ func TestYourWebsiteFollowsAPayeeKeyChangeUnlessTheNewKeyHasItsOwn(t *testing.T)
 	}
 }
 
-func TestUndoingASamePayeeWhoseTargetHasNoLinesOfItsOwnMovesNothing(t *testing.T) {
+func TestUndoingASamePayeeLeavesTheWebsiteOfItsTarget(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
-	fixture.bankSends(t, fixture.current, ledgerLine("A", "2026-12-01", "12.00", "DBIT", "", "CARTE 01/12/26 AKWABBA"))
+	fixture.bankSends(t, fixture.current,
+		ledgerLine("A", "2026-12-01", "12.00", "DBIT", "", "CARTE 01/12/26 AKWABBA"),
+		ledgerLine("B", "2026-12-02", "30.00", "DBIT", "", "CARTE 02/12/26 LIDL"),
+	)
 	fixture.regroup(t)
 	correct(t, fixture, store.SamePayee, store.SamePayeeArgs{PayeeKey: "akwabba", SameAs: "lidl"})
 	setUserWebsite(t, fixture.env, fixture.user, "lidl", "lidl.fr")

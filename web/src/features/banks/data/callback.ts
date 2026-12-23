@@ -20,3 +20,10 @@ export async function completeBankConnection(callback: BankCallback) {
   const { response, body } = await request('POST', '/v1/auth/callback', { state: callback.state, code: callback.code })
   if (!response.ok) throw new DataError(failureFromResponse(response.status, body))
 }
+
+export async function abandonBankConnection(state: string) {
+  const { response, body } = await request('POST', '/v1/auth/callback', { state })
+  const failure = failureFromResponse(response.status, body)
+  if (response.ok || (failure.kind === 'input' && failure.reason === 'CALLBACK_INCOMPLETE')) return
+  throw new DataError(failure)
+}

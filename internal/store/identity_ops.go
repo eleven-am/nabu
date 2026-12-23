@@ -79,6 +79,17 @@ func requireWritable(ctx context.Context, operation string) error {
 	return notGranted(operation, operation+" needs a read_write credential")
 }
 
+func requireBrowserSession(ctx context.Context, operation string) error {
+	if err := requireWritable(ctx, operation); err != nil {
+		return err
+	}
+	switch golem.ActorFrom[Actor](ctx).Credential {
+	case CredentialJWT, CredentialExternal, CredentialInternal:
+		return nil
+	}
+	return notGranted(operation, operation+" needs a browser session, not an API key or OAuth token")
+}
+
 func requireAdmin(ctx context.Context, operation string) error {
 	actor := golem.ActorFrom[Actor](ctx)
 	if actor.Authenticated && actor.Role == RoleAdmin {
@@ -394,7 +405,7 @@ func apiKeyReturned() golem.Projection[ApiKey] {
 }
 
 func CreateInvite(ctx context.Context, caller *Caller[Principal], args CreateInviteArgs) (CreatedInvite, error) {
-	if err := requireWritable(ctx, "createInvite"); err != nil {
+	if err := requireBrowserSession(ctx, "createInvite"); err != nil {
 		return CreatedInvite{}, err
 	}
 	deps, err := installedForBuiltinAuth("createInvite")
@@ -416,6 +427,9 @@ func CreateInvite(ctx context.Context, caller *Caller[Principal], args CreateInv
 		var generated error
 		if code, generated = deps.InviteCodes(InviteHashKey(deps)); generated != nil {
 			return generated
+		}
+		if limited := requireInviteSlot(ctx, tx, golem.ActorFrom[Actor](ctx).UserID, deps.Now()); limited != nil {
+			return limited
 		}
 		var created error
 		invite, created = tx.Invites.Create(ctx, Invites.Create(
@@ -464,7 +478,7 @@ func RevokeInvite(ctx context.Context, caller *Caller[Principal], args RevokeInv
 }
 
 func CreateApiKey(ctx context.Context, caller *Caller[Principal], args CreateApiKeyArgs) (CreatedApiKey, error) {
-	if err := requireWritable(ctx, "createApiKey"); err != nil {
+	if err := requireBrowserSession(ctx, "createApiKey"); err != nil {
 		return CreatedApiKey{}, err
 	}
 	deps, err := installedForBuiltinAuth("createApiKey")
@@ -698,7 +712,20 @@ func replacePassword(ctx context.Context, system *SystemTx[Principal], deps Depe
 	if replaced != 1 {
 		return errors.New("password update did not reach exactly one user")
 	}
-	return endBrowserSessions(ctx, system, userID)
+	if err = endBrowserSessions(ctx, system, userID); err != nil {
+		return err
+	}
+	return revokeMachineCredentials(ctx, system, userID, deps.Now())
+}
+
+func revokeMachineCredentials(ctx context.Context, system *SystemTx[Principal], userID golem.UUID, now time.Time) error {
+	if _, err := system.ApiKeys.UpdateMany(ctx,
+		golem.And(ApiKeys.UserID.Eq(userID), ApiKeys.RevokedAt.IsNull()),
+		ApiKeys.UpdateMany(ApiKeys.RevokedAt.Set(now)),
+	); err != nil {
+		return err
+	}
+	return revokeGrantsOf(ctx, system, userID, now)
 }
 
 func SignOutEverywhere(ctx context.Context, system System[Principal], deps Dependencies, sessionToken string) error {
@@ -740,6 +767,9 @@ func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*gole
 
 func SetMyEmail(ctx context.Context, caller *Caller[Principal], args SetMyEmailArgs) (golem.Row[User], error) {
 	if err := requireWritable(ctx, "setMyEmail"); err != nil {
+		return golem.Row[User]{}, err
+	}
+	if _, err := installedForBuiltinAuth("setMyEmail"); err != nil {
 		return golem.Row[User]{}, err
 	}
 	email, err := NormalizeEmail(args.Email)

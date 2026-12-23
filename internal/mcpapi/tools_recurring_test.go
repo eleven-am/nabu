@@ -153,3 +153,30 @@ func TestDismissingAnotherUsersChargeIsRefused(t *testing.T) {
 		t.Fatalf("bob's charges = %+v, want his series untouched", after.Charges)
 	}
 }
+
+func TestDismissedChargesCanBeListedByStatusToFindTheirIDForRestoring(t *testing.T) {
+	env := storetest.New(t)
+	alice := env.AddUser(t, "alice", store.RoleMember)
+	bookMonthly(t, env, seedLedger(t, env, alice, "Alice checking"), "netflix", "7.00", "2026-09-05", "2026-10-05", "2026-11-05")
+	reconcileFor(t, env, alice)
+	c := connect(t, env, alice, store.ScopeReadWrite)
+	var active recurringCharges
+	c.succeed(t, "recurring_charges", nil, &active)
+	c.succeed(t, "dismiss_recurring", map[string]any{"id": active.Charges[0].ID}, &markedCharge{})
+
+	var dismissed, stillActive recurringCharges
+	c.succeed(t, "recurring_charges", map[string]any{"status": "dismissed"}, &dismissed)
+	c.succeed(t, "recurring_charges", map[string]any{"status": "active"}, &stillActive)
+	var restored markedCharge
+	c.succeed(t, "restore_recurring", map[string]any{"id": dismissed.Charges[0].ID}, &restored)
+
+	if len(dismissed.Charges) != 1 || dismissed.Charges[0].ID != active.Charges[0].ID || dismissed.Charges[0].Status != "dismissed" {
+		t.Fatalf("dismissed list = %+v, want the dismissed netflix series", dismissed.Charges)
+	}
+	if len(stillActive.Charges) != 0 || restored.Charge.Status != "active" {
+		t.Fatalf("active list = %+v, restored = %+v", stillActive.Charges, restored.Charge)
+	}
+	if text := c.refused(t, "recurring_charges", map[string]any{"status": "gone"}); !strings.Contains(text, "status must be active or dismissed") {
+		t.Fatalf("unknown status refused with %q", text)
+	}
+}

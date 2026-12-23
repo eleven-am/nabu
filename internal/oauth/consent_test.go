@@ -238,6 +238,8 @@ func TestConsentRoutesAreThrottledAndSessionGuardedAsTheContractRequires(t *test
 		switch route.Pattern {
 		case "POST /oauth/consent":
 			want, session = httpapi.BucketLogin, true
+		case "POST /oauth/register":
+			want = httpapi.BucketRegistration
 		case "GET /.well-known/oauth-authorization-server", "OPTIONS /.well-known/oauth-authorization-server":
 			want = httpapi.BucketNone
 		}

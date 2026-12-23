@@ -29,10 +29,18 @@ func parseDayRange(tool, from, to string) (dayRange, error) {
 	if daysBetween(first, last) < 0 {
 		return dayRange{}, invalidInput(tool, "to", "to must not be before from")
 	}
-	if daysBetween(first, last)+1 > maxRangeDays {
+	return dayRange{from: first, to: last}, nil
+}
+
+func parseBoundedDayRange(tool, from, to string) (dayRange, error) {
+	days, err := parseDayRange(tool, from, to)
+	if err != nil {
+		return dayRange{}, err
+	}
+	if daysBetween(days.from, days.to)+1 > maxRangeDays {
 		return dayRange{}, invalidInput(tool, "to", rangeTooLongMsg)
 	}
-	return dayRange{from: first, to: last}, nil
+	return days, nil
 }
 
 func parseDay(tool, field, value string) (golem.Date, error) {

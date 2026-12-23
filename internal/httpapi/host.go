@@ -26,6 +26,7 @@ const (
 	BucketNone Bucket = iota
 	BucketOAuth
 	BucketLogin
+	BucketRegistration
 )
 
 type Route struct {
@@ -67,6 +68,7 @@ type host struct {
 	clients   clientResolver
 	anonymous *requestLimiter
 	oauth     *requestLimiter
+	register  *requestLimiter
 	healthy   func() bool
 
 	assertions   RequestVerifier
@@ -89,6 +91,7 @@ func New(cfg Config) http.Handler {
 		clients:   clients,
 		anonymous: newAnonymousLimiter(clients),
 		oauth:     newOAuthLimiter(clients),
+		register:  newRegistrationLimiter(clients),
 		healthy:   cfg.Healthy,
 
 		assertions:   cfg.Assertions,
@@ -187,6 +190,8 @@ func (h *host) routeHandler(route Route) http.Handler {
 		return h.oauth.throttle(handler)
 	case BucketLogin:
 		return h.anonymous.throttle(handler)
+	case BucketRegistration:
+		return h.register.throttle(handler)
 	}
 	return handler
 }

@@ -3,9 +3,12 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/eleven-am/golem/go/golem"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/eleven-am/nabu/internal/enablebanking"
 	"github.com/eleven-am/nabu/internal/store"
@@ -323,6 +326,28 @@ func TestFlowTotalsBucketEventsByTheirDate(t *testing.T) {
 			t.Fatalf("day flows = %v, want %v", days, want)
 		}
 	}
+}
+
+func TestFlowTotalsRefuseAPeriodWithMoreGroupsThanTheyCanReturn(t *testing.T) {
+	fixture := newLedgerFixture(t, "alice")
+	firstDay := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
+	lines := make([]enablebanking.TransactionEntry, 0, 801)
+	for offset := range 801 {
+		lines = append(lines, ledgerLine(fmt.Sprintf("DAY-%d", offset), firstDay.AddDate(0, 0, offset).Format(time.DateOnly), "1.00", "DBIT", "Bakery", "CARTE BAKERY"))
+	}
+	fixture.bankSends(t, fixture.current, lines...)
+	fixture.regroup(t)
+	from, to := day(t, "2023-01-01"), day(t, "2025-03-12")
+
+	_, byDay := store.Query(context.Background(), fixture.env.Caller(t, fixture.user, store.ScopeRead), store.FlowTotals, store.FlowTotalsArgs{By: store.FlowBucketDay, Currency: "EUR", From: from, To: to})
+	byMonth, monthErr := store.Query(context.Background(), fixture.env.Caller(t, fixture.user, store.ScopeRead), store.FlowTotals, store.FlowTotalsArgs{By: store.FlowBucketMonth, Currency: "EUR", From: from, To: to})
+	_, categorised := store.Query(context.Background(), fixture.env.Caller(t, fixture.user, store.ScopeRead), store.CategoryTotals, store.CategoryTotalsArgs{Currency: "EUR", From: from, To: to})
+
+	assert.ErrorContains(t, byDay, "the period spans more than 800 groups of totals")
+	assert.Equal(t, "flowTotals", insightsErrorOf(t, byDay).Operation)
+	assert.NoError(t, monthErr)
+	assert.Len(t, byMonth, 27)
+	assert.NoError(t, categorised)
 }
 
 func accountFlowsOf(t *testing.T, fixture ledgerFixture, account syncAccount) map[string]string {

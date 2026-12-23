@@ -103,7 +103,7 @@ func listTransactions(ctx context.Context, caller *store.Caller[store.Principal]
 
 func buildTransactionQuery(ctx context.Context, caller *store.Caller[store.Principal], input listTransactionsInput) (transactionQuery, error) {
 	const tool = "list_transactions"
-	days, err := parseDayRange(tool, input.From, input.To)
+	days, err := parseBoundedDayRange(tool, input.From, input.To)
 	if err != nil {
 		return transactionQuery{}, err
 	}

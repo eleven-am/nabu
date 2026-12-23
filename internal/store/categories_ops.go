@@ -196,6 +196,9 @@ func CreateCategory(ctx context.Context, caller *Caller[Principal], args CreateC
 		if err := requireFreeCategoryName(ctx, tx, createCategoryOperation, name, golem.Null[golem.UUID]{}); err != nil {
 			return err
 		}
+		if err := requireCategorySlot(ctx, tx, userID); err != nil {
+			return err
+		}
 		var createErr error
 		created, createErr = tx.Categories.Create(ctx, Categories.Create(
 			Categories.UserID.Create(userID),
@@ -398,7 +401,7 @@ func validatedPayeeKeys(operation string, raw []string) ([]string, error) {
 
 func filePayees(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, operation string, payeeKeys []string, categoryID golem.UUID) error {
 	for _, named := range payeeKeys {
-		payeeKey, err := knownPayeeKey(ctx, tx, userID, operation, named)
+		payeeKey, err := knownPayeeKey(ctx, tx, userID, operation, "payeeKey", named)
 		if err != nil {
 			return err
 		}
@@ -490,7 +493,7 @@ func ResetCategory(ctx context.Context, caller *Caller[Principal], args ResetCat
 			}
 			return forgetEventCategory(ctx, tx, members)
 		}
-		payeeKey, err := knownPayeeKey(ctx, tx, userID, resetCategoryOperation, scope.payeeKey)
+		payeeKey, err := knownPayeeKey(ctx, tx, userID, resetCategoryOperation, "payeeKey", scope.payeeKey)
 		if err != nil {
 			return err
 		}
@@ -501,19 +504,23 @@ func ResetCategory(ctx context.Context, caller *Caller[Principal], args ResetCat
 	})
 }
 
-func knownPayeeKey(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, operation, key string) (string, error) {
+func knownPayeeKey(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, operation, field, key string) (string, error) {
 	resolved, paid, err := paidPayeeKey(ctx, tx, userID, key)
 	if err != nil {
 		return "", err
 	}
 	if !paid {
-		return "", refuseUnknownPayee(operation)
+		return "", refuseUnknownPayee(operation, field)
 	}
 	return resolved, nil
 }
 
-func refuseUnknownPayee(operation string) error {
-	return refusal{"UNKNOWN_PAYEE", operation, "payeeKey", "no payment goes to this payee"}.err(nil)
+func refuseUnknownPayee(operation, field string) error {
+	return refusal{"UNKNOWN_PAYEE", operation, field, "no payment goes to this payee"}.err(nil)
+}
+
+func refuseAmbiguousPayee(operation string) error {
+	return refusal{"AMBIGUOUS_PAYEE", operation, "payee", "several payees share this name; name the one you mean by its payee key"}.err(nil)
 }
 
 func paidPayeeKey(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, key string) (string, bool, error) {
@@ -539,17 +546,24 @@ func PayeeKeyNamed(ctx context.Context, caller *Caller[Principal], args PayeeNam
 		if err != nil {
 			return err
 		}
+		var paidKeys []string
 		for _, candidate := range candidates {
 			resolved, paid, err := paidPayeeKey(ctx, tx, userID, candidate)
 			if err != nil {
 				return err
 			}
-			if paid {
-				found = resolved
-				return nil
+			if paid && !slices.Contains(paidKeys, resolved) {
+				paidKeys = append(paidKeys, resolved)
 			}
 		}
-		return refuseUnknownPayee(operation)
+		switch len(paidKeys) {
+		case 0:
+			return refuseUnknownPayee(operation, "payee")
+		case 1:
+			found = paidKeys[0]
+			return nil
+		}
+		return refuseAmbiguousPayee(operation)
 	})
 	return found, err
 }
