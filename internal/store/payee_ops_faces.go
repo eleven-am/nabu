@@ -9,6 +9,8 @@ import (
 	"github.com/eleven-am/nabu/internal/ledger"
 )
 
+// eventFace is an event with its face record, the one whose text names the payee, and that record's
+// merchant category code.
 type eventFace struct {
 	eventID      golem.UUID
 	userID       golem.UUID
@@ -19,18 +21,24 @@ type eventFace struct {
 	merchantCode string
 }
 
+// bankName is the payee's name as the bank wrote it on the face record.
 func (face eventFace) bankName() string {
 	return ledger.PayeeNameOf(face.record)
 }
 
+// lookupDescriptor is the statement text sent to the descriptor provider.
 func (face eventFace) lookupDescriptor() string {
 	return ledger.DescriptorText(face.record)
 }
 
+// owner is the user and payee key of the face's event.
 func (face eventFace) owner() payeeOwner {
 	return payeeOwner{userID: face.userID, key: face.payeeKey}
 }
 
+// eventFacesOf reads the events matching options with their face records. The events come from the
+// options, which must page and order them, and the face records are read in chunks. It fails on a
+// storage error or a missing column.
 func eventFacesOf(ctx context.Context, system System[Principal], options ...golem.ReadOption[Event]) ([]eventFace, error) {
 	rows, err := system.Events.FindMany(ctx, append(options,
 		Events.Select(Events.ID, Events.UserID, Events.AccountID, Events.PayeeKey, Events.Date, Events.FaceRecordID))...)
@@ -64,6 +72,7 @@ func eventFacesOf(ctx context.Context, system System[Principal], options ...gole
 	return faces, nil
 }
 
+// faceRecordsOf reads the records with the given IDs in chunks and returns them indexed by ID.
 func faceRecordsOf(ctx context.Context, reader recordReader, recordIDs []golem.UUID) (map[golem.UUID]loadedRecord, error) {
 	records := make(map[golem.UUID]loadedRecord, len(recordIDs))
 	for chunk := range slices.Chunk(recordIDs, payeePageSize) {
@@ -82,6 +91,7 @@ func faceRecordsOf(ctx context.Context, reader recordReader, recordIDs []golem.U
 	return records, nil
 }
 
+// eventFacesByID reads the faces of the events with the given IDs.
 func eventFacesByID(ctx context.Context, system System[Principal], eventIDs []golem.UUID) ([]eventFace, error) {
 	return eventFacesOf(ctx, system, Events.Where(Events.ID.In(eventIDs...)), Events.Take(len(eventIDs)))
 }

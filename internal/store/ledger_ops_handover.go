@@ -10,6 +10,20 @@ import (
 	"github.com/eleven-am/nabu/internal/ledger"
 )
 
+// handOverVanishedPendingLines runs at the end of IngestRecords, after retireVanishedPendingRecords,
+// once a fetch of the account finished with no unmapped pending lines. It moves the user's corrections
+// and tab memberships from a pending record that the bank no longer returns to the booked record that
+// replaced it.
+// It considers the account's pending records that are marked gone inside the fetch window and still
+// carry user data (see vanishedPendingLinesHoldingUserData). It returns early, without loading the
+// ledger, when none exist or when no booked record could be a twin (anyBookedCandidate). Otherwise it
+// loads the user's ledger and asks ledger.BookedSuccessors for each pending record's booked twin;
+// pending records with no twin keep their data.
+// For every pair found, in sorted order of pending record ID, carryUserData moves the data to the
+// twin. The pending record itself is never deleted or changed here.
+// All moves run in one transaction, serialised per user by the ledger lock and retried on write
+// conflicts. It fails on a storage error or when a record ID cannot be parsed, in which case nothing
+// is moved.
 func handOverVanishedPendingLines(ctx context.Context, system System[Principal], userID, accountID golem.UUID, fetch RecordFetch) error {
 	unlock := lockLedgerOf(userID)
 	defer unlock()
@@ -41,6 +55,9 @@ func handOverVanishedPendingLines(ctx context.Context, system System[Principal],
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
+// vanishedPendingLinesHoldingUserData returns the IDs of the account's pending records that are marked
+// gone within the fetch window and that the user has data on: a correction naming the record as either
+// side of a pair, or a tab membership. It only reads.
 func vanishedPendingLinesHoldingUserData(ctx context.Context, tx *SystemTx[Principal], userID, accountID golem.UUID, fetch RecordFetch) ([]golem.UUID, error) {
 	rows, err := tx.Records.FindMany(ctx,
 		Records.Where(golem.And(Records.AccountID.Eq(accountID), Records.Status.Eq(RecordPending), Records.GoneAt.IsNotNull(), fetch.covers())),
@@ -96,6 +113,10 @@ func uuidTexts(ids []golem.UUID) []string {
 	return texts
 }
 
+// anyBookedCandidate reports whether the user has at least one booked record with the same amount and
+// direction as one of pendingIDs and an effective date from the pending record's date up to
+// ledger.PendingTwinDays later. It is a cheap pre-check that lets the caller skip loading the whole
+// ledger; a true result does not confirm a twin. It only reads.
 func anyBookedCandidate(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, pendingIDs []golem.UUID) (bool, error) {
 	rows, err := tx.Records.FindMany(ctx, Records.Where(Records.ID.In(pendingIDs...)),
 		Records.Select(Records.Amount, Records.Direction, Records.EffectiveDate))

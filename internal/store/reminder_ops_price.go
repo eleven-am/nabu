@@ -20,17 +20,22 @@ const (
 	recentPaymentCount = 3
 )
 
+// cycleWording is how a billing cycle is worded in an email and how many cycles make a year.
 type cycleWording struct {
 	phrase        string
 	cyclesPerYear int64
 }
 
+// cycleWordings holds the wording of the monthly, quarterly and yearly cycles.
 var cycleWordings = map[recurring.Frequency]cycleWording{
 	recurring.Monthly:   {phrase: "a month", cyclesPerYear: 12},
 	recurring.Quarterly: {phrase: "a quarter", cyclesPerYear: 4},
 	recurring.Yearly:    {phrase: "a year", cyclesPerYear: 1},
 }
 
+// priceIncreaseReminders returns one reminder candidate per user who has price-increase alerts that
+// are not dismissed and were created within the price alert window, and who has not turned price
+// emails off. The subjects of a candidate are the IDs of those alerts. It only reads.
 func priceIncreaseReminders(ctx context.Context, system System[Principal], now time.Time) ([]reminderCandidate, error) {
 	optedOut, err := usersWithoutPriceAlertEmails(ctx, system)
 	if err != nil {
@@ -72,6 +77,7 @@ func priceIncreaseReminders(ctx context.Context, system System[Principal], now t
 	return digestCandidates(ReminderPriceIncrease, alertsByUser), nil
 }
 
+// usersWithoutPriceAlertEmails returns the users who turned price emails off.
 func usersWithoutPriceAlertEmails(ctx context.Context, system System[Principal]) (map[golem.UUID]struct{}, error) {
 	rows, err := system.NotificationPreferences.FindMany(ctx,
 		NotificationPreferences.Where(NotificationPreferences.PriceAlertEmails.Eq(false)),
@@ -90,6 +96,9 @@ func usersWithoutPriceAlertEmails(ctx context.Context, system System[Principal])
 	return declined, nil
 }
 
+// priceIncrease is a price change of a recurring series, as shown in the email: the series, its payee,
+// currency and frequency, the next expected charge, the old and new amounts and the date of the
+// change.
 type priceIncrease struct {
 	seriesID  golem.UUID
 	payeeKey  string
@@ -101,6 +110,10 @@ type priceIncrease struct {
 	changedOn golem.Date
 }
 
+// composePriceIncreaseReminder builds the price-change email for a candidate. It returns false and no
+// content when none of the candidate's alerts is still open, so nothing is sent. A subject that is not
+// an ID is a terminal error. One increase gets a detailed email with the cost of the change and the
+// last payments; several get a summary of each and the total.
 func composePriceIncreaseReminder(ctx context.Context, system System[Principal], deps Dependencies, candidate reminderCandidate) (email.Content, bool, error) {
 	increases, err := openPriceIncreases(ctx, system, candidate)
 	if err != nil || len(increases) == 0 {
@@ -142,6 +155,9 @@ func composePriceIncreaseReminder(ctx context.Context, system System[Principal],
 	return content, true, nil
 }
 
+// openPriceIncreases reads the candidate's alerts that still belong to the user and are not dismissed,
+// with the series each refers to and its next expected charge, sorted by series ID. A subject that is
+// not an ID is a terminal error.
 func openPriceIncreases(ctx context.Context, system System[Principal], candidate reminderCandidate) ([]priceIncrease, error) {
 	alertIDs := make([]golem.UUID, 0, len(candidate.subjects))
 	for _, subject := range candidate.subjects {
@@ -191,6 +207,9 @@ func openPriceIncreases(ctx context.Context, system System[Principal], candidate
 	return increases, nil
 }
 
+// describeSingleIncrease fills the email for one increase: the headline, the new price as the hero, a
+// sentence with the old price, the date of the change and the extra cost per cycle and per year, the
+// last three payments and the next charge.
 func describeSingleIncrease(ctx context.Context, system System[Principal], userID golem.UUID, content *email.Content, increase priceIncrease, name string, mark email.Mark) error {
 	hero, err := email.MoneyAmount(increase.to, increase.currency, "")
 	if err != nil {
@@ -222,6 +241,8 @@ func describeSingleIncrease(ctx context.Context, system System[Principal], userI
 	return nil
 }
 
+// extraCost returns the extra cost of an increase per cycle and per year, computed exactly. It fails
+// when an amount is not a decimal.
 func extraCost(increase priceIncrease) (cycle, year email.Amount, err error) {
 	from, fromOK := new(big.Rat).SetString(increase.from)
 	to, toOK := new(big.Rat).SetString(increase.to)
@@ -233,6 +254,8 @@ func extraCost(increase priceIncrease) (cycle, year email.Amount, err error) {
 	return email.MoneyAmountOf(perCycle, increase.currency, ""), email.MoneyAmountOf(perYear, increase.currency, ""), nil
 }
 
+// recentPaymentRows returns the series' last three booked payments, newest first, as rows. Payments
+// from the date of the change are noted as at the new price, and earlier ones are shown quietly.
 func recentPaymentRows(ctx context.Context, system System[Principal], userID golem.UUID, increase priceIncrease, name string, mark email.Mark) ([]email.Row, error) {
 	members, err := seriesPayments(ctx, system.Events, system.RecurringSerieses, paymentsOfSeries{
 		userID: userID, seriesID: increase.seriesID, payeeKey: increase.payeeKey, currency: increase.currency,
@@ -260,6 +283,8 @@ func recentPaymentRows(ctx context.Context, system System[Principal], userID gol
 	return rows, nil
 }
 
+// describeIncreases fills the email for several increases: a headline with the count, a row for each
+// series, sorted by name, and the total extra cost.
 func describeIncreases(content *email.Content, increases []priceIncrease, names map[golem.UUID]string, marks map[golem.UUID]payeeMark) error {
 	content.Headline = fmt.Sprintf("%d bills cost more now.", len(increases))
 	content.RowsTitle = "What changed"
@@ -282,6 +307,9 @@ func describeIncreases(content *email.Content, increases []priceIncrease, names 
 
 const monthsPerYear = 12
 
+// togetherSentence returns the sentence with the extra cost of all the increases per month and per
+// year. It returns nothing when the increases are in more than one currency or an amount is not a
+// decimal.
 func togetherSentence(increases []priceIncrease) []email.Span {
 	yearly := new(big.Rat)
 	for _, increase := range increases {

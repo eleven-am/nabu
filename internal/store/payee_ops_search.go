@@ -12,6 +12,12 @@ import (
 
 const payeeSearchesPerRun = 20
 
+// searchPayeeDomains looks up a website for the user's business payees that do not have one. A payee
+// is due when it has an identity with no website and was never searched or last searched more than the
+// no-match delay ago. At most 20 due payees are searched per run, each by its display name with the
+// logo provider; the outcome of each search is saved at once. It stops at the first failure and
+// returns the progress made. The run is identified when some search found a domain and pending when
+// more than 20 were due.
 func searchPayeeDomains(ctx context.Context, system System[Principal], deps Dependencies, client *logodev.Client, userID golem.UUID, payees businessPayees) (providerRun, error) {
 	now := deps.Now()
 	due, err := searchDuePayees(ctx, system, userID, payees, now)
@@ -33,6 +39,8 @@ func searchPayeeDomains(ctx context.Context, system System[Principal], deps Depe
 	return run, nil
 }
 
+// searchDuePayees returns the payees that have an identity, no website and a search that is due at
+// now.
 func searchDuePayees(ctx context.Context, system System[Principal], userID golem.UUID, payees businessPayees, now time.Time) (businessPayees, error) {
 	identified, err := payees.identified(ctx, system, userID)
 	if err != nil {
@@ -47,6 +55,10 @@ func searchDuePayees(ctx context.Context, system System[Principal], userID golem
 	return due, nil
 }
 
+// searchPayeeDomain searches the logo provider for the payee's name and returns the normalised domain
+// of the first brand whose name matches it. It returns an empty text when the name has nothing to
+// search for, when the provider refuses the query, or when no brand matches. Other failures are
+// returned, terminal when the provider will not accept a retry.
 func searchPayeeDomain(ctx context.Context, client *logodev.Client, name string) (string, error) {
 	query := merchants.SearchName(name)
 	if query == "" {
@@ -70,6 +82,8 @@ func searchPayeeDomain(ctx context.Context, client *logodev.Client, name string)
 	return "", nil
 }
 
+// saveSearchOutcome stamps the payee's identity with the time of the search. When a domain was found
+// it also stores it with the search as its source, but only while the identity still has no website.
 func saveSearchOutcome(ctx context.Context, system System[Principal], userID golem.UUID, payeeKey, domain string, now time.Time) error {
 	changes := []golem.UpdateManyValue[PayeeIdentity]{PayeeIdentities.SearchCheckedAt.Set(now)}
 	if domain != "" {

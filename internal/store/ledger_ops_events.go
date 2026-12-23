@@ -10,6 +10,8 @@ import (
 	"github.com/eleven-am/nabu/internal/ledger"
 )
 
+// eventRow is the content of a ledger event as stored. regroupPlan compares planned and stored rows
+// with ==, so every field takes part in deciding whether a stored event needs an update.
 type eventRow struct {
 	kind             EventKind
 	moveKind         MoveKind
@@ -33,12 +35,17 @@ type eventRow struct {
 	duplicateCopy    bool
 }
 
+// plannedEvent is an event computed by grouping the ledger: its row, the records that make it up, and,
+// for a refund, the face record of the purchase it refunds. The refunded event's ID is only known once
+// events are stored, so the link is resolved when the plan is written.
 type plannedEvent struct {
 	row          eventRow
 	members      []golem.UUID
 	refundOfFace golem.Null[golem.UUID]
 }
 
+// plannedEvents converts the grouped events into plannedEvents, assigning each its category
+// (categoriesOf). It fails when an event holds an unparsable date or ID.
 func (book ledgerBook) plannedEvents(events []ledger.Event) ([]plannedEvent, error) {
 	assigned := book.categoriesOf(events)
 	planned := make([]plannedEvent, len(events))
@@ -51,6 +58,9 @@ func (book ledgerBook) plannedEvents(events []ledger.Event) ([]plannedEvent, err
 	return planned, nil
 }
 
+// plannedEventOf converts one grouped event into a plannedEvent with the given category. The counter
+// amount is set only when the event has a counter currency, and duplicate copies are withheld from
+// totals only when the event would otherwise count. It fails on an unparsable date or ID.
 func plannedEventOf(event ledger.Event, category eventCategory) (plannedEvent, error) {
 	date, err := golem.DateFromTime(event.Date)
 	if err != nil {
@@ -89,10 +99,13 @@ func plannedEventOf(event ledger.Event, category eventCategory) (plannedEvent, e
 	return planned, ids.err
 }
 
+// uuidParser parses several IDs while keeping only the first failure, so a caller can parse a whole
+// record and check err once.
 type uuidParser struct {
 	err error
 }
 
+// parse returns the parsed ID, or the zero ID after recording the first failure in err.
 func (parser *uuidParser) parse(text string) golem.UUID {
 	id, err := golem.ParseUUID(text)
 	if err != nil && parser.err == nil {
@@ -101,6 +114,7 @@ func (parser *uuidParser) parse(text string) golem.UUID {
 	return id
 }
 
+// parseOptional returns a null value for empty text and otherwise the parsed ID.
 func (parser *uuidParser) parseOptional(text string) golem.Null[golem.UUID] {
 	if text == "" {
 		return golem.Null[golem.UUID]{}
@@ -108,16 +122,22 @@ func (parser *uuidParser) parseOptional(text string) golem.Null[golem.UUID] {
 	return golem.Null[golem.UUID]{Value: parser.parse(text), Valid: true}
 }
 
+// storedEvent is an event row together with its stored ID.
 type storedEvent struct {
 	id  golem.UUID
 	row eventRow
 }
 
+// storedEvents are the user's stored events indexed by face record. duplicates holds the IDs of
+// further events that share a face record with an indexed one.
 type storedEvents struct {
 	byFace     map[golem.UUID]storedEvent
 	duplicates []golem.UUID
 }
 
+// storedEventsOf reads all of the user's events, page by page in ID order. The first event seen for a
+// face record is indexed and every later one for the same face is listed as a duplicate. It only
+// reads.
 func storedEventsOf(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) (storedEvents, error) {
 	stored := storedEvents{byFace: map[golem.UUID]storedEvent{}}
 	err := forEachPage(
@@ -147,12 +167,16 @@ func storedEventsOf(ctx context.Context, tx *SystemTx[Principal], userID golem.U
 	return stored, err
 }
 
+// storedEventColumns are the event columns that storedEventOf reads.
 var storedEventColumns = []golem.Selection[Event]{
 	Events.ID, Events.Kind, Events.MoveKind, Events.Date, Events.Amount, Events.Currency, Events.Direction, Events.AccountID,
 	Events.FaceRecordID, Events.CounterAccountID, Events.CounterLabel, Events.CounterAmount, Events.CounterCurrency, Events.PayeeKey,
 	Events.RefundOfEventID, Events.CategoryID, Events.CategoryReason, Events.GroupedBy, Events.Doubt, Events.Status, Events.Description, Events.Counted,
 }
 
+// storedEventOf converts an event row selected with storedEventColumns. An event stored as not counted
+// is flagged as a withheld copy only when it would otherwise count. It fails on a missing column or an
+// unparsable amount.
 func storedEventOf(row golem.Row[Event]) (storedEvent, error) {
 	fields := rowFields[Event]{row: row}
 	amount := required(&fields, Events.Amount)
@@ -197,11 +221,18 @@ func storedEventOf(row golem.Row[Event]) (storedEvent, error) {
 	return event, nil
 }
 
+// eventAssignment says which stored event each planned event reuses and which stored events go away.
+// kept is parallel to the planned events and is null where a new event must be inserted; removed lists
+// stored events to delete.
 type eventAssignment struct {
 	kept    []golem.Null[storedEvent]
 	removed []golem.UUID
 }
 
+// assignStoredEvents matches planned events to stored ones. A planned event first reuses the stored
+// event with the same face record. A planned event still without one then takes the stored event whose
+// face is one of its member records, if that stored event is not already taken. Every stored event
+// left over, and every duplicate, is marked for removal.
 func assignStoredEvents(planned []plannedEvent, stored storedEvents) eventAssignment {
 	assignment := eventAssignment{kept: make([]golem.Null[storedEvent], len(planned)), removed: slices.Clone(stored.duplicates)}
 	taken := map[golem.UUID]bool{}
@@ -228,6 +259,8 @@ func assignStoredEvents(planned []plannedEvent, stored storedEvents) eventAssign
 	return assignment
 }
 
+// regroupPlan is the computed result of regrouping one user's ledger, ready to write: the planned
+// events, how they map to stored events, and the current link from each record to its event.
 type regroupPlan struct {
 	userID     golem.UUID
 	planned    []plannedEvent
@@ -235,11 +268,18 @@ type regroupPlan struct {
 	links      map[golem.UUID]golem.Null[golem.UUID]
 }
 
+// recordLink is the desired event of a record; a null eventID unlinks the record.
 type recordLink struct {
 	recordID golem.UUID
 	eventID  golem.Null[golem.UUID]
 }
 
+// write applies the plan, each step in batches that each run in their own transaction retried on write
+// conflicts. It deletes the removed events, inserts new ones, updates stored events whose row changed,
+// then re-links records to their events. It returns the counts of events removed, inserted and updated
+// and records re-linked.
+// The batches are not one transaction, so a failure leaves earlier batches written; a later regroup
+// computes the plan again from what is stored.
 func (plan regroupPlan) write(ctx context.Context, system System[Principal]) (LedgerRegroup, error) {
 	result := LedgerRegroup{Removed: int32(len(plan.assignment.removed))}
 	err := inLedgerBatches(ctx, system, plan.assignment.removed, ledgerDeleteBatch, func(tx *SystemTx[Principal], removed []golem.UUID) error {
@@ -272,6 +312,9 @@ func (plan regroupPlan) write(ctx context.Context, system System[Principal]) (Le
 	return result, inLedgerBatches(ctx, system, relinks, ledgerWriteBatch, relinkRecords(ctx))
 }
 
+// insertNewEvents inserts the planned events that have no stored event, with the refund link left
+// empty. It returns the stored event for every planned event, in planned order, and the number
+// inserted.
 func (plan regroupPlan) insertNewEvents(ctx context.Context, system System[Principal]) ([]storedEvent, int32, error) {
 	current := make([]storedEvent, len(plan.planned))
 	var fresh []int
@@ -297,6 +340,9 @@ func (plan regroupPlan) insertNewEvents(ctx context.Context, system System[Princ
 	return current, int32(len(fresh)), err
 }
 
+// changedEvents returns the stored events whose row differs from the planned one, with each refund
+// link resolved from the refunded purchase's face record to its stored event ID. current is the stored
+// event of each planned event, in planned order.
 func (plan regroupPlan) changedEvents(current []storedEvent) []storedEvent {
 	idOfFace := make(map[golem.UUID]golem.UUID, len(plan.planned))
 	for i, event := range plan.planned {
@@ -314,6 +360,9 @@ func (plan regroupPlan) changedEvents(current []storedEvent) []storedEvent {
 	return changed
 }
 
+// relinks returns the record links that must change. Every member record of a planned event is wanted
+// on that event's stored ID, and every record currently linked but in no planned event is wanted
+// unlinked. Only differences from the current links are returned.
 func (plan regroupPlan) relinks(current []storedEvent) []recordLink {
 	wanted := make(map[golem.UUID]golem.Null[golem.UUID], len(plan.links))
 	for recordID := range plan.links {
@@ -333,6 +382,8 @@ func (plan regroupPlan) relinks(current []storedEvent) []recordLink {
 	return relinks
 }
 
+// inLedgerBatches calls write for each chunk of items of at most size, each in its own transaction
+// retried on write conflicts, and stops at the first failure.
 func inLedgerBatches[T any](ctx context.Context, system System[Principal], items []T, size int, write func(tx *SystemTx[Principal], batch []T) error) error {
 	for batch := range slices.Chunk(items, size) {
 		err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -345,6 +396,9 @@ func inLedgerBatches[T any](ctx context.Context, system System[Principal], items
 	return nil
 }
 
+// eventColumnsOf builds the create and update values for every derived column of an event row: the
+// amounts in thousandths, the week and month of its date, and the spend, received and counted figures
+// that flowOf derives from the row. It fails when an amount cannot be represented.
 func eventColumnsOf(row eventRow) (modelColumns[Event], error) {
 	amount, err := golem.NewDecimal(int64(row.amount), 3)
 	if err != nil {
@@ -395,6 +449,7 @@ func eventColumnsOf(row eventRow) (modelColumns[Event], error) {
 	return columns, nil
 }
 
+// insertEvent creates an event of the user from row and returns its ID.
 func insertEvent(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, row eventRow) (golem.UUID, error) {
 	columns, err := eventColumnsOf(row)
 	if err != nil {
@@ -407,6 +462,7 @@ func insertEvent(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID
 	return bankingValue(created, Events.ID)
 }
 
+// updateEvent overwrites every derived column of the stored event with row.
 func updateEvent(ctx context.Context, tx *SystemTx[Principal], id golem.UUID, row eventRow) error {
 	columns, err := eventColumnsOf(row)
 	if err != nil {
@@ -416,6 +472,8 @@ func updateEvent(ctx context.Context, tx *SystemTx[Principal], id golem.UUID, ro
 	return err
 }
 
+// relinkRecords returns a batch writer that sets the event of each record in the batch, one update per
+// event, or clears it for a null event ID.
 func relinkRecords(ctx context.Context) func(tx *SystemTx[Principal], batch []recordLink) error {
 	return func(tx *SystemTx[Principal], batch []recordLink) error {
 		byEvent := map[golem.Null[golem.UUID]][]golem.UUID{}

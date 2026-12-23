@@ -8,22 +8,38 @@ import (
 	"github.com/eleven-am/nabu/internal/banking"
 )
 
+// rewordedKey identifies a booked line independently of its wording: its booking date, its value date
+// and its facts. A bank that rewords a line's text changes its fingerprint identity but not this key.
 type rewordedKey struct {
 	booking golem.Null[golem.Date]
 	value   golem.Null[golem.Date]
 	facts   bankLineFacts
 }
 
+// mayBeReworded reports whether the record is booked and keyed by a fingerprint of its content, that
+// is, it has neither an entry reference nor a transaction ID. Only such a line can be the reworded
+// version of a stored one.
 func mayBeReworded(record banking.IdentifiedRecord) bool {
 	_, _, keyedByFingerprint := banking.FingerprintOfKey(record.IdentityKey)
 	return keyedByFingerprint && record.Status == banking.RecordBooked
 }
 
+// rewordedKeyOf returns the key of a fetched record, failing when its direction or amount cannot be
+// parsed.
 func rewordedKeyOf(record banking.IdentifiedRecord) (rewordedKey, error) {
 	facts, err := recordFactsOf(record)
 	return rewordedKey{booking: record.BookingDate, value: record.ValueDate, facts: facts}, err
 }
 
+// placeRewordableLines stores the booked fingerprint-keyed lines that IngestRecords found no stored
+// record for (unplaced). It runs after every chunk has been stored and only when the fetch had no
+// unmapped lines.
+// A line is treated as the reworded version of a stored one, and that record is updated in place, when
+// exactly one live booked fingerprint-keyed record of the account inside the fetch window, not
+// returned by this fetch, has the same rewordedKey, and exactly one unplaced line has that key. Every
+// other line is inserted as a new record. It returns how many records were updated and inserted.
+// All of it runs in one transaction retried on write conflicts; the counts restart on each attempt.
+// With nothing unplaced it does nothing and returns zero counts.
 func placeRewordableLines(ctx context.Context, system System[Principal], userID, accountID golem.UUID, unplaced []banking.IdentifiedRecord, returned map[golem.UUID]struct{}, fetch RecordFetch) (RecordIngest, error) {
 	if len(unplaced) == 0 {
 		return RecordIngest{}, nil
@@ -64,6 +80,9 @@ func placeRewordableLines(ctx context.Context, system System[Principal], userID,
 	return ingest, nil
 }
 
+// missingFingerprintLines returns, grouped by rewordedKey, the IDs of the account's live booked
+// records that are keyed by fingerprint, lie inside the fetch window and were not returned by the
+// fetch. They are the stored lines a reworded fetched line may replace. It only reads.
 func missingFingerprintLines(ctx context.Context, tx *SystemTx[Principal], accountID golem.UUID, returned map[golem.UUID]struct{}, fetch RecordFetch) (map[rewordedKey][]golem.UUID, error) {
 	rows, err := tx.Records.FindMany(ctx,
 		Records.Where(golem.And(Records.AccountID.Eq(accountID), Records.Status.Eq(RecordBooked), Records.GoneAt.IsNull(),
