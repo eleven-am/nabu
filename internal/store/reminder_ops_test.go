@@ -330,6 +330,30 @@ func TestAMondayScanSendsTheDigestWhenSundaysDigestWasClaimedBeforeMidnightButDe
 	}
 }
 
+func TestAMondayScanSendsTheDigestWhenLastWeeksDigestWasRetriedAndDeliveredAfterMidnight(t *testing.T) {
+	world := reminderWorldFrom(t, digestMonday)
+	namedPayee(t, world.env, world.ana, "netflix", "Netflix")
+	world.addSeries(t, world.ana, "netflix", "2026-11-08", store.RecurringActive)
+	mondayRetry := time.Date(2026, time.December, 7, 0, 5, 0, 0, time.UTC)
+	if _, err := world.env.System.ReminderLogs.Create(context.Background(), store.ReminderLogs.Create(
+		store.ReminderLogs.UserID.Create(world.ana.ID),
+		store.ReminderLogs.Kind.Create(store.ReminderChargeUpcoming),
+		store.ReminderLogs.SubjectKey.Create("gym@EUR@2026-12-06"),
+		store.ReminderLogs.ClaimedAt.Create(mondayRetry),
+		store.ReminderLogs.DeliveredAt.Create(mondayRetry.Add(time.Minute)),
+	), store.ReminderLogs.Select(store.ReminderLogs.ID)); err != nil {
+		t.Fatalf("log the retried Sunday digest: %v", err)
+	}
+	world.env.StartWorker(t)
+
+	world.scan(t)
+
+	message := awaitMessages(t, world.server, 1)[0]
+	if message.Subject != "Netflix charges you this week." {
+		t.Fatalf("subject = %q", message.Subject)
+	}
+}
+
 func TestATuesdayScanSendsNoDigestWhenMondayAlreadyDeliveredOne(t *testing.T) {
 	world := reminderWorldFrom(t, digestMonday)
 	world.addSeries(t, world.ana, "netflix", "2026-11-08", store.RecurringActive)

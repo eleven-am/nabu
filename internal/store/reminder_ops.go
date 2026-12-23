@@ -180,7 +180,7 @@ func upcomingChargeReminders(ctx context.Context, system System[Principal], deps
 	if err != nil {
 		return nil, err
 	}
-	digested, err := usersDigestedSince(ctx, system, weekStart)
+	digested, err := usersDigestedForWeek(ctx, system, weekStart, weekStartDay)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +221,7 @@ func upcomingChargeReminders(ctx context.Context, system System[Principal], deps
 		if _, alreadyDigested := digested[userID]; alreadyDigested {
 			continue
 		}
-		if recurring.DueWithin(due, today, chargeDigestDays) && recurring.DueWithin(due, weekStartDay, chargeDigestDays) {
+		if recurring.DueWithin(due, today, chargeDigestDays) && dueInDigestWeek(due, weekStartDay) {
 			dueByUser[userID] = append(dueByUser[userID], chargeSubject(chargeSubjectParts{payeeKey: payee, currency: currency, dueOn: due}))
 		}
 	}
@@ -233,15 +233,20 @@ func chargeDigestWeekStart(today golem.Date, zone *time.Location) time.Time {
 	return time.Date(today.Year(), today.Month(), today.Day()-daysSinceWeekStart, 0, 0, 0, 0, zone)
 }
 
-func usersDigestedSince(ctx context.Context, system System[Principal], since time.Time) (map[golem.UUID]struct{}, error) {
+// usersDigestedForWeek returns the users who already received the charge digest
+// for the week beginning weekStartDay. A delivered digest belongs to the week
+// its charges fall due in, so a previous week's digest that is delivered or
+// retried after the week boundary does not count. claimedSince only bounds the
+// log read; the week is decided by the digest's own subjects.
+func usersDigestedForWeek(ctx context.Context, system System[Principal], claimedSince time.Time, weekStartDay golem.Date) (map[golem.UUID]struct{}, error) {
 	rows, err := readAllPages(
 		reminderPageSize,
 		func(after []golem.ReadOption[ReminderLog]) ([]golem.Row[ReminderLog], error) {
 			return system.ReminderLogs.FindMany(ctx, append([]golem.ReadOption[ReminderLog]{
-				ReminderLogs.Where(ReminderLogs.Kind.Eq(ReminderChargeUpcoming).And(ReminderLogs.DeliveredAt.IsNotNull()).And(ReminderLogs.ClaimedAt.GTE(since))),
+				ReminderLogs.Where(ReminderLogs.Kind.Eq(ReminderChargeUpcoming).And(ReminderLogs.DeliveredAt.IsNotNull()).And(ReminderLogs.ClaimedAt.GTE(claimedSince))),
 				ReminderLogs.OrderBy(ReminderLogs.ID.Asc()),
 				ReminderLogs.Take(reminderPageSize),
-				ReminderLogs.Select(ReminderLogs.ID, ReminderLogs.UserID),
+				ReminderLogs.Select(ReminderLogs.ID, ReminderLogs.UserID, ReminderLogs.SubjectKey),
 			}, after...)...)
 		},
 		func(row golem.Row[ReminderLog]) (golem.UUID, error) {
@@ -258,13 +263,42 @@ func usersDigestedSince(ctx context.Context, system System[Principal], since tim
 	}
 	digested := make(map[golem.UUID]struct{}, len(rows))
 	for _, row := range rows {
-		userID, ok := golem.Value(row, ReminderLogs.UserID).Get()
-		if !ok {
+		userID, userOK := golem.Value(row, ReminderLogs.UserID).Get()
+		subjectKey, subjectOK := golem.Value(row, ReminderLogs.SubjectKey).Get()
+		if !userOK || !subjectOK {
 			return nil, errIncompleteRow
 		}
-		digested[userID] = struct{}{}
+		inWeek, err := digestFallsInWeek(subjectKey, weekStartDay)
+		if err != nil {
+			return nil, err
+		}
+		if inWeek {
+			digested[userID] = struct{}{}
+		}
 	}
 	return digested, nil
+}
+
+// digestFallsInWeek reports whether the charge digest identified by subjectKey
+// lists charges due in the chargeDigestDays beginning weekStartDay. It fails
+// with errBadReminderSubject when a subject cannot be parsed.
+func digestFallsInWeek(subjectKey string, weekStartDay golem.Date) (bool, error) {
+	for _, subject := range strings.Split(subjectKey, reminderSubjectsJoin) {
+		parts, err := parseChargeSubject(subject)
+		if err != nil {
+			return false, err
+		}
+		if dueInDigestWeek(parts.dueOn, weekStartDay) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// dueInDigestWeek reports whether a charge due on due belongs to the digest
+// week beginning weekStartDay.
+func dueInDigestWeek(due, weekStartDay golem.Date) bool {
+	return recurring.DueWithin(due, weekStartDay, chargeDigestDays)
 }
 
 func dayStart(date golem.Date) time.Time {
