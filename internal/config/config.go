@@ -32,11 +32,11 @@ var logLevels = []string{"debug", "info", "warn", "error"}
 type SQLiteProfile string
 
 const (
-	// SQLiteLocal, SQLiteNetwork and SQLiteNetworkWAL are the supported SQLiteProfile
-	// values: a local disk, a network filesystem, and a network filesystem with
-	// write-ahead logging.
-	SQLiteLocal      SQLiteProfile = "local"
-	SQLiteNetwork    SQLiteProfile = "network"
+	// SQLiteLocal is a database on a local disk.
+	SQLiteLocal SQLiteProfile = "local"
+	// SQLiteNetwork is a database on a network filesystem.
+	SQLiteNetwork SQLiteProfile = "network"
+	// SQLiteNetworkWAL is a database on a network filesystem with write-ahead logging.
 	SQLiteNetworkWAL SQLiteProfile = "network-wal"
 )
 

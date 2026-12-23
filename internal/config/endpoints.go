@@ -73,8 +73,9 @@ func NewEndpoints(publicURL string) Endpoints {
 	}
 }
 
-// PublicLink returns the absolute public address of path. It reports false when no
-// public URL is configured.
+// PublicLink returns path appended to the origin, the scheme and host of the public
+// URL; any path in NABU_PUBLIC_URL is not part of the result. It reports false when
+// Endpoints has no origin.
 func (e Endpoints) PublicLink(path string) (string, bool) {
 	if e.Origin == "" {
 		return "", false
