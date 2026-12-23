@@ -17,27 +17,43 @@ const (
 
 var reconcilableBalanceTypes = []string{"ITBD", "CLBD", "OPBD", "ITAV", "CLAV", "OPAV"}
 
+// DailyBalance is the account balance observed on one day.
 type DailyBalance struct {
 	Date   golem.Date
 	Amount golem.Decimal
 }
 
+// BookedMovement is one booked transaction: its day, direction and absolute amount.
 type BookedMovement struct {
 	Date      golem.Date
 	Direction Direction
 	Amount    golem.Decimal
 }
 
+// BalanceGap is a stretch where the balance moved differently from the booked
+// transactions. From is the first observation that deviated, SettledOn the observation
+// that confirmed it, and Unexplained the extra change that remains, positive when the
+// balance rose more than the bookings explain.
 type BalanceGap struct {
 	From        golem.Date
 	SettledOn   golem.Date
 	Unexplained golem.Decimal
 }
 
+// ReconcilableBalanceType reports whether balances of this type can be compared with
+// booked movements.
 func ReconcilableBalanceType(balanceType string) bool {
 	return slices.Contains(reconcilableBalanceTypes, balanceType)
 }
 
+// ReconcileBalances finds gaps between balance changes and booked movements. Between each
+// pair of consecutive observations the change in balance is compared with the net of
+// movements dated after the earlier and up to the later day, and the differences are
+// accumulated. A deviation beyond one cent that returns within two observations is
+// treated as bookings lagging and ignored; one that persists for three further
+// observations is reported as a gap and becomes the new baseline. Days need not be
+// sorted. It returns an error when an amount is not a valid decimal or a gap is out of
+// range.
 func ReconcileBalances(days []DailyBalance, movements []BookedMovement) ([]BalanceGap, error) {
 	observations := slices.Clone(days)
 	slices.SortFunc(observations, func(left, right DailyBalance) int {
@@ -50,6 +66,8 @@ func ReconcileBalances(days []DailyBalance, movements []BookedMovement) ([]Balan
 	return gapsOf(observations, withoutLagSwings(drifts), amountScale(observations, movements))
 }
 
+// driftsOf returns, for each observation, the running difference between the balance
+// change and the booked movements since the first observation.
 func driftsOf(observations []DailyBalance, movements []BookedMovement) ([]*big.Rat, error) {
 	drifts := make([]*big.Rat, len(observations))
 	for i := range observations {
@@ -70,6 +88,8 @@ func driftsOf(observations []DailyBalance, movements []BookedMovement) ([]*big.R
 	return drifts, nil
 }
 
+// withoutLagSwings flattens short swings in the drifts: a departure from the previous
+// level that returns within the settlement window is replaced by that level.
 func withoutLagSwings(drifts []*big.Rat) []*big.Rat {
 	settled := make([]*big.Rat, len(drifts))
 	for i := range drifts {
@@ -86,6 +106,8 @@ func withoutLagSwings(drifts []*big.Rat) []*big.Rat {
 	return settled
 }
 
+// lagReturnIndex returns the index at which the drift from swingStart onward returns to
+// level, or swingStart when it does not leave level or does not return in time.
 func lagReturnIndex(level *big.Rat, drifts []*big.Rat, swingStart int) int {
 	if !awayFrom(level, drifts[swingStart]) {
 		return swingStart
@@ -98,6 +120,8 @@ func lagReturnIndex(level *big.Rat, drifts []*big.Rat, swingStart int) int {
 	return swingStart
 }
 
+// gapsOf scans the drifts for deviations from the baseline that persist, and returns each
+// as a gap whose amount is formatted at scale.
 func gapsOf(observations []DailyBalance, drifts []*big.Rat, scale int) ([]BalanceGap, error) {
 	var gaps []BalanceGap
 	base := new(big.Rat)
@@ -117,6 +141,7 @@ func gapsOf(observations []DailyBalance, drifts []*big.Rat, scale int) ([]Balanc
 	return gaps, nil
 }
 
+// amountScale returns the largest decimal scale among the balances and movements.
 func amountScale(observations []DailyBalance, movements []BookedMovement) int {
 	scale := 0
 	for _, observation := range observations {
@@ -128,6 +153,7 @@ func amountScale(observations []DailyBalance, movements []BookedMovement) int {
 	return scale
 }
 
+// awayFrom reports whether every drift differs from base by more than the tolerance.
 func awayFrom(base *big.Rat, drifts ...*big.Rat) bool {
 	tolerance := big.NewRat(gapToleranceCents, 100)
 	for _, drift := range drifts {
@@ -139,6 +165,8 @@ func awayFrom(base *big.Rat, drifts ...*big.Rat) bool {
 	return true
 }
 
+// netBooked returns the signed total of movements dated after after and up to through,
+// credits positive and debits negative.
 func netBooked(movements []BookedMovement, after, through golem.Date) (*big.Rat, error) {
 	net := new(big.Rat)
 	for _, movement := range movements {
@@ -157,6 +185,7 @@ func netBooked(movements []BookedMovement, after, through golem.Date) (*big.Rat,
 	return net, nil
 }
 
+// ratChange returns the exact difference to minus from.
 func ratChange(from, to golem.Decimal) (*big.Rat, error) {
 	before, err := ratOf(from)
 	if err != nil {
@@ -169,6 +198,8 @@ func ratChange(from, to golem.Decimal) (*big.Rat, error) {
 	return after.Sub(after, before), nil
 }
 
+// ratOf returns the exact rational value of amount, or an error when it is not a valid
+// decimal.
 func ratOf(amount golem.Decimal) (*big.Rat, error) {
 	value, ok := new(big.Rat).SetString(amount.String())
 	if !ok {

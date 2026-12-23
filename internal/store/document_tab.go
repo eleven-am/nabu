@@ -15,6 +15,8 @@ const tabStatementOperation = "tabStatement"
 
 var refuseUnknownTab = refusal{"UNKNOWN_TAB", tabStatementOperation, "tabId", "the tab does not exist"}.err
 
+// TabStatementView is the statement of a tab: the tab, the viewer's current day,
+// the banks involved and the transactions in the tab ordered by day.
 type TabStatementView struct {
 	Tab         TabView
 	GeneratedOn golem.Date
@@ -22,6 +24,9 @@ type TabStatementView struct {
 	Rows        []DocumentRow
 }
 
+// TabStatement builds the statement of one of the caller's tabs. It reads only
+// what the caller owns and writes nothing. It refuses with UNKNOWN_TAB when the
+// caller has no such tab.
 func TabStatement(ctx context.Context, caller *Caller[Principal], tabID golem.UUID) (TabStatementView, error) {
 	tab, err := ViewTab(ctx, caller, TabArgs{ID: tabID})
 	if err != nil {
@@ -48,12 +53,14 @@ func TabStatement(ctx context.Context, caller *Caller[Principal], tabID golem.UU
 	return view, nil
 }
 
+// daysSpanned counts the days from first to last, both included.
 func daysSpanned(first, last golem.Date) int32 {
 	start := time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, time.UTC)
 	end := time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, time.UTC)
 	return int32(end.Sub(start).Hours()/24) + 1
 }
 
+// banksOfRows lists the distinct banks of the rows in order of first appearance.
 func banksOfRows(rows []DocumentRow) []string {
 	var banks []string
 	for _, row := range rows {
@@ -64,6 +71,9 @@ func banksOfRows(rows []DocumentRow) []string {
 	return banks
 }
 
+// RefusedAsUnknownDocumentSubject reports whether err is a bad-input refusal of
+// the statement, receipt or tab statement operations whose reason starts with
+// UNKNOWN_, meaning the document's subject does not exist for the caller.
 func RefusedAsUnknownDocumentSubject(err error) bool {
 	var public *golem.Error
 	if !errors.As(err, &public) || public.Code != golem.CodeBadUserInput {

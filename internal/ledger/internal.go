@@ -6,12 +6,17 @@ import (
 	"unicode"
 )
 
+// Strength is how strongly a record's wording suggests a move between own accounts.
 type Strength uint8
 
 const (
+	// NoEvidence means nothing suggests an own-account move.
 	NoEvidence Strength = iota
+	// Weak means the evidence is suggestive but needs a mirrored record to count.
 	Weak
+	// Strong means the evidence is convincing on its own.
 	Strong
+	// Exact means the record names the other own account or the bank states the move outright.
 	Exact
 )
 

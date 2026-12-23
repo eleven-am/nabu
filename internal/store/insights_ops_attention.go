@@ -49,6 +49,12 @@ var attentionInPlace = sliceKeyset[placedAttention, attentionPlace]{
 	compare:   compareAttentionPlaces,
 }
 
+// Attention pages through everything that needs the calling user's attention: bank
+// consents that expired, were revoked or are about to expire, failed or partial syncs,
+// accounts in an unusable currency and gaps in an account's balances. Items are ordered
+// by urgency, then the most recent first, then subject, and paged by keyset over request.
+// It returns ErrDependenciesNotInstalled before the store is set up. It only reads,
+// through the Principal caller.
 func Attention(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[AttentionArgs]) (golem.PageBatch[AttentionItem], error) {
 	var failed golem.PageBatch[AttentionItem]
 	placed, err := everyAttentionItem(ctx, caller)
@@ -467,26 +473,38 @@ func movesSeenOnTheirCounterAccount(ctx context.Context, caller *Caller[Principa
 	return present, nil
 }
 
+// WatchOwnAttentionSessions is the live-query scope for Attention's bank sessions: all of
+// the actor's sessions. It never fails.
 func WatchOwnAttentionSessions(_ context.Context, actor Actor, _ AttentionArgs) (golem.Predicate[BankSession], error) {
 	return BankSessions.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnAttentionSyncRuns is the live-query scope for Attention's sync runs: all of the
+// actor's sync runs. It never fails.
 func WatchOwnAttentionSyncRuns(_ context.Context, actor Actor, _ AttentionArgs) (golem.Predicate[SyncRun], error) {
 	return SyncRuns.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnAttentionAccounts is the live-query scope for Attention's accounts: all of the
+// actor's accounts. It never fails.
 func WatchOwnAttentionAccounts(_ context.Context, actor Actor, _ AttentionArgs) (golem.Predicate[Account], error) {
 	return Accounts.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnAttentionBalances is the live-query scope for Attention's balances: all of the
+// actor's balances. It never fails.
 func WatchOwnAttentionBalances(_ context.Context, actor Actor, _ AttentionArgs) (golem.Predicate[Balance], error) {
 	return Balances.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnAttentionRecords is the live-query scope for Attention's records: all of the
+// actor's records. It never fails.
 func WatchOwnAttentionRecords(_ context.Context, actor Actor, _ AttentionArgs) (golem.Predicate[Record], error) {
 	return Records.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnAttentionEvents is the live-query scope for Attention's events: all of the
+// actor's events. It never fails.
 func WatchOwnAttentionEvents(_ context.Context, actor Actor, _ AttentionArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }

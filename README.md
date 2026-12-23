@@ -294,6 +294,10 @@ Only the first two are required; everything else is optional.
 | `NABU_JWT_EXPIRY` | Sign-in session lifetime. | `1h` |
 | `NABU_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. | `info` |
 | `NABU_DATABASE_PATH` | SQLite database file. | `/data/nabu.db` |
+| `NABU_SQLITE_PROFILE` | How SQLite is opened: `local` for a disk attached to the server, `network` or `network-wal` when the data folder is on a network filesystem such as NFS. | `local` |
+| `NABU_GOLEM_BIN` | Path to the `golem` binary used to apply database migrations at start. The `migrations` folder must sit beside it. The container image already provides both. | `/app/golem` |
+| `ENABLE_BANKING_BASE_URL` | Address of the Enable Banking API. | `https://api.enablebanking.com` |
+| `ENABLE_BANKING_CATALOGUE_BASE_URL` | Address nabu reads the bank catalogue from, if different from the API address. | `ENABLE_BANKING_BASE_URL` |
 
 nabu refuses to start on a missing required value or an invalid one, and logs which setting is wrong.
 
@@ -324,7 +328,11 @@ Back up `NABU_SECRET_KEY` with it; without the key, the encrypted secrets in the
 
 ## Privacy
 
-Your data stays on your server. nabu talks only to Enable Banking, to the optional extras you enable, and, unless you set or disable it, to OpenDNS or Cloudflare for public IP detection. No analytics, no trackers, nothing sent to the author.
+Your data stays on your server. nabu talks only to Enable Banking, to the optional extras you enable, to the logo hosts in Enable Banking's bank catalogue, and, unless you set or disable it, to OpenDNS or Cloudflare for public IP detection. No analytics, no trackers, nothing sent to the author.
+
+Logos are fetched by the server, never by your browser: bank logos from the logo addresses in Enable Banking's catalogue, and payee logos from Logo.dev when you add a Logo.dev key. nabu only downloads them over `https` from public addresses, never following a redirect to plain `http`. Logo downloads don't go through an `HTTP_PROXY` or `HTTPS_PROXY`, because the public-address check dials the host directly.
+
+Emails nabu sends use the Geist font, so recipients' mail clients load it from Google Fonts when the message is opened.
 
 ## License
 

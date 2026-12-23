@@ -14,6 +14,7 @@ import (
 	"github.com/eleven-am/nabu/internal/ledger"
 )
 
+// statementOperation names the account statement operation in refusals.
 const statementOperation = "accountStatement"
 
 var (
@@ -23,10 +24,13 @@ var (
 )
 
 const (
+	// maxStatementDays is the longest period a statement may cover.
 	maxStatementDays = 366
 	hoursPerDay      = 24
 )
 
+// checkStatementPeriod refuses with INVALID_PERIOD when the period ends before it
+// starts or lasts more than maxStatementDays days.
 func checkStatementPeriod(from, to golem.Date) error {
 	switch days := periodDays(from, to); {
 	case days < 1:
@@ -37,15 +41,19 @@ func checkStatementPeriod(from, to golem.Date) error {
 	return nil
 }
 
+// periodDays counts the days from from to to, both included.
 func periodDays(from, to golem.Date) int {
 	return int(dayOf(to).Sub(dayOf(from)).Hours()/hoursPerDay) + 1
 }
 
+// StatementBalance is the bank's balance of an account at the end of a day.
 type StatementBalance struct {
 	Amount golem.Decimal
 	On     golem.Date
 }
 
+// StatementAccount is the account a statement is about: display name, bank, IBAN,
+// the holder's name and the currency.
 type StatementAccount struct {
 	Name     string
 	Bank     string
@@ -54,6 +62,9 @@ type StatementAccount struct {
 	Currency string
 }
 
+// StatementLine is one line of an account statement: a day with one transaction,
+// or with all the card payments of that day grouped. Balance is the running
+// balance after the line, set only when the statement has an opening balance.
 type StatementLine struct {
 	Date      golem.Date
 	Rows      []DocumentRow
@@ -63,10 +74,15 @@ type StatementLine struct {
 	Balance   golem.Null[golem.Decimal]
 }
 
+// Grouped reports whether the line stands for several grouped transactions.
 func (line StatementLine) Grouped() bool {
 	return len(line.Rows) > 1
 }
 
+// AccountStatementView is the statement of one account over a period: its opening
+// and closing bank balances when known, its lines, the totals in and out, and
+// Difference, the amount by which the bank's closing balance differs from the
+// opening balance plus the lines, set only when they do not agree.
 type AccountStatementView struct {
 	Account     StatementAccount
 	From        golem.Date
@@ -80,6 +96,8 @@ type AccountStatementView struct {
 	Difference  golem.Null[golem.Decimal]
 }
 
+// CurrencyStatementTotals is the total money in, out, the net of both and the
+// total moved between own accounts, for one currency.
 type CurrencyStatementTotals struct {
 	Currency        string
 	In              golem.Decimal
@@ -88,6 +106,9 @@ type CurrencyStatementTotals struct {
 	BetweenAccounts golem.Decimal
 }
 
+// AllAccountsStatementView is a statement across all of the user's accounts over a
+// period: the holder, the banks, every booked transaction and totals per
+// currency.
 type AllAccountsStatementView struct {
 	From        golem.Date
 	To          golem.Date
@@ -98,6 +119,11 @@ type AllAccountsStatementView struct {
 	Totals      []CurrencyStatementTotals
 }
 
+// AccountStatement builds the statement of one of the caller's accounts for the
+// days from to to inclusive. It lists booked movements only, grouping several card
+// payments of one day into one line. It writes nothing. It refuses with
+// INVALID_PERIOD for a backwards or longer than 366 day period and UNKNOWN_ACCOUNT
+// when the caller has no such account.
 func AccountStatement(ctx context.Context, caller *Caller[Principal], accountID golem.UUID, from, to golem.Date) (AccountStatementView, error) {
 	if err := checkStatementPeriod(from, to); err != nil {
 		return AccountStatementView{}, err
@@ -129,11 +155,15 @@ func AccountStatement(ctx context.Context, caller *Caller[Principal], accountID 
 	return view.withTotals()
 }
 
+// statementAccount pairs the ledger view of an account with how a statement shows
+// it.
 type statementAccount struct {
 	own   ownAccount
 	shown StatementAccount
 }
 
+// statementAccountOf reads one of the caller's accounts and its display name and
+// holder. It refuses with UNKNOWN_ACCOUNT when the caller has no such account.
 func statementAccountOf(ctx context.Context, caller *Caller[Principal], accountID golem.UUID) (statementAccount, error) {
 	row, found, err := caller.Accounts.FindFirst(ctx, Accounts.Where(Accounts.ID.Eq(accountID)),
 		Accounts.Select(Accounts.ID, Accounts.UserID, Accounts.BankSessionID, Accounts.AccountType, Accounts.Currency, Accounts.UpdatedAt, Accounts.IBAN, Accounts.Name))
@@ -164,6 +194,9 @@ func statementAccountOf(ctx context.Context, caller *Caller[Principal], accountI
 	return statementAccount{own: own, shown: StatementAccount{Name: name.DisplayName, Bank: name.Bank, IBAN: iban, Holder: holder, Currency: own.currency}}, nil
 }
 
+// accountHolderOf returns the holder's name: the first bank account name that
+// looks like a person's name, otherwise the user's username, empty when the user
+// cannot be read.
 func accountHolderOf(ctx context.Context, caller *Caller[Principal], userID golem.UUID, bankAccountNames ...string) (string, error) {
 	for _, name := range bankAccountNames {
 		if ledger.HolderCandidateOf(name) != nil {
@@ -177,6 +210,9 @@ func accountHolderOf(ctx context.Context, caller *Caller[Principal], userID gole
 	return bankingValue(user, Users.Username)
 }
 
+// bankBalancesAround picks from daily balances the last one before from as the
+// opening balance and the last one up to and including to as the closing balance.
+// Either is nil when no balance is that early.
 func bankBalancesAround(days []banking.DailyBalance, from, to golem.Date) (*StatementBalance, *StatementBalance) {
 	var opening, closing *StatementBalance
 	for _, day := range days {
@@ -190,6 +226,9 @@ func bankBalancesAround(days []banking.DailyBalance, from, to golem.Date) (*Stat
 	return opening, closing
 }
 
+// accountSideRowsOf builds the rows of an account's movements ordered by day and
+// event, each showing the movement's own day, amount, direction and the account's
+// currency and name.
 func accountSideRowsOf(ctx context.Context, caller *Caller[Principal], account StatementAccount, lines []accountMovement) ([]DocumentRow, error) {
 	slices.SortStableFunc(lines, func(a, b accountMovement) int {
 		return cmp.Or(compareDays(a.movement.Date, b.movement.Date), strings.Compare(a.eventID.String(), b.eventID.String()))
@@ -207,6 +246,8 @@ func accountSideRowsOf(ctx context.Context, caller *Caller[Principal], account S
 	return rows, nil
 }
 
+// eventIDsOf lists the distinct event IDs of the movements in order of first
+// appearance.
 func eventIDsOf(lines []accountMovement) []golem.UUID {
 	seen := make(map[golem.UUID]bool, len(lines))
 	var ids []golem.UUID
@@ -219,6 +260,8 @@ func eventIDsOf(lines []accountMovement) []golem.UUID {
 	return ids
 }
 
+// documentRowsByID builds the rows of the caller's events with the given IDs,
+// keyed by event ID.
 func documentRowsByID(ctx context.Context, caller *Caller[Principal], eventIDs []golem.UUID) (map[golem.UUID]DocumentRow, error) {
 	events, err := documentEventsByID(ctx, caller, eventIDs)
 	if err != nil {
@@ -235,6 +278,7 @@ func documentRowsByID(ctx context.Context, caller *Caller[Principal], eventIDs [
 	return byID, nil
 }
 
+// documentRowsOf builds one row for each event, in the same order.
 func documentRowsOf(ctx context.Context, caller *Caller[Principal], events []documentEvent) ([]DocumentRow, error) {
 	sources, err := documentSourcesOf(ctx, caller, events)
 	if err != nil {
@@ -249,6 +293,9 @@ func documentRowsOf(ctx context.Context, caller *Caller[Principal], events []doc
 	return rows, nil
 }
 
+// statementLinesOf turns rows ordered by day into statement lines. Within a day,
+// more than one card payment becomes one grouped line at the position of the first;
+// every other row is a line of its own.
 func statementLinesOf(rows []DocumentRow) ([]StatementLine, error) {
 	var lines []StatementLine
 	for _, day := range rowsByDay(rows) {
@@ -271,6 +318,7 @@ func statementLinesOf(rows []DocumentRow) ([]StatementLine, error) {
 	return lines, nil
 }
 
+// rowsByDay splits rows already ordered by day into one slice per day.
 func rowsByDay(rows []DocumentRow) [][]DocumentRow {
 	var days [][]DocumentRow
 	for start := 0; start < len(rows); {
@@ -283,6 +331,8 @@ func rowsByDay(rows []DocumentRow) [][]DocumentRow {
 	return days
 }
 
+// groupedLineOf makes the single debit line of several card payments: the sum of
+// their amounts and the distinct payees.
 func groupedLineOf(cards []DocumentRow) (StatementLine, error) {
 	line := StatementLine{Date: cards[0].Date, Rows: cards, Direction: DirectionDebit}
 	total := newAmountTally()
@@ -297,6 +347,9 @@ func groupedLineOf(cards []DocumentRow) (StatementLine, error) {
 	return line, err
 }
 
+// withTotals returns the view with the totals in and out, the running balance of
+// each line when there is an opening balance, and Difference when the closing
+// balance disagrees with the lines.
 func (view AccountStatementView) withTotals() (AccountStatementView, error) {
 	in, out, running := newAmountTally(), newAmountTally(), newAmountTally()
 	if view.Opening != nil {
@@ -339,6 +392,10 @@ func (view AccountStatementView) withTotals() (AccountStatementView, error) {
 	return view, err
 }
 
+// AllAccountsStatement builds the statement of every account of the caller for
+// the days from to to inclusive: all booked transactions in that period, ordered
+// by day, with totals per currency. It writes nothing. It refuses with
+// INVALID_PERIOD for a backwards or longer than 366 day period.
 func AllAccountsStatement(ctx context.Context, caller *Caller[Principal], from, to golem.Date) (AllAccountsStatementView, error) {
 	if err := checkStatementPeriod(from, to); err != nil {
 		return AllAccountsStatementView{}, err
@@ -365,10 +422,14 @@ func AllAccountsStatement(ctx context.Context, caller *Caller[Principal], from, 
 	return view, err
 }
 
+// currencyTally accumulates the money in, out and moved between accounts of one
+// currency.
 type currencyTally struct {
 	in, out, between amountTally
 }
 
+// currencyTotalsOf totals rows per currency, ordered by currency code: moves
+// count as between accounts, credits as in and debits as out.
 func currencyTotalsOf(rows []DocumentRow) ([]CurrencyStatementTotals, error) {
 	tallies := map[string]*currencyTally{}
 	for _, row := range rows {
@@ -397,6 +458,8 @@ func currencyTotalsOf(rows []DocumentRow) ([]CurrencyStatementTotals, error) {
 	return totals, nil
 }
 
+// totals converts the tally of a currency into CurrencyStatementTotals, with the
+// net as in minus out.
 func (tally currencyTally) totals(currency string) (CurrencyStatementTotals, error) {
 	net := tally.in.minus(tally.out)
 	totals := CurrencyStatementTotals{Currency: currency}
@@ -412,6 +475,8 @@ func (tally currencyTally) totals(currency string) (CurrencyStatementTotals, err
 	return totals, nil
 }
 
+// statementOwnerOf returns the holder name and the distinct banks of the caller's
+// accounts. Both are empty when the caller has no accounts.
 func statementOwnerOf(ctx context.Context, caller *Caller[Principal]) (string, []string, error) {
 	rows, err := caller.Accounts.FindMany(ctx, Accounts.Where(golem.All[Account]()), Accounts.OrderBy(Accounts.ID.Asc()), Accounts.Select(Accounts.ID, Accounts.UserID, Accounts.Name))
 	if err != nil || len(rows) == 0 {

@@ -6,6 +6,11 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
+// LoadRecurringSeriesNames is the batch loader for a recurring series' display name: for
+// each series ID it returns the identified payee name; for a payee that is not identified
+// yet, the bank's name on the series' last payment, falling back to the payee key. Every
+// requested ID has an entry. It reads as the System and returns ErrSystemNotBound when none
+// is bound. The args are unused.
 func LoadRecurringSeriesNames(ctx context.Context, seriesIDs []golem.UUID, _ RecurringSeriesFieldArgs) (map[golem.UUID]string, error) {
 	names := make(map[golem.UUID]string, len(seriesIDs))
 	for _, seriesID := range seriesIDs {

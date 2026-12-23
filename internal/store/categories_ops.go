@@ -40,6 +40,10 @@ func nullableValue[M, V any](row golem.Row[M], field golem.ScalarColumn[M, V]) (
 	return golem.Null[V]{Value: value, Valid: present}, nil
 }
 
+// EnsureBuiltinCategories makes sure userID has one category row for every built-in
+// category the user has not deleted. Missing rows are created inside tx; categories the
+// user retired earlier are not recreated. It is called by the System when a user is set
+// up and returns any storage error.
 func EnsureBuiltinCategories(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) error {
 	_, err := ensuredBuiltinIDs(ctx, tx, userID)
 	return err
@@ -179,6 +183,12 @@ func lockCategoryNames(ctx context.Context, tx *CallerTx[Principal], userID gole
 	return tx.LockKeys(ctx, golem.MustLockKey("category-names", userID.String()))
 }
 
+// CreateCategory adds a category with args.Name and args.Color for the calling user and
+// returns the created row. It needs a read_write credential. The name is trimmed and
+// must be 1 to 60 characters (INVALID_CATEGORY_NAME), must differ from the user's other
+// category names ignoring case (CATEGORY_NAME_TAKEN), and the user must be under the
+// category limit. Rows written: one category, under a per-user name lock with conflict
+// retries.
 func CreateCategory(ctx context.Context, caller *Caller[Principal], args CreateCategoryArgs) (golem.Row[Category], error) {
 	if err := requireWritable(ctx, createCategoryOperation); err != nil {
 		return golem.Row[Category]{}, err
@@ -210,6 +220,11 @@ func CreateCategory(ctx context.Context, caller *Caller[Principal], args CreateC
 	return created, err
 }
 
+// UpdateCategory renames and/or recolours the category args.ID for the calling user and
+// returns the row. Only fields that are given change; a null name or colour is refused
+// (INVALID_VALUE), a new name is validated as in CreateCategory, and with no changes the
+// current row is returned unchanged. It needs a read_write credential. Rows written: the
+// one category.
 func UpdateCategory(ctx context.Context, caller *Caller[Principal], args UpdateCategoryArgs) (golem.Row[Category], error) {
 	if err := requireWritable(ctx, updateCategoryOperation); err != nil {
 		return golem.Row[Category]{}, err
@@ -270,6 +285,11 @@ func categoryChanges(args UpdateCategoryArgs) (categoryChangeSet, error) {
 	return changes, nil
 }
 
+// DeleteCategory removes the category args.ID of the calling user, then queues and runs
+// a ledger regroup so events lose the category. Deleting a built-in category records it
+// as retired so EnsureBuiltinCategories never brings it back. It returns true on
+// success, even when the regroup after the commit fails; that failure is only logged. It
+// needs a read_write credential.
 func DeleteCategory(ctx context.Context, caller *Caller[Principal], args DeleteCategoryArgs) (bool, error) {
 	return correctLedger(ctx, caller, deleteCategoryOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
 		if err := retireCategory(ctx, tx, userID, args.ID); err != nil {
@@ -309,6 +329,14 @@ func categoryScopeOf(operation string, input CategoryScopeInput) (categoryScope,
 	return categoryScope{payeeKey: key}, err
 }
 
+// AssignCategory files one payee or one event under a category. args.Scope must name
+// exactly one of a payee key and an event (INVALID_SCOPE otherwise). A payee must be filed
+// under a category; an event may be given no category, which records an uncategorised
+// correction. A chosen category must belong to the caller. A payee must have been paid
+// (UNKNOWN_PAYEE); a move between own accounts cannot be categorised
+// (NOT_CATEGORISABLE). Rows written: a payee rule, or a category correction for the event,
+// followed by a ledger regroup. It returns true on success, even when the regroup after the
+// commit fails; that failure is only logged. It needs a read_write credential.
 func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignCategoryArgs) (bool, error) {
 	scope, err := categoryScopeOf(assignCategoryOperation, args.Scope)
 	if err != nil {
@@ -338,6 +366,12 @@ func requireOwnedCategory(ctx context.Context, tx *CallerTx[Principal], chosen g
 	return err
 }
 
+// AssignCategoryToPayees files up to 50 payees, named by args.PayeeKeys, under
+// args.CategoryID in one transaction. It refuses an empty list, more than 50 keys, a
+// missing category (INVALID_SCOPE), a category the caller does not own, and any payee the
+// user never paid (UNKNOWN_PAYEE). Rows written: one payee rule per payee, followed by a
+// ledger regroup. It returns true on success, even when the regroup after the commit fails;
+// that failure is only logged. It needs a read_write credential.
 func AssignCategoryToPayees(ctx context.Context, caller *Caller[Principal], args AssignCategoryToPayeesArgs) (bool, error) {
 	payeeKeys, err := validatedPayeeKeys(assignPayeesOperation, args.PayeeKeys)
 	if err != nil {
@@ -358,6 +392,11 @@ func AssignCategoryToPayees(ctx context.Context, caller *Caller[Principal], args
 var refuseTooManySimilarPayees = refusal{"TOO_MANY_PAYEES", assignSimilarOperation, "payeeKey",
 	fmt.Sprintf("more than %d payees are similar to this one, too many to file at once", maxSimilarPayeesFiled)}.err
 
+// AssignCategoryToSimilarPayees files every payee similar to args.PayeeKey that is not
+// already under args.CategoryID into that category, and returns how many payees were
+// filed. More than 500 similar payees is refused (TOO_MANY_PAYEES). Rows written: one
+// payee rule per filed payee, followed by a ledger regroup, whose failure after the commit is
+// only logged. It needs a read_write credential and a category the caller owns.
 func AssignCategoryToSimilarPayees(ctx context.Context, caller *Caller[Principal], args AssignCategoryToSimilarPayeesArgs) (int32, error) {
 	chosen := golem.Null[golem.UUID]{Value: args.CategoryID, Valid: true}
 	var filed int32
@@ -480,6 +519,12 @@ func forgetEventCategory(ctx context.Context, tx *CallerTx[Principal], members [
 	return err
 }
 
+// ResetCategory undoes a manual category choice. For an event scope it deletes the
+// category corrections of the event's records; for a payee scope it clears the category
+// of the payee's rule. args.Scope must name exactly one of the two (INVALID_SCOPE), and a
+// payee must have been paid (UNKNOWN_PAYEE). A ledger regroup follows; its failure after
+// the commit is only
+// logged. It returns true on success and needs a read_write credential.
 func ResetCategory(ctx context.Context, caller *Caller[Principal], args ResetCategoryArgs) (bool, error) {
 	scope, err := categoryScopeOf(resetCategoryOperation, args.Scope)
 	if err != nil {
@@ -532,11 +577,17 @@ func paidPayeeKey(ctx context.Context, tx *CallerTx[Principal], userID golem.UUI
 	return resolved, paid > 0, err
 }
 
+// PayeeNamedArgs asks PayeeKeyNamed to find the payee called Name on behalf of the
+// operation named Operation, which labels any refusal.
 type PayeeNamedArgs struct {
 	Operation string
 	Name      string
 }
 
+// PayeeKeyNamed resolves a payee's display name to the payee key of the one payee the
+// caller has paid with that name. Names are compared ignoring ASCII case, against stored
+// identities and the name's own derived key. No paid match returns UNKNOWN_PAYEE; several
+// distinct matches return AMBIGUOUS_PAYEE. It reads only and is for the Principal caller.
 func PayeeKeyNamed(ctx context.Context, caller *Caller[Principal], args PayeeNamedArgs) (string, error) {
 	operation, name := args.Operation, args.Name
 	userID := golem.ActorFrom[Actor](ctx).UserID

@@ -9,6 +9,10 @@ import (
 	"github.com/eleven-am/nabu/internal/recurring"
 )
 
+// RecurringPayments pages through the payments held by the recurring series
+// request's SeriesID, as the transaction feed's events in feed order, using keyset paging.
+// An unknown series, or one of another user, yields an empty page. It only reads, through
+// the Principal caller.
 func RecurringPayments(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[RecurringPaymentsArgs]) (golem.PageBatch[golem.Row[Event]], error) {
 	var failed golem.PageBatch[golem.Row[Event]]
 	eventIDs, err := paymentsHeldBySeries(ctx, caller, request.Arguments().SeriesID)
@@ -81,22 +85,35 @@ func heldPayments(records []seriesRecord, purchases []purchaseCharge) map[golem.
 	return held
 }
 
+// WatchSeriesOfPayments is the live-query scope for the series behind RecurringPayments:
+// the actor's series args.SeriesID. It never fails.
 func WatchSeriesOfPayments(_ context.Context, actor Actor, args RecurringPaymentsArgs) (golem.Predicate[RecurringSeries], error) {
 	return RecurringSerieses.UserID.Eq(actor.UserID).And(RecurringSerieses.ID.Eq(args.SeriesID)), nil
 }
 
+// WatchPaymentsOfSeries is the live-query scope for the events behind RecurringPayments:
+// all of the actor's events. It never fails.
 func WatchPaymentsOfSeries(_ context.Context, actor Actor, _ RecurringPaymentsArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }
 
+// WatchAccountsOfPayments is the live-query scope for the accounts behind
+// RecurringPayments: all of the actor's accounts. It never fails.
 func WatchAccountsOfPayments(_ context.Context, actor Actor, _ RecurringPaymentsArgs) (golem.Predicate[Account], error) {
 	return Accounts.UserID.Eq(actor.UserID), nil
 }
 
+// WatchBankSessionsOfPayments is the live-query scope for the bank sessions behind
+// RecurringPayments: all of the actor's bank sessions. It never fails.
 func WatchBankSessionsOfPayments(_ context.Context, actor Actor, _ RecurringPaymentsArgs) (golem.Predicate[BankSession], error) {
 	return BankSessions.UserID.Eq(actor.UserID), nil
 }
 
+// RecurringSeriesOfEvent returns the recurring series of the calling user that holds the
+// event args.EventID as one of its payments, or nil when the event is not a booked
+// purchase or no series holds it. When several series hold it, an active series marked by
+// the user wins over another active series, which wins over an inactive one. It only
+// reads, through the Principal caller.
 func RecurringSeriesOfEvent(ctx context.Context, caller *Caller[Principal], args RecurringSeriesOfEventArgs) (*golem.Row[RecurringSeries], error) {
 	holding, err := SeriesHoldingEvents(ctx, caller, []golem.UUID{args.EventID})
 	if err != nil {
@@ -118,6 +135,9 @@ type chargedPayee struct {
 	currency string
 }
 
+// SeriesHoldingEvents maps each booked purchase among eventIDs to the ID of the recurring
+// series that holds it, under the ranking described for RecurringSeriesOfEvent. Events held
+// by no series are absent from the result. It only reads, through the Principal caller.
 func SeriesHoldingEvents(ctx context.Context, caller *Caller[Principal], eventIDs []golem.UUID) (map[golem.UUID]golem.UUID, error) {
 	holding := make(map[golem.UUID]golem.UUID, len(eventIDs))
 	if len(eventIDs) == 0 {
@@ -177,10 +197,14 @@ func (r seriesRecord) holdingRank() int {
 	}
 }
 
+// WatchSeriesOfEvent is the live-query scope for RecurringSeriesOfEvent's series: all of
+// the actor's series. It never fails.
 func WatchSeriesOfEvent(_ context.Context, actor Actor, _ RecurringSeriesOfEventArgs) (golem.Predicate[RecurringSeries], error) {
 	return RecurringSerieses.UserID.Eq(actor.UserID), nil
 }
 
+// WatchPaymentsOfEvent is the live-query scope for RecurringSeriesOfEvent's payments: all of
+// the actor's events. It never fails.
 func WatchPaymentsOfEvent(_ context.Context, actor Actor, _ RecurringSeriesOfEventArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }

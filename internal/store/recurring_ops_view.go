@@ -18,14 +18,20 @@ const (
 	maxRecurringTotals       = 4
 )
 
+// RecurringShow chooses which recurring series groups the recurring view displays.
 type RecurringShow string
 
 const (
-	RecurringShowAll   RecurringShow = "all"
-	RecurringShowDue   RecurringShow = "due"
+	// RecurringShowAll shows every group: to pay, paid, later, maybe and ended.
+	RecurringShowAll RecurringShow = "all"
+	// RecurringShowDue shows only what is due this month: to pay and paid.
+	RecurringShowDue RecurringShow = "due"
+	// RecurringShowMaybe shows only series that are late and may have stopped.
 	RecurringShowMaybe RecurringShow = "maybe"
 )
 
+// GolemEnum registers RecurringShow as the GraphQL enum with the values "all", "due" and
+// "maybe".
 func (RecurringShow) GolemEnum() golem.EnumSpec[RecurringShow] {
 	return golem.DefineEnum(
 		golem.EnumValue(RecurringShowAll, golem.GraphQLValue("all")),
@@ -34,18 +40,29 @@ func (RecurringShow) GolemEnum() golem.EnumSpec[RecurringShow] {
 	)
 }
 
+// RecurringGroupKind names a group of series in the recurring view.
 type RecurringGroupKind string
 
 const (
-	RecurringGroupToPay   RecurringGroupKind = "to_pay"
-	RecurringGroupPaid    RecurringGroupKind = "paid"
-	RecurringGroupLater   RecurringGroupKind = "later"
-	RecurringGroupMaybe   RecurringGroupKind = "maybe"
-	RecurringGroupEnded   RecurringGroupKind = "ended"
+	// RecurringGroupToPay holds series still due this month.
+	RecurringGroupToPay RecurringGroupKind = "to_pay"
+	// RecurringGroupPaid holds series already paid this month.
+	RecurringGroupPaid RecurringGroupKind = "paid"
+	// RecurringGroupLater holds series not due until a later month.
+	RecurringGroupLater RecurringGroupKind = "later"
+	// RecurringGroupMaybe holds series that are late and may have stopped.
+	RecurringGroupMaybe RecurringGroupKind = "maybe"
+	// RecurringGroupEnded holds series judged to have ended.
+	RecurringGroupEnded RecurringGroupKind = "ended"
+	// RecurringGroupMatches holds the followed series whose name matches the search; it is the
+	// only group while searching.
 	RecurringGroupMatches RecurringGroupKind = "matches"
-	RecurringGroupHidden  RecurringGroupKind = "hidden"
+	// RecurringGroupHidden holds the series the user dismissed, listed after the other groups.
+	RecurringGroupHidden RecurringGroupKind = "hidden"
 )
 
+// GolemEnum registers RecurringGroupKind as the GraphQL enum with the values "to_pay",
+// "paid", "later", "maybe", "ended", "matches" and "hidden".
 func (RecurringGroupKind) GolemEnum() golem.EnumSpec[RecurringGroupKind] {
 	return golem.DefineEnum(
 		golem.EnumValue(RecurringGroupToPay, golem.GraphQLValue("to_pay")),
@@ -58,15 +75,22 @@ func (RecurringGroupKind) GolemEnum() golem.EnumSpec[RecurringGroupKind] {
 	)
 }
 
+// RecurringTotalKind names a line of the recurring view's summary.
 type RecurringTotalKind string
 
 const (
+	// RecurringTotalToPay is the sum still to pay this month.
 	RecurringTotalToPay RecurringTotalKind = "to_pay"
-	RecurringTotalPaid  RecurringTotalKind = "paid"
+	// RecurringTotalPaid is the sum already paid this month.
+	RecurringTotalPaid RecurringTotalKind = "paid"
+	// RecurringTotalMonth is the sum of the whole month: paid plus still to pay.
 	RecurringTotalMonth RecurringTotalKind = "month"
+	// RecurringTotalMaybe is the sum of the series that are late and may have stopped.
 	RecurringTotalMaybe RecurringTotalKind = "maybe"
 )
 
+// GolemEnum registers RecurringTotalKind as the GraphQL enum with the values "to_pay",
+// "paid", "month" and "maybe".
 func (RecurringTotalKind) GolemEnum() golem.EnumSpec[RecurringTotalKind] {
 	return golem.DefineEnum(
 		golem.EnumValue(RecurringTotalToPay, golem.GraphQLValue("to_pay")),
@@ -76,27 +100,37 @@ func (RecurringTotalKind) GolemEnum() golem.EnumSpec[RecurringTotalKind] {
 	)
 }
 
+// RecurringViewArgs chooses what the recurring view shows: Show picks the groups, and
+// Search, up to 80 characters, narrows the series to names containing it, ignoring case.
 type RecurringViewArgs struct {
 	Show   RecurringShow            `golem:"graphql=show"`
 	Search golem.InputValue[string] `golem:"graphql=search"`
 }
 
+// CurrencyTotal is an amount in one currency.
 type CurrencyTotal struct {
 	Currency string        `golem:"graphql=currency"`
 	Amount   golem.Decimal `golem:"graphql=amount"`
 }
 
+// RecurringEntry is one series of the recurring view with the group it is listed in.
 type RecurringEntry struct {
 	Group  RecurringGroupKind         `golem:"graphql=group"`
 	Series golem.Row[RecurringSeries] `golem:"graphql=series"`
 }
 
+// RecurringTotal is one summary line of the recurring view: its Kind, the per-currency
+// Totals (at most 20) and how many currencies were Omitted.
 type RecurringTotal struct {
 	Kind    RecurringTotalKind `golem:"graphql=kind"`
 	Totals  []CurrencyTotal    `golem:"graphql=totals"`
 	Omitted int32              `golem:"graphql=omitted"`
 }
 
+// RecurringViewResult is the shape of the recurring view without its entries: the first of
+// the current month in the viewer's time zone, the groups shown in order, the summary lines,
+// whether a search is active, and counts of matched, followed and hidden series. Empty is
+// true when the user has no recurring series at all.
 type RecurringViewResult struct {
 	Month     golem.Date           `golem:"graphql=month"`
 	Groups    []RecurringGroupKind `golem:"graphql=groups"`
@@ -114,6 +148,9 @@ type recurringListing struct {
 	rows  map[golem.UUID]golem.Row[RecurringSeries]
 }
 
+// RecurringView returns the grouping, summary and counts of the calling user's recurring
+// series for args; the entries themselves come from RecurringEntries. A search over 80
+// characters is refused with INVALID_SEARCH. It only reads, through the Principal caller.
 func RecurringView(ctx context.Context, caller *Caller[Principal], args RecurringViewArgs) (RecurringViewResult, error) {
 	listing, err := recurringListingOf(ctx, caller, args)
 	if err != nil {
@@ -128,6 +165,9 @@ var recurringEntriesInPlace = sliceKeyset[recurring.Entry, recurring.Place]{
 	compare:   recurring.ComparePlaces,
 }
 
+// RecurringEntries pages through the series listed by RecurringView for the same arguments,
+// in group order and then by expected date, using keyset paging over request. A search over
+// 80 characters is refused with INVALID_SEARCH. It only reads, through the Principal caller.
 func RecurringEntries(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[RecurringViewArgs]) (golem.PageBatch[RecurringEntry], error) {
 	listing, err := recurringListingOf(ctx, caller, request.Arguments())
 	if err != nil {
@@ -249,22 +289,32 @@ func recurringViewResultOf(listing recurringListing) RecurringViewResult {
 	return result
 }
 
+// WatchOwnViewSeries is the live-query scope for the recurring view's series: all of the
+// actor's series. It never fails.
 func WatchOwnViewSeries(_ context.Context, actor Actor, _ RecurringViewArgs) (golem.Predicate[RecurringSeries], error) {
 	return RecurringSerieses.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnViewPayments is the live-query scope for the recurring view's payments: all of
+// the actor's events. It never fails.
 func WatchOwnViewPayments(_ context.Context, actor Actor, _ RecurringViewArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnViewPayeeIdentities is the live-query scope for the recurring view's payee
+// names: all of the actor's payee identities. It never fails.
 func WatchOwnViewPayeeIdentities(_ context.Context, actor Actor, _ RecurringViewArgs) (golem.Predicate[PayeeIdentity], error) {
 	return PayeeIdentities.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnViewCategories is the live-query scope for the recurring view's categories:
+// all of the actor's categories. It never fails.
 func WatchOwnViewCategories(_ context.Context, actor Actor, _ RecurringViewArgs) (golem.Predicate[Category], error) {
 	return Categories.UserID.Eq(actor.UserID), nil
 }
 
+// WatchViewLogoImages is the live-query scope for the recurring view's logo images: every
+// logo image, since images are shared between users. It never fails.
 func WatchViewLogoImages(context.Context, Actor, RecurringViewArgs) (golem.Predicate[LogoImage], error) {
 	return golem.All[LogoImage](), nil
 }
