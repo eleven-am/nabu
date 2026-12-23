@@ -11,6 +11,7 @@ import (
 	"strings"
 )
 
+// PaymentProcessor is a payment intermediary such as a wallet or card acquirer, with its website.
 type PaymentProcessor struct {
 	Name    string `json:"name"`
 	Website string `json:"website"`
@@ -55,10 +56,12 @@ func parsePaymentIntermediaries(data []byte) (paymentIntermediaries, error) {
 	return parsed, nil
 }
 
+// PaymentProcessors returns a copy of the known payment processors.
 func PaymentProcessors() []PaymentProcessor {
 	return slices.Clone(payments.Processors)
 }
 
+// PaymentWebsites returns the websites of every known processor and gateway.
 func PaymentWebsites() []string {
 	websites := slices.Clone(payments.GatewayWebsites)
 	for _, processor := range payments.Processors {
@@ -67,11 +70,13 @@ func PaymentWebsites() []string {
 	return websites
 }
 
+// IsPaymentProcessor reports whether name is a known payment processor, ignoring case and punctuation.
 func IsPaymentProcessor(name string) bool {
 	_, known := paymentProcessorNamed(name)
 	return known
 }
 
+// PaymentProcessorWebsite returns the website of the processor called name, and false when it is not known.
 func PaymentProcessorWebsite(name string) (string, bool) {
 	processor, known := paymentProcessorNamed(name)
 	return processor.Website, known

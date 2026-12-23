@@ -205,6 +205,7 @@ func daysApart(a, b time.Time) int {
 	return days
 }
 
+// PaymentMethod returns how the record was paid, reading the bank's own code and wording and treating an unclassified debit on a card account as a card payment.
 func PaymentMethod(account Account, record Record) Method {
 	return paymentMethod(account, record, Meaning(account.Bank, record.BankCode, record.Remittance))
 }

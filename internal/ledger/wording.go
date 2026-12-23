@@ -6,15 +6,21 @@ import (
 	"time"
 )
 
+// Method is how a record was paid.
 type Method string
 
 const (
-	UnknownMethod     Method = ""
-	TransferMethod    Method = "transfer"
+	// UnknownMethod means the bank gave no usable indication.
+	UnknownMethod Method = ""
+	// TransferMethod is a bank transfer.
+	TransferMethod Method = "transfer"
+	// DirectDebitMethod is a direct debit.
 	DirectDebitMethod Method = "directDebit"
-	CardMethod        Method = "card"
+	// CardMethod is a card payment.
+	CardMethod Method = "card"
 )
 
+// LineMeaning is what a bank's code and wording say about a record, such as its method, whether it is a fee, a loan payment or a cash withdrawal, and the date printed in the wording.
 type LineMeaning struct {
 	Method        Method
 	InBankMove    Strength
@@ -93,6 +99,7 @@ var wordingRows = []wordingRow{
 	{anyBank, false, regexp.MustCompile(`(?i)\b(retrait|withdrawal)\b`), func(_ []string, meaning *LineMeaning) { meaning.Cash = true }},
 }
 
+// Meaning reads the bank's code and the first line of the remittance text for bank. Unknown banks and wording give the zero meaning.
 func Meaning(bank string, code BankCode, text string) LineMeaning {
 	line := firstLine(text)
 	row, coded := codeRowOf(bank, code)
@@ -108,6 +115,7 @@ func Meaning(bank string, code BankCode, text string) LineMeaning {
 	return meaning
 }
 
+// MandateOf returns the direct-debit mandate reference in remittance, or empty when there is none.
 func MandateOf(remittance string) string {
 	for _, fields := range mandateField.FindAllStringSubmatch(remittance, -1) {
 		if strings.ContainsAny(fields[1], "0123456789") {
@@ -117,11 +125,13 @@ func MandateOf(remittance string) string {
 	return ""
 }
 
+// ForeignAmount is an amount in a foreign currency.
 type ForeignAmount struct {
 	Amount   Amount
 	Currency string
 }
 
+// ForeignAmountOf reads the foreign amount a bank prints in remittance, and reports false when there is none.
 func ForeignAmountOf(remittance string) (ForeignAmount, bool) {
 	fields := exchangeLine.FindStringSubmatch(remittance)
 	if fields == nil {
