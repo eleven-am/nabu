@@ -46,7 +46,8 @@ func walkFromAnchor(charges []Charge, tracked Tracked, claimed []bool) (walker, 
 }
 
 // InferPricing decides whether a user-marked payment is a fixed or varying price.
-// It is Fixed whenever a fixed-price walk from the anchor finds any other
+// It is Fixed when the anchor is not in the history or the frequency is
+// unknown, and whenever a fixed-price walk from the anchor finds any other
 // payment. Only when the anchor stands alone does it try a varying walk, and it
 // is Varying only if that walk finds at least 3 payments with no unused payment
 // left between them.

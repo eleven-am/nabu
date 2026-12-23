@@ -130,7 +130,10 @@ func (w walker) missedPeriod(from int, afterMissed step, price golem.Decimal, di
 // lateBetween finds a payment that was merely late: one that falls between the
 // two payments at a gap in the missed window from either, less than two periods
 // after the earlier one and before the later one, at the same or a near price.
-// It picks the one nearest one period after the earlier payment. Never applies to varying pricing.
+// It must also lie within the following window of the earlier payment (at least
+// the regular minimum, 27 days for monthly or 85 for quarterly, after it). It
+// picks the one nearest one period after the earlier payment. Never applies to
+// varying pricing.
 func (w walker) lateBetween(from, to int, price golem.Decimal, dir direction) (int, bool) {
 	if w.pricing == Varying {
 		return 0, false

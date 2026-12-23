@@ -25,9 +25,13 @@ type Plan struct {
 // claim their payments; a marked row whose anchor payment is already claimed by an
 // earlier marked row is deleted as a duplicate, and one whose anchor payment is
 // not in the charges is left untouched. Detection then runs on the unclaimed
-// payments, discards series the user dismissed, and is matched against the
-// detected rows: matches are updated, new series are created, and detected rows
-// with no series are deleted.
+// payments and discards series the user dismissed: one holding a dismissed
+// row's anchor is always discarded, and one at a near price of a dismissed row
+// is discarded unless a detected row already holds it. The rest is matched
+// against the detected rows: matches are updated, new series are created, and
+// detected rows with no series are deleted. Detection drops series that have
+// Ended, so a detected row is deleted once its series ends; that is where a
+// detected series stops counting.
 func Reconcile(charges []Charge, known []Known, today golem.Date) Plan {
 	marked := followMarked(charges, known)
 	plan := Plan{Updates: marked.updates, Deletes: marked.duplicates}

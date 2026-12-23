@@ -84,3 +84,47 @@ func (c chain) longestRegularRun() int {
 	}
 	return longest
 }
+
+// series builds the Series for a walked chain: the confirmed price, the last
+// payment's date, member count and positions, and the latest price change.
+func (w walker) series(walked chain, tracked Tracked) Series {
+	last := len(walked.members) - 1
+	return Series{
+		Tracked:     tracked,
+		Price:       w.confirmedPrice(walked),
+		LastSeen:    w.history.paid[walked.members[last]].BookedOn,
+		Occurrences: len(walked.members),
+		Members:     w.history.positionsOf(walked.members),
+		Change:      w.lastPriceChange(walked),
+	}
+}
+
+// confirmedPrice returns the price a series is taken to charge now. For fixed
+// pricing not ending on a price change, it is the newest amount paid twice in a
+// row; otherwise, or if none was, the price in force at the last payment.
+func (w walker) confirmedPrice(walked chain) golem.Decimal {
+	last := len(walked.members) - 1
+	if w.pricing == Fixed && !walked.endsOnPriceChange() {
+		for i := last; i > 0; i-- {
+			if amount := w.history.paid[walked.members[i]].Amount; compareAmounts(amount, w.history.paid[walked.members[i-1]].Amount) == 0 {
+				return amount
+			}
+		}
+	}
+	return walked.prices[last]
+}
+
+// lastPriceChange returns the newest price change in the chain, if any, with its
+// old and new price and the date of the first payment at the new price.
+func (w walker) lastPriceChange(walked chain) golem.Null[PriceChange] {
+	for i := len(walked.joins) - 1; i >= 0; i-- {
+		if walked.joins[i].link == linkPriceChange {
+			return golem.Null[PriceChange]{Valid: true, Value: PriceChange{
+				From:      walked.prices[i],
+				To:        walked.prices[i+1],
+				ChangedOn: w.history.paid[walked.members[i+1]].BookedOn,
+			}}
+		}
+	}
+	return golem.Null[PriceChange]{}
+}

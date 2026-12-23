@@ -32,7 +32,8 @@ const (
 	GroupMaybe ListGroupKind = "maybe"
 	// GroupEnded holds series that have ended.
 	GroupEnded ListGroupKind = "ended"
-	// GroupMatches holds the series matching a search, in place of all other groups.
+	// GroupMatches holds the non-hidden series matching a search, in place of all
+	// other groups; matching hidden series are still listed after it.
 	GroupMatches ListGroupKind = "matches"
 	// GroupHidden holds the series the user hid; it is listed after every other group and never counted in Groups.
 	GroupHidden ListGroupKind = "hidden"
@@ -46,7 +47,9 @@ const (
 	TotalToPay ListTotalKind = "to_pay"
 	// TotalPaid sums series that are on schedule and were paid this month.
 	TotalPaid ListTotalKind = "paid"
-	// TotalMonth sums paid and to-pay: everything expected this month.
+	// TotalMonth sums the spent series (on schedule and paid this month, not the
+	// paid group) plus the to-pay group; a series paid this month that is due again
+	// this month counts in both.
 	TotalMonth ListTotalKind = "month"
 	// TotalMaybe sums the maybe group.
 	TotalMaybe ListTotalKind = "maybe"
@@ -103,7 +106,8 @@ type ListView struct {
 // replaces the groups with a single matches group and no summary. Otherwise the
 // followed series are sorted into the month's groups (see monthOf) and show picks
 // which groups and totals to display. It fails for an unknown frequency or when
-// amounts cannot be summed.
+// amounts cannot be summed; the frequency error arises only for series that are
+// not hidden.
 func ListViewOf(series []Listed, show Show, search string, today golem.Date) (ListView, error) {
 	needle := strings.ToLower(strings.TrimSpace(search))
 	following, err := followedOf(series, today)

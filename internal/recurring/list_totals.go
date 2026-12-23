@@ -26,3 +26,21 @@ func totalsOf(entries []followed) ([]CurrencyTotal, error) {
 	}
 	return totals, nil
 }
+
+// monthSummary returns the three month totals: to pay, paid (spent), and the
+// month as a whole (spent plus to pay).
+func (m month) monthSummary() ([]ListTotal, error) {
+	toPay, err := totalsOf(m.toPay)
+	if err != nil {
+		return nil, err
+	}
+	paid, err := totalsOf(m.spent)
+	if err != nil {
+		return nil, err
+	}
+	whole, err := totalsOf(slices.Concat(m.spent, m.toPay))
+	if err != nil {
+		return nil, err
+	}
+	return []ListTotal{{TotalToPay, toPay}, {TotalPaid, paid}, {TotalMonth, whole}}, nil
+}

@@ -121,21 +121,3 @@ func (m month) view(show Show) ([]group, []ListTotal, error) {
 		return []group{{GroupToPay, m.toPay}, {GroupPaid, m.paid}, {GroupLater, m.later}, {GroupMaybe, m.maybe}, {GroupEnded, m.ended}}, summary, err
 	}
 }
-
-// monthSummary returns the three month totals: to pay, paid (spent), and the
-// month as a whole (spent plus to pay).
-func (m month) monthSummary() ([]ListTotal, error) {
-	toPay, err := totalsOf(m.toPay)
-	if err != nil {
-		return nil, err
-	}
-	paid, err := totalsOf(m.spent)
-	if err != nil {
-		return nil, err
-	}
-	whole, err := totalsOf(slices.Concat(m.spent, m.toPay))
-	if err != nil {
-		return nil, err
-	}
-	return []ListTotal{{TotalToPay, toPay}, {TotalPaid, paid}, {TotalMonth, whole}}, nil
-}
