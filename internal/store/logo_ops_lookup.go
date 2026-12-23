@@ -16,14 +16,19 @@ import (
 
 const logoRefreshDelay = merchants.NoMatchRetryDelay
 
+// logoImageRefreshes makes concurrent refreshes of the same domain share one provider call.
 var logoImageRefreshes singleflight.Group
 
+// logoImageState is what is stored about a domain's logo: its status, the ETag of the image and the
+// time before which it is not fetched again.
 type logoImageState struct {
 	status     LogoStatus
 	etag       string
 	retryAfter time.Time
 }
 
+// logoImageOutcome is the result of fetching a logo: the image and its type and ETag when found, an
+// unchanged flag when the stored image is still current, and when it was fetched and may next be.
 type logoImageOutcome struct {
 	domain      string
 	found       bool
@@ -35,6 +40,9 @@ type logoImageOutcome struct {
 	retryAfter  time.Time
 }
 
+// openLogoClient builds the logo provider client from the key sealed in the logo settings. It returns
+// no client and false when there are no settings or no key is configured. An unsealing failure or a
+// client that cannot be built is a terminal error.
 func openLogoClient(ctx context.Context, system System[Principal], deps Dependencies) (*logodev.Client, bool, error) {
 	row, found, err := system.LogoSettingses.FindFirst(ctx, LogoSettingses.Select(LogoSettingses.SealedAPIKey))
 	if err != nil || !found {
@@ -55,6 +63,9 @@ func openLogoClient(ctx context.Context, system System[Principal], deps Dependen
 	return client, true, nil
 }
 
+// logoImageStates reads the stored state of the given domains, indexed by domain. A domain with no
+// stored row is absent. It returns nothing for an empty list and fails on a storage error or a missing
+// column.
 func logoImageStates(ctx context.Context, system System[Principal], domains []string) (map[string]logoImageState, error) {
 	if len(domains) == 0 {
 		return nil, nil
@@ -80,6 +91,8 @@ func logoImageStates(ctx context.Context, system System[Principal], domains []st
 	return states, nil
 }
 
+// refreshLogoImage refreshes the logo of one domain if it is due, sharing the work between concurrent
+// callers for the same domain. See refreshDueLogoImage.
 func refreshLogoImage(ctx context.Context, system System[Principal], client *logodev.Client, domain string, clock func() time.Time) error {
 	_, err, _ := logoImageRefreshes.Do(domain, func() (any, error) {
 		return nil, refreshDueLogoImage(ctx, system, client, domain, clock)
@@ -87,6 +100,11 @@ func refreshLogoImage(ctx context.Context, system System[Principal], client *log
 	return err
 }
 
+// refreshDueLogoImage does nothing while the domain's stored retry time is in the future. Otherwise it
+// fetches the logo. If the provider is still indexing the domain, only the retry time is pushed back
+// by the provider's delay. If the stored image is unchanged, only the retry time moves forward by the
+// refresh delay. Otherwise the outcome, a logo or a no-logo result, is stored. Any other fetch failure
+// is returned and nothing is stored.
 func refreshDueLogoImage(ctx context.Context, system System[Principal], client *logodev.Client, domain string, clock func() time.Time) error {
 	states, err := logoImageStates(ctx, system, []string{domain})
 	if err != nil {
@@ -111,6 +129,10 @@ func refreshDueLogoImage(ctx context.Context, system System[Principal], client *
 	return storeLogoImage(ctx, system, outcome)
 }
 
+// fetchLogoImage looks up the domain's logo revision and downloads the image when it differs from the
+// stored one. A domain the provider has no logo for, or refuses, gives a no-logo outcome. A stored
+// found image with the same ETag gives an unchanged outcome and no download. Other failures are
+// returned, terminal when the provider will not accept a retry.
 func fetchLogoImage(ctx context.Context, client *logodev.Client, domain string, current logoImageState, clock func() time.Time) (logoImageOutcome, error) {
 	revision, err := client.Lookup(ctx, domain)
 	if errors.Is(err, logodev.ErrNoLogo) || rejectedTarget(err) {
@@ -133,11 +155,15 @@ func fetchLogoImage(ctx context.Context, client *logodev.Client, domain string, 
 	return foundLogoImage(domain, revision, image, clock()), nil
 }
 
+// rejectedTarget reports whether the provider refused this particular domain, that is, a non-retryable
+// API error that is not a rejected key.
 func rejectedTarget(err error) bool {
 	var failure *logodev.APIError
 	return errors.As(err, &failure) && !failure.Retryable() && !failure.KeyRejected()
 }
 
+// classifyLogoDevError makes a non-retryable provider error terminal so the job is not retried, and
+// returns any other error unchanged.
 func classifyLogoDevError(err error) error {
 	var failure *logodev.APIError
 	if errors.As(err, &failure) && !failure.Retryable() {
@@ -146,6 +172,7 @@ func classifyLogoDevError(err error) error {
 	return err
 }
 
+// foundLogoImage is the outcome for a downloaded logo, due for a refresh after the refresh delay.
 func foundLogoImage(domain string, revision logodev.Revision, image logodev.Image, now time.Time) logoImageOutcome {
 	return logoImageOutcome{
 		domain:      domain,
@@ -158,10 +185,13 @@ func foundLogoImage(domain string, revision logodev.Revision, image logodev.Imag
 	}
 }
 
+// missingLogoImage is the outcome for a domain with no logo: an empty image, retried after the no-
+// match delay.
 func missingLogoImage(domain string, now time.Time) logoImageOutcome {
 	return logoImageOutcome{domain: domain, image: []byte{}, fetchedAt: now, retryAfter: merchants.NoMatchRetryAt(now)}
 }
 
+// status is found for an outcome with an image and none otherwise.
 func (o logoImageOutcome) status() LogoStatus {
 	if o.found {
 		return LogoFound
@@ -169,6 +199,8 @@ func (o logoImageOutcome) status() LogoStatus {
 	return LogoNone
 }
 
+// storeLogoImage writes the outcome to the domain's row, creating the row or replacing its image,
+// type, ETag, status and times.
 func storeLogoImage(ctx context.Context, system System[Principal], outcome logoImageOutcome) error {
 	_, err := system.LogoImages.Upsert(ctx, LogoImages.ByDomain.Value(outcome.domain),
 		LogoImages.Create(
@@ -192,6 +224,9 @@ func storeLogoImage(ctx context.Context, system System[Principal], outcome logoI
 	return err
 }
 
+// deferLogoImage pushes back the time the domain is next fetched. A domain with no row gets a no-logo
+// row with an empty image; an existing row, and any image it holds, keeps everything but its retry
+// time.
 func deferLogoImage(ctx context.Context, system System[Principal], domain string, now, retryAt time.Time) error {
 	_, err := system.LogoImages.Upsert(ctx, LogoImages.ByDomain.Value(domain),
 		LogoImages.Create(
@@ -213,6 +248,11 @@ const (
 	logoFailureRetryDelay  = 15 * time.Minute
 )
 
+// refreshPayeeLogoImages refreshes the logos of the websites of the user's payees. The domains with no
+// stored row, or whose retry time has passed, are due; at most 20 of them are refreshed per run. A
+// failed domain is deferred for 15 minutes and the failures are returned together, except that a
+// rejected provider key ends the run at once. The boolean is true when due domains remain for a later
+// run.
 func refreshPayeeLogoImages(ctx context.Context, system System[Principal], deps Dependencies, client *logodev.Client, userID golem.UUID) (bool, error) {
 	now := deps.Now()
 	domains, err := payeeDomains(ctx, system, userID)
@@ -247,6 +287,7 @@ func refreshPayeeLogoImages(ctx context.Context, system System[Principal], deps 
 	return len(due) > payeeLogoFetchesPerRun, errors.Join(failures...)
 }
 
+// payeeDomains returns the user's payee websites, without blanks or duplicates, sorted.
 func payeeDomains(ctx context.Context, system System[Principal], userID golem.UUID) ([]string, error) {
 	identities, err := payeeIdentitiesOf(ctx, system.PayeeIdentities, userID, nil)
 	if err != nil {

@@ -18,6 +18,8 @@ const (
 	maxCountedBankConnections = 500
 )
 
+// validatedBankSearch trims the search text and refuses it with INVALID_SEARCH when it is longer than
+// 80 characters. It returns the text in searchable form, or an empty text when no search was given.
 func validatedBankSearch(input golem.InputValue[string]) (string, error) {
 	search, _ := input.Get()
 	search = strings.TrimSpace(search)
@@ -27,10 +29,13 @@ func validatedBankSearch(input golem.InputValue[string]) (string, error) {
 	return searchableBankText(search), nil
 }
 
+// bankNameMatches reports whether a bank name contains search, which must already be in searchable
+// form. An empty search matches every name.
 func bankNameMatches(name, search string) bool {
 	return search == "" || strings.Contains(searchableBankText(name), search)
 }
 
+// searchableBankText lower-cases text and removes accents, so a search ignores case and diacritics.
 func searchableBankText(text string) string {
 	return strings.ToLower(strings.Map(withoutMarks, norm.NFD.String(text)))
 }
@@ -42,6 +47,11 @@ func withoutMarks(character rune) rune {
 	return character
 }
 
+// preferredBankCountry picks the country to list banks for first, from the offered country codes. It
+// counts the caller's bank connections, reading at most 500, by country among the offered ones and
+// returns the country with the most; a tie goes to the code that sorts first. With no connection in an
+// offered country it returns the first offered code, and with none offered an empty text. It fails on
+// a storage error or a missing column.
 func preferredBankCountry(ctx context.Context, caller *Caller[Principal], offered []string) (string, error) {
 	if len(offered) == 0 {
 		return "", nil

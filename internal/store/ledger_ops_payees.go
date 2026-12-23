@@ -10,22 +10,28 @@ import (
 	"github.com/eleven-am/nabu/internal/merchants"
 )
 
+// payeeRuleReader is the read access to payee rules, satisfied by a transaction or a caller's table.
 type payeeRuleReader interface {
 	FindMany(ctx context.Context, options ...golem.ReadOption[PayeeRule]) ([]golem.Row[PayeeRule], error)
 }
 
+// payeeRuleWriter adds the writes that aliasing needs to payeeRuleReader.
 type payeeRuleWriter interface {
 	payeeRuleReader
 	Upsert(ctx context.Context, target golem.MutationTarget[PayeeRule], create PayeeRuleCreateInput, update PayeeRuleUpdateInput, projection ...golem.Projection[PayeeRule]) (golem.Row[PayeeRule], error)
 	UpdateMany(ctx context.Context, where golem.Predicate[PayeeRule], input PayeeRuleUpdateManyInput) (int64, error)
 }
 
+// payeeRuleState is what the ledger needs of a payee rule: the key it aliases to, who set that alias,
+// and its category.
 type payeeRuleState struct {
 	sameAs   golem.Null[string]
 	source   AliasSource
 	category golem.Null[golem.UUID]
 }
 
+// payeeRuleStates reads the user's payee rules, or only those of the given keys, indexed by payee key.
+// It fails on a storage error or a missing column.
 func payeeRuleStates(ctx context.Context, rules payeeRuleReader, userID golem.UUID, keys ...string) (map[string]payeeRuleState, error) {
 	predicate := PayeeRules.UserID.Eq(userID)
 	if len(keys) > 0 {
@@ -53,6 +59,8 @@ func payeeRuleStates(ctx context.Context, rules payeeRuleReader, userID golem.UU
 	return states, nil
 }
 
+// payeeResolverOf builds the alias resolver of the ledger package from rule states, using only their
+// aliases.
 func payeeResolverOf(states map[string]payeeRuleState) ledger.PayeeRules {
 	rules := make(ledger.PayeeRules, len(states))
 	for key, state := range states {
@@ -61,6 +69,8 @@ func payeeResolverOf(states map[string]payeeRuleState) ledger.PayeeRules {
 	return rules
 }
 
+// resolvedPayeeKey follows the user's alias rules from key to the payee it ultimately stands for. It
+// returns an empty key unchanged and otherwise reads all of the user's rules.
 func resolvedPayeeKey(ctx context.Context, rules payeeRuleReader, userID golem.UUID, key string) (string, error) {
 	if key == "" {
 		return "", nil
@@ -72,6 +82,8 @@ func resolvedPayeeKey(ctx context.Context, rules payeeRuleReader, userID golem.U
 	return payeeResolverOf(states).Resolve(key), nil
 }
 
+// aliasesInto returns the user's rules that alias, directly or through other rules, into any of keys,
+// each once and without the keys themselves. It reads outward from the keys one level at a time.
 func aliasesInto(ctx context.Context, rules payeeRuleReader, userID golem.UUID, keys []string) ([]ledger.PayeeRule, error) {
 	seen := make(map[string]bool, len(keys))
 	for _, key := range keys {
@@ -103,6 +115,11 @@ func aliasesInto(ctx context.Context, rules payeeRuleReader, userID golem.UUID, 
 	return aliases, nil
 }
 
+// aliasPayee makes key an alias of target with the given source. Its rule is created or updated. When
+// the alias is a user's choice, key had a category and target has none, the category moves to target's
+// rule. Rules that alias to key are re-pointed to target: all of them for a user alias, and only those
+// not set by a user otherwise. An alias of a key to itself changes nothing else. It writes through
+// rules, so callers pass a transaction.
 func aliasPayee(ctx context.Context, rules payeeRuleWriter, userID golem.UUID, key, target string, source AliasSource) error {
 	states, err := payeeRuleStates(ctx, rules, userID, key, target)
 	if err != nil {
@@ -131,6 +148,12 @@ func aliasPayee(ctx context.Context, rules payeeRuleWriter, userID golem.UUID, k
 	return err
 }
 
+// mergePayeesByWebsite aliases payees that share a website to one payee, in one transaction retried on
+// payee conflicts. It collects each payee's name, payment count, first date, websites, processor and
+// provider merchant, and asks merchants.SharedWebsiteMerges which should merge. A merge is written as
+// an alias with the website source unless the payee already has that alias. A payee still aliased
+// through a website merge that is no longer proposed lapses (lapseWebsiteMerges). It returns the
+// number of rules written or lapsed.
 func mergePayeesByWebsite(ctx context.Context, system System[Principal], userID golem.UUID) (int, error) {
 	var written int
 	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -187,6 +210,9 @@ func mergePayeesByWebsite(ctx context.Context, system System[Principal], userID 
 	return written, err
 }
 
+// lapseWebsiteMerges ends the website aliases of the lapsed keys. A lapsed payee without a category of
+// its own takes the category of the payee it was aliased to. Then the alias is cleared and its source
+// set to none.
 func lapseWebsiteMerges(ctx context.Context, rules payeeRuleWriter, userID golem.UUID, lapsed []string, states map[string]payeeRuleState) error {
 	for _, key := range lapsed {
 		inherited := states[states[key].sameAs.Value].category
@@ -204,11 +230,14 @@ func lapseWebsiteMerges(ctx context.Context, rules payeeRuleWriter, userID golem
 	return err
 }
 
+// payeeActivity is how often a payee appears in the ledger and the date of its first payment.
 type payeeActivity struct {
 	firstSeen time.Time
 	payments  int
 }
 
+// payeeActivityOf counts each keyed payee's payments and finds its earliest effective date over the
+// user's ledger records. It only reads.
 func payeeActivityOf(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) (map[string]payeeActivity, error) {
 	activity := map[string]payeeActivity{}
 	err := forEachLedgerRecord(ctx, tx.Records, userID, func(loaded loadedRecord) {
@@ -226,6 +255,8 @@ func payeeActivityOf(ctx context.Context, tx *SystemTx[Principal], userID golem.
 	return activity, err
 }
 
+// mergePayeesAndRegroup merges payees by website and then regroups the ledger with the given handling
+// of payee key changes. The number of website merges is not returned; the regroup result is.
 func mergePayeesAndRegroup(ctx context.Context, system System[Principal], userID golem.UUID, keyChanges payeeKeyChanges) (LedgerRegroup, error) {
 	if _, err := mergePayeesByWebsite(ctx, system, userID); err != nil {
 		return LedgerRegroup{}, err

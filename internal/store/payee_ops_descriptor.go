@@ -20,6 +20,12 @@ const (
 	descriptorRequestsPerRun = 5
 )
 
+// identifyWithDescriptor asks the descriptor provider to identify the user's business payees whose
+// statement text can be looked up. It does nothing when the provider has no key configured or nothing
+// is due. A run makes at most 5 requests of at most 20 payees and saves each answer before the next
+// request. It stops at the first failure, or at a request the provider answered in part, and returns
+// the progress made. The run is identified when any payee was answered and pending when due payees
+// remain.
 func identifyWithDescriptor(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID, payees businessPayees) (providerRun, error) {
 	client, configured, err := openDescriptorClient(ctx, system, deps)
 	if err != nil || !configured {
@@ -47,6 +53,10 @@ func identifyWithDescriptor(ctx context.Context, system System[Principal], deps 
 	return run, nil
 }
 
+// askDescriptor sends one request for payees, with each statement text and the country of its account,
+// and saves the outcomes of the payees the provider took. When the request fails, the payees it may
+// have charged for are marked as checked and the failure is returned. It returns the number of payees
+// the provider took.
 func askDescriptor(ctx context.Context, system System[Principal], client *descriptorapi.Client, userID golem.UUID, payees businessPayees, now time.Time) (int, error) {
 	lookups, err := descriptorLookups(ctx, system, userID, payees)
 	if err != nil {
@@ -62,6 +72,8 @@ func askDescriptor(ctx context.Context, system System[Principal], client *descri
 	return answered.Submitted, saveDescriptorOutcomes(ctx, system, userID, payees[:answered.Submitted], answered.Results, now)
 }
 
+// markPossiblyCharged records that the payees named by the bank were checked, with no answer, after a
+// failed request, so they wait out the recheck delay rather than being asked again at once.
 func markPossiblyCharged(ctx context.Context, system System[Principal], userID golem.UUID, payees businessPayees, now time.Time) error {
 	namedByBank := slices.DeleteFunc(slices.Clone(payees), func(payee businessPayee) bool {
 		return payee.identity.nameSource == PayeeNamedByDescriptor
@@ -72,6 +84,8 @@ func markPossiblyCharged(ctx context.Context, system System[Principal], userID g
 	return saveDescriptorOutcomes(ctx, system, userID, namedByBank, nil, now)
 }
 
+// descriptorDuePayees returns the payees that have an identity, whose statement text can be looked up
+// and that are waiting for an answer.
 func descriptorDuePayees(ctx context.Context, system System[Principal], userID golem.UUID, payees businessPayees, now time.Time) (businessPayees, error) {
 	identified, err := payees.identified(ctx, system, userID)
 	if err != nil {
@@ -86,6 +100,10 @@ func descriptorDuePayees(ctx context.Context, system System[Principal], userID g
 	return due, nil
 }
 
+// awaitsDescriptor reports whether the payee should be sent to the provider at now. A payee never
+// checked is. One whose name was not chosen by the bank is not. Otherwise it is when its stored claim
+// still holds for the bank's name and statement text, or when 90 days have passed since its last
+// check.
 func (payee businessPayee) awaitsDescriptor(now time.Time) bool {
 	identity := payee.identity
 	switch {
@@ -97,6 +115,8 @@ func (payee businessPayee) awaitsDescriptor(now time.Time) bool {
 	return identity.storedClaim().holds(payee.bankName, payee.descriptor) || checkDue(identity.descriptorCheckedAt, now, descriptorRecheckDelay)
 }
 
+// descriptorLookups builds the provider's lookups for payees: each statement text with the country of
+// the payee's account.
 func descriptorLookups(ctx context.Context, system System[Principal], userID golem.UUID, payees businessPayees) ([]descriptorapi.Lookup, error) {
 	accountIDs := make([]golem.UUID, len(payees))
 	for i, payee := range payees {
@@ -113,6 +133,9 @@ func descriptorLookups(ctx context.Context, system System[Principal], userID gol
 	return lookups, nil
 }
 
+// saveDescriptorOutcomes saves the provider's results for payees in one transaction retried on payee
+// conflicts. Results are matched to payees by position, and a payee beyond the results gets an empty
+// one.
 func saveDescriptorOutcomes(ctx context.Context, system System[Principal], userID golem.UUID, payees businessPayees, results []descriptorapi.Result, now time.Time) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		for i, payee := range payees {
@@ -128,6 +151,11 @@ func saveDescriptorOutcomes(ctx context.Context, system System[Principal], userI
 	}, golem.RetryConflicts(payeeConflictRetries))
 }
 
+// saveDescriptorOutcome records the provider's result for one payee. It sets the check time and the
+// stored answer; an empty answer for a payee named by the bank clears what was stored.
+// When the claim is accepted the payee takes the provider's name and category fields, and the
+// provider's website unless the user entered one. When it is not, a payee already named by the
+// provider is left as it is if the provider gave no answer, and otherwise reverts to the bank's name.
 func saveDescriptorOutcome(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, payee businessPayee, result descriptorapi.Result, now time.Time) error {
 	identity := PayeeIdentities.UserID_PayeeKey.Value(userID, payee.key)
 	answer := descriptorAnswer(result)
@@ -160,6 +188,9 @@ func saveDescriptorOutcome(ctx context.Context, tx *SystemTx[Principal], userID 
 	return err
 }
 
+// revertToBankName makes the payee show the bank's name again: the display name and its source are
+// reset, the provider's category fields are cleared and a website found by the descriptor is
+// forgotten.
 func revertToBankName(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, key, bankName string) error {
 	_, err := tx.PayeeIdentities.UpdateMany(ctx, ownPayee(userID, key), PayeeIdentities.UpdateMany(
 		PayeeIdentities.DisplayName.Set(bankName), PayeeIdentities.NameSource.Set(PayeeNamedByBank),
@@ -172,15 +203,20 @@ func revertToBankName(ctx context.Context, tx *SystemTx[Principal], userID golem
 	return err
 }
 
+// forgetWebsites clears the website of the payees matching the predicate whose website came from one
+// of sources, and returns how many it cleared.
 func forgetWebsites(ctx context.Context, tx *SystemTx[Principal], payees golem.Predicate[PayeeIdentity], sources ...PayeeDomainSource) (int64, error) {
 	return tx.PayeeIdentities.UpdateMany(ctx, payees.And(PayeeIdentities.DomainSource.In(sources...)),
 		PayeeIdentities.UpdateMany(PayeeIdentities.Domain.Set(""), PayeeIdentities.DomainSource.Set(PayeeDomainNone)))
 }
 
+// ownPayee matches the payee key of the user, compared with the default comparison.
 func ownPayee(userID golem.UUID, key string) golem.Predicate[PayeeIdentity] {
 	return PayeeIdentities.UserID.Eq(userID).And(PayeeIdentities.PayeeKey.Compare(golem.DefaultComparison()).Eq(key))
 }
 
+// providerKeyRejected reports whether a provider refused the API key: an unauthorised or forbidden
+// answer from the descriptor provider or a rejected key from the logo provider.
 func providerKeyRejected(err error) bool {
 	var descriptorFailure *descriptorapi.HTTPError
 	if errors.As(err, &descriptorFailure) {
@@ -190,6 +226,8 @@ func providerKeyRejected(err error) bool {
 	return errors.As(err, &logoFailure) && logoFailure.KeyRejected()
 }
 
+// classifyDescriptorError makes a client error from the descriptor provider terminal, so it is not
+// retried, except for too many requests and a request timeout. Any other error is returned unchanged.
 func classifyDescriptorError(err error) error {
 	var failure *descriptorapi.HTTPError
 	if errors.As(err, &failure) && failure.Status >= 400 && failure.Status < 500 && failure.Status != http.StatusTooManyRequests && failure.Status != http.StatusRequestTimeout {
@@ -198,6 +236,8 @@ func classifyDescriptorError(err error) error {
 	return err
 }
 
+// openDescriptorClient builds the descriptor client from the key sealed in the descriptor settings. It
+// returns no client and false when there are no settings or no key is configured.
 func openDescriptorClient(ctx context.Context, system System[Principal], deps Dependencies) (*descriptorapi.Client, bool, error) {
 	row, found, err := system.DescriptorSettingses.FindFirst(ctx, DescriptorSettingses.Select(DescriptorSettingses.SealedAPIKey))
 	if err != nil || !found {
@@ -214,6 +254,8 @@ func openDescriptorClient(ctx context.Context, system System[Principal], deps De
 	return descriptorapi.New(deps.Descriptor, key), true, nil
 }
 
+// accountCountries returns the country of the bank connection of each of the user's accounts, indexed
+// by account ID. It returns nothing when there are no accounts.
 func accountCountries(ctx context.Context, system System[Principal], userID golem.UUID, accountIDs []golem.UUID) (map[golem.UUID]string, error) {
 	if len(accountIDs) == 0 {
 		return nil, nil
@@ -262,10 +304,14 @@ func accountCountries(ctx context.Context, system System[Principal], userID gole
 	return countries, nil
 }
 
+// unanswered reports whether the provider returned neither a descriptor nor an error for a lookup.
 func unanswered(result descriptorapi.Result) bool {
 	return result.Descriptor == "" && result.Error == nil
 }
 
+// descriptorAnswer returns the updates that store the provider's answer for a payee: normalised text,
+// kind, processor, verification, confidence, merchant name and website. It returns nothing for an
+// unanswered lookup.
 func descriptorAnswer(result descriptorapi.Result) []golem.UpdateValue[PayeeIdentity] {
 	if unanswered(result) {
 		return nil
@@ -288,6 +334,7 @@ func descriptorAnswer(result descriptorapi.Result) []golem.UpdateValue[PayeeIden
 	return append(answer, nullableText(PayeeIdentities.DescriptorName, merchant.Name), nullableText(PayeeIdentities.DescriptorWebsite, merchant.Website))
 }
 
+// forgottenDescriptorAnswer returns the updates that clear the stored provider answer.
 func forgottenDescriptorAnswer() []golem.UpdateValue[PayeeIdentity] {
 	return []golem.UpdateValue[PayeeIdentity]{
 		PayeeIdentities.DescriptorNormalized.Null(), PayeeIdentities.DescriptorKind.Null(), PayeeIdentities.DescriptorProcessor.Null(),
@@ -296,11 +343,13 @@ func forgottenDescriptorAnswer() []golem.UpdateValue[PayeeIdentity] {
 	}
 }
 
+// nullableTextField is a text field that can be set or cleared.
 type nullableTextField interface {
 	Set(string) golem.UpdateManyValue[PayeeIdentity]
 	Null() golem.UpdateManyValue[PayeeIdentity]
 }
 
+// nullableText returns the update that sets the field to value, or clears it when value is empty.
 func nullableText(field nullableTextField, value string) golem.UpdateValue[PayeeIdentity] {
 	if value == "" {
 		return field.Null()
