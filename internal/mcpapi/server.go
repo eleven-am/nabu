@@ -2,15 +2,18 @@
 // through which an MCP client reads and manages the finances of the signed-in user.
 //
 // NewHandler returns the streamable-HTTP handler. It is stateless: every request
-// builds a fresh tool server for the principal that the OAuth token on the request
-// identifies, and refuses requests that carry no principal. Each tool runs through
+// builds a fresh tool server for the principal that the verified credential on the
+// request identifies (an OAuth token in built-in mode, the proxy's assertion in
+// proxy mode, the identity provider's access token in OIDC mode), and refuses requests
+// that carry no principal. Each tool runs through
 // the store with a caller bound to that principal, so the store's own access rules
 // apply to every call.
 //
 // Tools are grouped by file: accounts and bank connections, transactions,
 // categories, recurring charges, payees, insights, bank sync, invites, documents
-// and tabs. A tool declared read-only is annotated as such for the client; a write
-// tool needs a credential with read_write scope.
+// and tabs. A tool not marked write is annotated read-only for the client. The
+// package does not check scope itself: the store refuses a write by a credential
+// of read scope, and the package only turns that refusal into a clear message.
 //
 // Failures reach the client as plain messages: validation, not-found, conflict and
 // limit errors keep their meaning with field names rewritten to the tool's
@@ -53,7 +56,8 @@ type server struct {
 
 // NewHandler returns the http.Handler of the MCP endpoint. It is stateless and
 // builds a tool server per request for the principal carried by the request's
-// verified OAuth token; a request without a usable principal gets no server and is
+// verified token (see the package comment for what that is in each mode); a request
+// without a usable principal gets no server and is
 // refused. It does not verify the token itself: the bearer-token middleware in
 // front of it must have done so.
 func NewHandler(app *store.App[store.Principal], log *slog.Logger) http.Handler {

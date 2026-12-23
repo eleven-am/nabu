@@ -60,8 +60,9 @@ func (h *host) logoRoutes() []Route {
 }
 
 // viewerOnly guards a handler for the signed-in browser user: a same-origin fetch
-// is accepted as the application's own origin, a JWT credential is required, and
-// anonymous requests get 401.
+// is accepted as the application's own origin and anonymous requests get 401. In
+// built-in mode the credential must be a JWT; proxy mode authenticates by the
+// proxy assertion, and OIDC mode accepts JWT only.
 func (h *host) viewerOnly(next http.Handler) http.Handler {
 	return h.assumeOwnOriginForSameOriginFetch(h.authenticated(store.CredentialJWT)(rejectAnonymous(next)))
 }

@@ -12,7 +12,8 @@ import (
 // documentURIPrefix starts the URI given to each generated document resource.
 const documentURIPrefix = "nabu://documents/"
 
-// documentOutput describes a generated document; the content itself travels as an embedded resource.
+// documentOutput describes a generated document; the content itself travels as an
+// embedded resource.
 type documentOutput struct {
 	Filename  string `json:"filename"`
 	MIMEType  string `json:"mime_type"`

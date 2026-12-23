@@ -41,7 +41,8 @@ type recurringChargesOutput struct {
 	Charges []recurringChargeView `json:"charges"`
 }
 
-// markRecurringInput names a purchase transaction and the frequency, and optionally the pricing, of its recurring charge.
+// markRecurringInput names a purchase transaction and the frequency, and optionally
+// the pricing, of its recurring charge.
 type markRecurringInput struct {
 	EventID   string `json:"event_id" jsonschema:"the event_id of a purchase transaction, from list_transactions"`
 	Frequency string `json:"frequency" jsonschema:"monthly, quarterly or yearly"`

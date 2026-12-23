@@ -57,8 +57,11 @@ const (
 )
 
 // Route is an extra route mounted on the host: a ServeMux pattern, its handler,
-// the Bucket that throttles it, and whether it requires a signed-in browser
-// session (a JWT credential presented from the application's own origin).
+// the Bucket that throttles it, and whether Session applies: when set, the
+// request must come from the application's own origin and goes through
+// authentication with a JWT credential, which attaches the principal. A request
+// with no credential still reaches the handler as anonymous, so the handler
+// itself must refuse what an anonymous caller may not do.
 type Route struct {
 	Pattern string
 	Handler http.Handler
@@ -121,7 +124,8 @@ type host struct {
 }
 
 // New builds the root handler. It mounts GraphQL (POST and GET, behind
-// authentication that accepts JWT and API-key credentials), the session routes in
+// authentication that, in built-in mode, accepts JWT and API-key credentials; proxy
+// mode uses the proxy assertion and OIDC mode JWT only), the session routes in
 // built-in mode, the OIDC routes in OIDC mode, the bank callback, GET /healthz,
 // the MCP endpoint with its protected-resource metadata, logo and document
 // routes, the configured OAuth routes (built-in mode only) and, when a UI handler
@@ -180,8 +184,9 @@ func New(cfg Config) http.Handler {
 // mountMCP mounts the MCP endpoint and its protected-resource metadata. Built-in
 // mode requires a bearer token checked by the configured verifier; proxy mode
 // checks the proxy assertion, supplying a placeholder bearer value so the
-// bearer middleware runs; OIDC mode uses the browser-session authentication.
-// Unauthenticated requests receive a pointer to the metadata document.
+// bearer middleware runs; OIDC mode verifies the identity provider's access token
+// and maps it to an existing user (see oidcMCPAuthenticated). Unauthenticated
+// requests receive a pointer to the metadata document.
 func (h *host) mountMCP(mux *http.ServeMux, cfg Config) {
 	metadataURL := h.mountProtectedResourceMetadata(mux)
 	verifier, guard := cfg.MCPVerifier, func(next http.Handler) http.Handler { return next }
@@ -236,9 +241,10 @@ func principalCapFor(cfg Config) time.Duration {
 	return maxPrincipalWindow
 }
 
-// routeHandler wraps a Route's handler: a session route first requires the
-// application's own origin and a JWT credential, then the route's rate limiter
-// applies before any of that.
+// routeHandler wraps a Route's handler. A request first passes the route's rate
+// limiter; for a Session route it then must come from the application's own
+// origin, and is authenticated with a JWT credential (a request with no credential
+// continues as anonymous, and a rejected one gets 401); finally the handler runs.
 func (h *host) routeHandler(route Route) http.Handler {
 	handler := route.Handler
 	if route.Session {

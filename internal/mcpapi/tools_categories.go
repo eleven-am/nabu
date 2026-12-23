@@ -54,7 +54,8 @@ type assignCategoryInput struct {
 	EventID    string `json:"event_id,omitempty" jsonschema:"assign to this one transaction only, by its event_id from list_transactions; give either payee or event_id"`
 }
 
-// resetCategoryInput names the target (a payee or one transaction) whose automatic categorisation is restored.
+// resetCategoryInput names the target (a payee or one transaction) whose automatic
+// categorisation is restored.
 type resetCategoryInput struct {
 	Payee   string `json:"payee,omitempty" jsonschema:"restore automatic categorisation for this payee (its name or payee key); give either payee or event_id"`
 	EventID string `json:"event_id,omitempty" jsonschema:"restore automatic categorisation for this one transaction, by its event_id from list_transactions; give either payee or event_id"`

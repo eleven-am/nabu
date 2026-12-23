@@ -135,7 +135,8 @@ func syncRunColumns() []golem.Selection[store.SyncRun] {
 	}
 }
 
-// syncRunViewOf converts a run row to a view; start, finish and error code are set only when present.
+// syncRunViewOf converts a run row to a view; start, finish and error code are set
+// only when present.
 func syncRunViewOf(row golem.Row[store.SyncRun]) (syncRunView, error) {
 	reader := readerOf(row)
 	view := syncRunView{

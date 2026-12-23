@@ -137,8 +137,10 @@ func redirectWithOIDCError(w http.ResponseWriter, r *http.Request, code string) 
 
 // oidcMCPAuthenticated returns the MCP middleware of OIDC mode. It verifies the
 // provider's access token on the request and signs a known identity in for the MCP
-// surface; an identity that never signed in through the browser gets 403, other
-// failures get the bearer middleware's 401 with a pointer to the metadata.
+// surface; an identity that never signed in through the browser gets 403. A
+// missing, invalid or rejected token gets the bearer middleware's 401 with a
+// pointer to the metadata; when verification is unavailable the error is not an
+// invalid-token error and the SDK middleware answers 500.
 func (h *host) oidcMCPAuthenticated(metadataURL string) func(http.Handler) http.Handler {
 	options := &auth.RequireBearerTokenOptions{ResourceMetadataURL: metadataURL}
 	return func(next http.Handler) http.Handler {

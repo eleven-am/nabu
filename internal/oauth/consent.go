@@ -111,9 +111,12 @@ func consentClientOf(client store.OAuthClientInfo) consentClient {
 	return consentClient{Name: client.Name, Kind: clientKindDynamic}
 }
 
-// decideConsent handles POST /oauth/consent. The route requires a signed-in
-// browser session from the application's own origin. The body must be JSON with
-// an "approve" or "deny" decision; anything else is 400 invalid_decision.
+// decideConsent handles POST /oauth/consent. The route requires the application's
+// own origin and runs browser-session authentication, but an unauthenticated
+// request still reaches this handler. The body must be JSON with an "approve" or
+// "deny" decision; anything else is 400 invalid_decision. Approval requires an
+// authenticated user (401 signin_required otherwise); denial requires no sign-in,
+// so any own-origin request holding the pending request's handle can deny it.
 func (s *Server) decideConsent(w http.ResponseWriter, r *http.Request) {
 	decision, ok := readConsentDecision(w, r)
 	if !ok {

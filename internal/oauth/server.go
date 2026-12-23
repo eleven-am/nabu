@@ -12,9 +12,11 @@
 //     redirect URI, the PKCE challenge, scope and resource, stores a pending
 //     request and redirects the browser to the UI's consent page.
 //   - consent: the UI reads the pending request (GET /oauth/consent/request) and
-//     posts the user's decision (POST /oauth/consent, which requires a signed-in
-//     browser session). Approval redirects back to the client with a single-use
-//     code; denial redirects with access_denied.
+//     posts the user's decision (POST /oauth/consent, which must come from the
+//     application's own origin). Approval needs a signed-in user, checked by the
+//     handler, and redirects back to the client with a single-use code; denial
+//     needs no sign-in, only the pending request's handle, and redirects with
+//     access_denied.
 //   - token: POST /oauth/token exchanges the code (with the PKCE verifier) or a
 //     refresh token for tokens; POST /oauth/revoke revokes a token.
 //
@@ -84,7 +86,9 @@ func New(config Config) (*Server, error) {
 // Routes returns the OAuth routes for the host to mount, each with the rate
 // limit bucket that guards it: metadata (GET and OPTIONS), registration,
 // authorize, consent request, token and revoke on their own limits, and the consent
-// decision on the login limit and only for signed-in browser sessions.
+// decision on the login limit, which must come from the application's own origin
+// and passes through browser-session authentication that lets unauthenticated
+// requests continue anonymously (the handler decides what that allows).
 func (s *Server) Routes() []Route {
 	return []Route{
 		{Pattern: "GET " + metadataPath, Handler: http.HandlerFunc(s.metadata)},

@@ -37,7 +37,8 @@ type categoryTotalView struct {
 	Count    int32  `json:"count"`
 }
 
-// monthlySummaryOutput is the summary of one month: totals per direction and currency, and money out per category.
+// monthlySummaryOutput is the summary of one month: totals per direction and currency,
+// and money out per category.
 type monthlySummaryOutput struct {
 	Year       int32               `json:"year"`
 	Month      int32               `json:"month"`
