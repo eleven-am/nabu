@@ -6,6 +6,10 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
+// LoadRecurringSeriesLogos is the batch loader for a recurring series' merchant logo: for
+// each series ID it returns a reference to the logo image of the series' payee, or nil when
+// the payee has no website or no image was found. Every requested ID has an entry. It reads
+// as the System and returns ErrSystemNotBound when none is bound. The args are unused.
 func LoadRecurringSeriesLogos(ctx context.Context, seriesIDs []golem.UUID, _ LogoFieldArgs) (map[golem.UUID]*MerchantLogoRef, error) {
 	refs := noLogoRefs(seriesIDs)
 	if len(seriesIDs) == 0 {
@@ -74,6 +78,10 @@ func foundLogoDomains(ctx context.Context, system System[Principal], domains []s
 	return found, nil
 }
 
+// LoadEventLogos is the batch loader for an event's merchant logo: for each event ID it
+// returns a reference to the logo image of the event's payee, or nil when there is none.
+// Every requested ID has an entry. It reads as the System and returns ErrSystemNotBound
+// when none is bound. The args are unused.
 func LoadEventLogos(ctx context.Context, eventIDs []golem.UUID, _ LogoFieldArgs) (map[golem.UUID]*MerchantLogoRef, error) {
 	refs := noLogoRefs(eventIDs)
 	if len(eventIDs) == 0 {

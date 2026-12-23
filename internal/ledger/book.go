@@ -205,6 +205,7 @@ func daysApart(a, b time.Time) int {
 	return days
 }
 
+// PaymentMethod returns how the record was paid, reading the bank's own code and wording and treating an unclassified debit on a card account as a card payment.
 func PaymentMethod(account Account, record Record) Method {
 	return paymentMethod(account, record, Meaning(account.Bank, record.BankCode, record.Remittance))
 }
@@ -214,4 +215,9 @@ func paymentMethod(account Account, record Record, meaning LineMeaning) Method {
 		return CardMethod
 	}
 	return meaning.Method
+}
+
+func (book *book) sameConnection(i, j int) bool {
+	a, b := book.accounts[book.records[i].AccountID], book.accounts[book.records[j].AccountID]
+	return a.ID == b.ID || (a.ConnectionID != "" && a.ConnectionID == b.ConnectionID)
 }

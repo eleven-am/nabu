@@ -40,6 +40,10 @@ func seriesIDsOf(seriesOf map[golem.UUID]golem.UUID) []golem.UUID {
 	return ids
 }
 
+// LoadAlertNames is the batch loader for an alert's display name: for each alert ID it
+// returns the name of the recurring series the alert is about, or an empty string for an
+// alert without a series, such as an invite-locked alert. It reads as the System and
+// returns ErrSystemNotBound when no system is bound. The args are unused.
 func LoadAlertNames(ctx context.Context, alertIDs []golem.UUID, _ RecurringSeriesFieldArgs) (map[golem.UUID]string, error) {
 	seriesOf, err := alertSeriesIDs(ctx, alertIDs)
 	if err != nil {
@@ -56,6 +60,9 @@ func LoadAlertNames(ctx context.Context, alertIDs []golem.UUID, _ RecurringSerie
 	return byAlert, nil
 }
 
+// LoadAlertLogos is the batch loader for an alert's merchant logo: for each alert ID it
+// returns the logo of the recurring series the alert is about, or nil when the alert has
+// none. It reads as the System and returns ErrSystemNotBound when no system is bound.
 func LoadAlertLogos(ctx context.Context, alertIDs []golem.UUID, args LogoFieldArgs) (map[golem.UUID]*MerchantLogoRef, error) {
 	seriesOf, err := alertSeriesIDs(ctx, alertIDs)
 	if err != nil {

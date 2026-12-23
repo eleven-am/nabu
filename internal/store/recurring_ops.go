@@ -21,6 +21,14 @@ var (
 	refuseNotBooked    = refusal{"NOT_BOOKED", markRecurringOperation, "eventId", "a pending payment cannot be marked as recurring until it is booked"}.err
 )
 
+// MarkRecurring marks the purchase args.EventID as a recurring payment of the calling
+// user, with args.Frequency and optionally args.Pricing, and returns the recurring series it
+// now belongs to. The marked series replaces or revives an overlapping series, and
+// recurring series are then recomputed. An event that is not a counted purchase is refused
+// with NOT_A_PURCHASE and one that is not booked with NOT_BOOKED. It needs a read_write
+// credential. Rows written, in one transaction with conflict retries: series rows created,
+// updated or deleted, including by the recompute, and price increase alerts raised or
+// refreshed.
 func MarkRecurring(ctx context.Context, caller *Caller[Principal], args MarkRecurringArgs) (golem.Row[RecurringSeries], error) {
 	if err := requireWritable(ctx, markRecurringOperation); err != nil {
 		return golem.Row[RecurringSeries]{}, err
@@ -99,10 +107,21 @@ func requireMarkablePurchase(ctx context.Context, tx *CallerTx[Principal], event
 	return markingRefusal(row, purchase)
 }
 
+// DismissRecurring hides the recurring series args.SeriesID for the calling user and
+// returns it. Recurring series are then recomputed; a series that the recomputation drops
+// is refused with NO_LONGER_RECURRING. It needs a read_write credential. Rows written, in
+// one transaction: the series status, series rows created, updated or deleted by the
+// recompute, and price increase alerts raised or refreshed.
 func DismissRecurring(ctx context.Context, caller *Caller[Principal], args DismissRecurringArgs) (golem.Row[RecurringSeries], error) {
 	return setSeriesStatus(ctx, caller, dismissRecurringOperation, args.SeriesID, RecurringDismissed)
 }
 
+// RestoreRecurring sets the recurring series args.SeriesID of the calling user to active,
+// whatever its current status, and returns it. Recurring series are then recomputed; a
+// series that the recomputation drops is refused with NO_LONGER_RECURRING. It needs a
+// read_write credential. Rows written, in one transaction: the series status, series rows
+// created, updated or deleted by the recompute, and price increase alerts raised or
+// refreshed.
 func RestoreRecurring(ctx context.Context, caller *Caller[Principal], args RestoreRecurringArgs) (golem.Row[RecurringSeries], error) {
 	return setSeriesStatus(ctx, caller, restoreRecurringOperation, args.SeriesID, RecurringActive)
 }
@@ -133,6 +152,9 @@ func setSeriesStatus(ctx context.Context, caller *Caller[Principal], operation s
 	return changed, err
 }
 
+// NextExpected is the field resolver for the date a recurring series is next expected: its
+// last seen date advanced by its frequency. It returns errIncompleteSeriesRow when the
+// row lacks either column.
 func (RecurringSeries) NextExpected(_ context.Context, row golem.Row[RecurringSeries], _ RecurringSeriesFieldArgs) (golem.Date, error) {
 	return nextExpectedOf(row)
 }
@@ -146,6 +168,9 @@ func nextExpectedOf(row golem.Row[RecurringSeries]) (golem.Date, error) {
 	return recurring.NextExpected(lastSeen, recurring.Frequency(frequency))
 }
 
+// Standing is the field resolver for where a recurring series stands today in the viewer's
+// time zone, derived from its last seen date and frequency. It returns
+// errIncompleteSeriesRow when the row lacks either column.
 func (RecurringSeries) Standing(ctx context.Context, row golem.Row[RecurringSeries], _ RecurringSeriesFieldArgs) (RecurringStanding, error) {
 	schedule, err := seriesScheduleOf(ctx, row)
 	if err != nil {
@@ -154,6 +179,9 @@ func (RecurringSeries) Standing(ctx context.Context, row golem.Row[RecurringSeri
 	return RecurringStanding(recurring.StandingOf(schedule.lastSeen, schedule.frequency, schedule.today)), nil
 }
 
+// Timing is the field resolver for how a recurring series' next payment relates to today in
+// the viewer's time zone, derived from its last seen date and frequency. It returns
+// errIncompleteSeriesRow when the row lacks either column.
 func (RecurringSeries) Timing(ctx context.Context, row golem.Row[RecurringSeries], _ RecurringSeriesFieldArgs) (RecurringTiming, error) {
 	schedule, err := seriesScheduleOf(ctx, row)
 	if err != nil {
@@ -163,6 +191,9 @@ func (RecurringSeries) Timing(ctx context.Context, row golem.Row[RecurringSeries
 	return RecurringTiming(timing), err
 }
 
+// PriceChangeRecent is the field resolver that tells whether the series' price changed
+// recently, judged against today in the viewer's time zone. It is false when the series
+// has no price change.
 func (RecurringSeries) PriceChangeRecent(ctx context.Context, row golem.Row[RecurringSeries], _ RecurringSeriesFieldArgs) (bool, error) {
 	changedOn, changed := golem.Value(row, RecurringSerieses.PriceChangedOn).Get()
 	if !changed {

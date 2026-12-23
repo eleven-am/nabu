@@ -19,15 +19,22 @@ const (
 	categoryTotalsOperation = "categoryTotals"
 )
 
+// FlowBucket is the size of the time bucket totals are split into.
 type FlowBucket string
 
 const (
-	FlowBucketNone  FlowBucket = "none"
-	FlowBucketDay   FlowBucket = "day"
-	FlowBucketWeek  FlowBucket = "week"
+	// FlowBucketNone asks for a single total over the whole period.
+	FlowBucketNone FlowBucket = "none"
+	// FlowBucketDay splits totals by day.
+	FlowBucketDay FlowBucket = "day"
+	// FlowBucketWeek splits totals by week.
+	FlowBucketWeek FlowBucket = "week"
+	// FlowBucketMonth splits totals by month.
 	FlowBucketMonth FlowBucket = "month"
 )
 
+// GolemEnum registers FlowBucket as the GraphQL enum with the values "none", "day", "week"
+// and "month".
 func (FlowBucket) GolemEnum() golem.EnumSpec[FlowBucket] {
 	return golem.DefineEnum(
 		golem.EnumValue(FlowBucketNone, golem.GraphQLValue("none")),
@@ -37,6 +44,11 @@ func (FlowBucket) GolemEnum() golem.EnumSpec[FlowBucket] {
 	)
 }
 
+// FlowTotals returns the calling user's income and spending in args.Currency between
+// args.From and args.To, one total per direction and per bucket of args.By. With an
+// account it covers only that account's events and adds the transfers that moved money
+// into or out of it, marked as transfers. At most 800 groups are read. It only reads,
+// through the Principal caller.
 func FlowTotals(ctx context.Context, caller *Caller[Principal], args FlowTotalsArgs) ([]FlowTotal, error) {
 	period := golem.And(Events.Currency.Eq(args.Currency), Events.Date.GTE(args.From), Events.Date.LTE(args.To))
 	shape := flowShape{operation: flowTotalsOperation, by: args.By, groups: maxFlowGroups}
@@ -79,6 +91,10 @@ func flowTotalsOf(sums []flowSum) []FlowTotal {
 	return totals
 }
 
+// MonthTotals returns the amounts spent and received per month and currency for the events
+// matching the transaction feed filter in args, newest month first. A direction filter
+// leaves the other figure nil. A filter that cannot be built is returned as the error. It
+// only reads, through the Principal caller.
 func MonthTotals(ctx context.Context, caller *Caller[Principal], args TransactionFeedArgs) ([]MonthTotal, error) {
 	filter, err := TransactionFeedFilter(ctx, caller, args)
 	if err != nil {
@@ -153,11 +169,18 @@ func monthTotalsOf(sums []flowSum, shown monthFigures) ([]MonthTotal, error) {
 	return totals, nil
 }
 
+// CategorySpending is a period's spending split by category. Categories is largest first,
+// with a nil category for uncategorised spending. Coverage is the whole percentage of the
+// spending that is categorised, and is nil when there was no spending.
 type CategorySpending struct {
 	Categories []CategoryTotal `golem:"graphql=categories"`
 	Coverage   *int32          `golem:"graphql=coverage"`
 }
 
+// CategoryTotals returns the calling user's spending in args.Currency between args.From
+// and args.To per category, largest first, and the percentage of spending that is
+// categorised. A category that is not readable is an error. It only reads, through the
+// Principal caller.
 func CategoryTotals(ctx context.Context, caller *Caller[Principal], args CategoryTotalsArgs) (CategorySpending, error) {
 	period := golem.And(Events.Currency.Eq(args.Currency), Events.Date.GTE(args.From), Events.Date.LTE(args.To))
 	spent, err := spendingSums(ctx, caller, period, flowShape{operation: categoryTotalsOperation, by: FlowBucketNone, byCategory: true, groups: maxFlowGroups})
@@ -245,10 +268,14 @@ func ratOf(amount golem.Decimal) (*big.Rat, error) {
 	return rat, nil
 }
 
+// WatchOwnCategoryTotalEvents is the live-query scope for CategoryTotals' events: all of
+// the actor's events. It never fails.
 func WatchOwnCategoryTotalEvents(_ context.Context, actor Actor, _ CategoryTotalsArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnCategoryTotalCategories is the live-query scope for CategoryTotals' categories:
+// all of the actor's categories. It never fails.
 func WatchOwnCategoryTotalCategories(_ context.Context, actor Actor, _ CategoryTotalsArgs) (golem.Predicate[Category], error) {
 	return Categories.UserID.Eq(actor.UserID), nil
 }
@@ -279,10 +306,14 @@ func bucketOf(group golem.GroupRow[Event], by FlowBucket) (golem.Date, bool) {
 	return golem.Date{}, false
 }
 
+// WatchOwnFlowEvents is the live-query scope for FlowTotals' events: all of the actor's
+// events. It never fails.
 func WatchOwnFlowEvents(_ context.Context, actor Actor, _ FlowTotalsArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnFlowRecords is the live-query scope for FlowTotals' records: all of the actor's
+// records. It never fails.
 func WatchOwnFlowRecords(_ context.Context, actor Actor, _ FlowTotalsArgs) (golem.Predicate[Record], error) {
 	return Records.UserID.Eq(actor.UserID), nil
 }

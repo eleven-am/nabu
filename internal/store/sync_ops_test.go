@@ -1321,6 +1321,40 @@ func TestAPendingLineOlderThanTheRequestedWindowIsNotRetiredWhenTheBankOmitsIt(t
 	}
 }
 
+func TestAVanishedPendingLineIsRetiredWhenOnlyABookedLineOfTheFetchIsUnreadable(t *testing.T) {
+	env := newSyncEnv(t)
+	env.StartWorker(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	booked := bookedOn(syncEntry("booked", "5.00", "DBIT", "Shop"), "2026-12-01", "BOOK")
+	unreadable := enablebanking.TransactionEntry{TransactionID: "unreadable", Status: "BOOK", CreditDebitIndicator: "XXXX"}
+	fixture.bankHolds([]enablebanking.TransactionEntry{booked, pendingWithoutBookingDate("hotel", "2026-11-20")}, syncBalance("closingBooked", "1.00", "EUR"))
+	awaitSyncRun(t, env, fixture.requestRun(t).id)
+	fixture.bankHolds([]enablebanking.TransactionEntry{booked, unreadable}, syncBalance("closingBooked", "1.00", "EUR"))
+
+	fixture.syncAgain(t)
+
+	if !lineIsGone(t, env, fixture.accounts[0], "hotel") {
+		t.Fatal("the vanished pending line stayed open because an unrelated booked line of the fetch was unreadable")
+	}
+}
+
+func TestAVanishedPendingLineStaysOpenWhenAnUnreadableLineOfTheFetchCouldBePending(t *testing.T) {
+	env := newSyncEnv(t)
+	env.StartWorker(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	booked := bookedOn(syncEntry("booked", "5.00", "DBIT", "Shop"), "2026-12-01", "BOOK")
+	unreadable := enablebanking.TransactionEntry{TransactionID: "unreadable", Status: "PDNG", CreditDebitIndicator: "XXXX"}
+	fixture.bankHolds([]enablebanking.TransactionEntry{booked, pendingWithoutBookingDate("hotel", "2026-11-20")}, syncBalance("closingBooked", "1.00", "EUR"))
+	awaitSyncRun(t, env, fixture.requestRun(t).id)
+	fixture.bankHolds([]enablebanking.TransactionEntry{booked, unreadable}, syncBalance("closingBooked", "1.00", "EUR"))
+
+	fixture.syncAgain(t)
+
+	if lineIsGone(t, env, fixture.accounts[0], "hotel") {
+		t.Fatal("the pending line was retired although an unreadable pending line of the fetch might be its successor")
+	}
+}
+
 func TestASyncWithFailedAccountsAndUnreadableLinesNamesTheFailureNotTheUnreadableLines(t *testing.T) {
 	env := newSyncEnv(t)
 	env.StartWorker(t)

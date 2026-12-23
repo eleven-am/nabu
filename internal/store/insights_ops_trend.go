@@ -19,6 +19,11 @@ const (
 	maxTrendCurrencies = 12
 )
 
+// BalanceTrend returns the calling user's total balance per currency at each step from
+// args.From to args.To (day, week or month steps), for all accounts or only args.Account.
+// Only accounts in a usable currency are counted and at most 12 currencies, in code order,
+// are returned. A reversed range, a range of more than 400 steps or a step of none is
+// refused with the INVALID_PERIOD reason. It only reads, through the Principal caller.
 func BalanceTrend(ctx context.Context, caller *Caller[Principal], args BalanceTrendArgs) ([]CurrencyBalanceTrend, error) {
 	windows, err := trendWindowsOf(args)
 	if err != nil {
@@ -110,10 +115,14 @@ func currencyTrendsOf(trends map[string][]banking.TrendPoint) []CurrencyBalanceT
 	return result
 }
 
+// WatchTrendBalances is the live-query scope for BalanceTrend's balances: all of the
+// actor's balances. It never fails.
 func WatchTrendBalances(_ context.Context, actor Actor, _ BalanceTrendArgs) (golem.Predicate[Balance], error) {
 	return Balances.UserID.Eq(actor.UserID), nil
 }
 
+// WatchTrendAccounts is the live-query scope for BalanceTrend's accounts: all of the
+// actor's accounts. It never fails.
 func WatchTrendAccounts(_ context.Context, actor Actor, _ BalanceTrendArgs) (golem.Predicate[Account], error) {
 	return Accounts.UserID.Eq(actor.UserID), nil
 }

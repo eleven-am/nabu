@@ -63,3 +63,28 @@ func TestADailyLimitInParisIsAvailableAgainAtParisMidnight(t *testing.T) {
 		t.Fatalf("availability = %+v, want daily_limit_reached until %s", availability, parisMidnight)
 	}
 }
+
+func TestABalanceSyncedAtHalfPastMidnightInParisIsDatedTheParisDay(t *testing.T) {
+	_, zone, clock := parisAfterUTCMidnight(t)
+	env := newSyncEnv(t, zone, clock)
+	env.StartWorker(t)
+	fixture := newSyncFixture(t, env, "alice", "acc-1")
+	fixture.bankHolds(syncEntries("p", 1), syncBalance("closingBooked", "1.00", "EUR"))
+
+	awaitSyncRun(t, env, fixture.requestRun(t).id)
+
+	rows, err := env.System.Balances.FindMany(context.Background(),
+		store.Balances.Where(store.Balances.AccountID.Eq(fixture.accounts[0].id)),
+		store.Balances.Select(store.Balances.AsOf))
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("balances = %d, error %v, want one", len(rows), err)
+	}
+	asOf, _ := golem.Value(rows[0], store.Balances.AsOf).Get()
+	want, err := golem.NewDate(2026, time.December, 5)
+	if err != nil {
+		t.Fatalf("paris day: %v", err)
+	}
+	if asOf != want {
+		t.Fatalf("balance as of %v, want the Paris day %v", asOf, want)
+	}
+}
