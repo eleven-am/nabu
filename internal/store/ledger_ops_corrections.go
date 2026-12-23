@@ -159,8 +159,8 @@ type ledgerChange func(tx *CallerTx[Principal], userID golem.UUID) error
 // SamePayee tells nabu that two payees are the same, so their transactions are
 // grouped under the target. It needs a read_write credential and refuses with
 // INVALID_PAYEE for malformed keys or a payee equated with itself, and with
-// UNKNOWN_PAYEE for a key no payment of the caller goes to. It regroups like MergeRecords and returns
-// true once saved.
+// UNKNOWN_PAYEE for a key no payment of the caller goes to. It regroups like
+// MergeRecords and returns true once saved.
 func SamePayee(ctx context.Context, caller *Caller[Principal], args SamePayeeArgs) (bool, error) {
 	change, err := samePayeeChange(ctx, args)
 	if err != nil {

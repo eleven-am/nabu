@@ -122,8 +122,8 @@ func StartBankConnection(ctx context.Context, caller *Caller[Principal], args St
 
 // Banks lists the banks the bank service offers in a country, optionally
 // filtered by a search text. It needs a signed-in user and configured banking
-// credentials; it writes nothing. It refuses with INVALID_COUNTRY, NO_CREDENTIALS
-// or BANK_REJECTED.
+// credentials; it writes nothing. It refuses with INVALID_COUNTRY, INVALID_SEARCH
+// (a search over 80 characters), NO_CREDENTIALS or BANK_REJECTED.
 func Banks(ctx context.Context, _ *Caller[Principal], args BanksArgs) ([]Bank, error) {
 	if !golem.ActorFrom[Actor](ctx).Authenticated {
 		return nil, notGranted(banksOperation, banksOperation+" needs a signed-in user")
@@ -199,8 +199,9 @@ func BankCountries(ctx context.Context, caller *Caller[Principal], _ BankCountri
 // CompleteConnection finishes a bank connection when the bank redirects the user
 // back. The system calls it with the user the callback was authenticated as, the
 // state and the authorisation code. It consumes the pending connection, opens a
-// bank session with the code and stores the session and its accounts, replacing
-// sessions left without accounts and queueing a sync run for the user. It returns
+// bank session with the code and stores the session and its accounts, marking the
+// user's other active sessions without accounts as replaced and queueing a sync
+// run for the user. It returns
 // ErrUnknownConnectionState, ErrConnectionOfAnotherUser or ErrAccountKeysCollide,
 // or a wrapped failure of the bank service or the store. When the session cannot
 // be stored, it is deleted at the bank again.
@@ -557,8 +558,8 @@ func collidingKey(keys []string) (string, bool) {
 	return "", false
 }
 
-// recordBankLink stores the bank session and its accounts, replaces the user's
-// sessions left without accounts and queues a sync run for the user, all in one
+// recordBankLink stores the bank session and its accounts, marks the user's other
+// active sessions without accounts as replaced and queues a sync run for the user, all in one
 // transaction.
 func recordBankLink(ctx context.Context, system System[Principal], deps Dependencies, link bankLink) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -594,8 +595,9 @@ func createBankSession(ctx context.Context, tx *SystemTx[Principal], link bankLi
 	return bankingValue(row, BankSessions.ID)
 }
 
-// linkAccount stores one account of a new session, reusing the row of an account
-// the user already has under the same or a superseded key.
+// linkAccount stores one account of a new session. It reuses the row of an account
+// the user already has under the same key, and may reuse one stored under a
+// superseded key when MayBeRelinkedAs allows it.
 func linkAccount(ctx context.Context, tx *SystemTx[Principal], link bankLink, sessionID golem.UUID, account linkedAccount) error {
 	accountID, found, err := existingAccountOf(ctx, tx, link, sessionID, account)
 	if err != nil {
