@@ -6,12 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/eleven-am/nabu/internal/netaddr"
@@ -29,10 +26,8 @@ const (
 )
 
 var (
-	// errBlockedAddress reports a metadata host that resolves to a non-public
-	// address; errClientMetadata marks a metadata document that cannot be used, and
-	// counts as an unknown client.
-	errBlockedAddress = errors.New("client metadata host resolves to a non-public address")
+	// errClientMetadata marks a metadata document that cannot be used, and counts
+	// as an unknown client.
 	errClientMetadata = fmt.Errorf("%w: client metadata document is not acceptable", errUnknownClient)
 )
 
@@ -55,7 +50,7 @@ type metadataFetcher struct {
 // that only connects to public addresses.
 func newMetadataFetcher(transport http.RoundTripper, now func() time.Time) *metadataFetcher {
 	if transport == nil {
-		transport = publicOnlyTransport()
+		transport = netaddr.PublicOnlyTransport(metadataFetchTimeout)
 	}
 	return &metadataFetcher{
 		client: &http.Client{
@@ -65,26 +60,6 @@ func newMetadataFetcher(transport http.RoundTripper, now func() time.Time) *meta
 		},
 		now: now,
 	}
-}
-
-// publicOnlyTransport returns a transport that refuses to connect to non-public
-// addresses and ignores proxy settings.
-func publicOnlyTransport() http.RoundTripper {
-	dialer := &net.Dialer{Timeout: metadataFetchTimeout, Control: refuseNonPublicAddress}
-	return &http.Transport{DialContext: dialer.DialContext, Proxy: nil, TLSHandshakeTimeout: metadataFetchTimeout}
-}
-
-// refuseNonPublicAddress is a dialer control that rejects a connection whose
-// resolved address is not public, so a metadata URL cannot reach internal services.
-func refuseNonPublicAddress(_, address string, _ syscall.RawConn) error {
-	target, err := netip.ParseAddrPort(address)
-	if err != nil {
-		return err
-	}
-	if !netaddr.IsPublic(target.Addr()) {
-		return errBlockedAddress
-	}
-	return nil
 }
 
 // fetch downloads and validates the metadata document at clientID. The response

@@ -12,10 +12,15 @@ const (
 	derivedKeyBytes         = 32
 )
 
+// SessionSigningKey derives the key that signs session tokens from the 32-byte
+// secretKey. It fails when secretKey has the wrong length.
 func SessionSigningKey(secretKey []byte) ([]byte, error) {
 	return derivedKey(secretKey, sessionSigningPurpose)
 }
 
+// PageContinuationKey derives the key that protects pagination cursors from the
+// 32-byte secretKey. It fails when secretKey has the wrong length. The key differs
+// from the session signing key.
 func PageContinuationKey(secretKey []byte) ([derivedKeyBytes]byte, error) {
 	key, err := derivedKey(secretKey, pageContinuationPurpose)
 	if err != nil {

@@ -389,3 +389,38 @@ func TestRegroupRemovesADuplicateEventForTheSameFace(t *testing.T) {
 		t.Fatalf("after regroup %d events remain (%+v), want the duplicate removed", len(events), result)
 	}
 }
+
+func TestARegroupAfterAPartialFailureConvergesToTheCorrectGrouping(t *testing.T) {
+	fixture := newLedgerFixture(t, "alice")
+	fixture.mixedLedger(t)
+	fixture.regroup(t)
+	before := fixture.events(t)
+	fixture.wipeEvents(t)
+	execRawSQL(t, fixture.env, `CREATE TRIGGER "block_record_links" BEFORE UPDATE OF "event_id" ON "records" BEGIN SELECT RAISE(ABORT, 'record links blocked'); END`)
+
+	if _, err := store.RegroupLedger(context.Background(), fixture.env.System, fixture.user.ID); err == nil {
+		t.Fatal("regroup succeeded although linking records was blocked")
+	}
+	if half := fixture.events(t); len(half) == 0 {
+		t.Fatal("the injected failure left no half-written events, so it did not interrupt the write")
+	}
+	execRawSQL(t, fixture.env, `DROP TRIGGER "block_record_links"`)
+	fixture.regroup(t)
+	after := fixture.events(t)
+
+	if len(before) != len(after) {
+		t.Fatalf("regroup after a partial failure gave %d events, want %d", len(after), len(before))
+	}
+	beforeFaces, afterFaces := map[golem.UUID]golem.UUID{}, map[golem.UUID]golem.UUID{}
+	for i := range before {
+		beforeFaces[before[i].id], afterFaces[after[i].id] = before[i].face, after[i].face
+	}
+	for i := range before {
+		if want, got := before[i].withoutIdentity(beforeFaces), after[i].withoutIdentity(afterFaces); !reflect.DeepEqual(want, got) {
+			t.Errorf("event %d differs after recovery:\n want %+v\n  got %+v", i, want, got)
+		}
+	}
+	if again := fixture.regroup(t); again != (store.LedgerRegroup{}) {
+		t.Fatalf("regroup after recovery = %+v, want nothing left to write", again)
+	}
+}

@@ -348,12 +348,12 @@ func TestIngestRecordsNeverRetiresACancelledLine(t *testing.T) {
 	}
 }
 
-func TestIngestRecordsRetiresNothingWhenALineOfTheFetchCouldNotBeMapped(t *testing.T) {
+func TestIngestRecordsRetiresNothingWhenAPendingLineOfTheFetchCouldNotBeMapped(t *testing.T) {
 	env := newSyncEnv(t)
 	fixture := newSyncFixture(t, env, "alice", "acc-1")
 	ingestRecords(t, fixture, fetchedRecords(t, bankLine("ER-P", "", "PDNG", "CARTE TEA")))
 
-	result := ingestFetch(t, fixture, store.RecordFetch{Unmapped: 1, ObservedAt: env.Clock.Now()})
+	result := ingestFetch(t, fixture, store.RecordFetch{UnmappedPending: 1, ObservedAt: env.Clock.Now()})
 
 	records := storedRecords(t, fixture, fixture.accounts[0])
 	if result != (store.RecordIngest{}) || records[0].goneAt.Valid {

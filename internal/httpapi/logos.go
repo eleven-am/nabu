@@ -17,6 +17,7 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/eleven-am/nabu/internal/netaddr"
 	"github.com/eleven-am/nabu/internal/store"
 )
 
@@ -52,11 +53,22 @@ type servedImage struct {
 // sessions: GET /v1/logo/{domain} for payee logos held by the store and
 // GET /v1/bank-logo/{country}/{name} for bank logos fetched from the bank catalogue.
 func (h *host) logoRoutes() []Route {
-	banks := &bankLogos{host: h, client: &http.Client{Timeout: bankLogoTimeout}, images: newBankLogoCache(bankLogoCacheSize, bankLogoMaxAge)}
+	banks := &bankLogos{host: h, client: h.bankLogoClient(), images: newBankLogoCache(bankLogoCacheSize, bankLogoMaxAge)}
 	return []Route{
 		{Pattern: logoPattern, Handler: h.viewerOnly(http.HandlerFunc(h.logo))},
 		{Pattern: bankLogoPattern, Handler: h.viewerOnly(http.HandlerFunc(banks.serve))},
 	}
+}
+
+// bankLogoClient returns the client for bank logo downloads: it uses the
+// configured transport, or a public-only one, and refuses plain-http redirects,
+// with bankLogoTimeout for the whole request.
+func (h *host) bankLogoClient() *http.Client {
+	transport := h.bankLogoTransport
+	if transport == nil {
+		transport = netaddr.PublicOnlyTransport(bankLogoTimeout)
+	}
+	return &http.Client{Timeout: bankLogoTimeout, Transport: netaddr.HTTPSOnly(transport)}
 }
 
 // viewerOnly guards a handler for the signed-in browser user: a same-origin fetch
@@ -262,8 +274,8 @@ func (b *bankLogos) download(ctx context.Context, logoURL string) (servedImage, 
 // sizedLogoURL requires an http or https address and sets its size query parameter.
 func sizedLogoURL(raw string) (string, error) {
 	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
-		return "", errors.New("logo url is not an http(s) url")
+	if err != nil {
+		return "", err
 	}
 	query := parsed.Query()
 	query.Set(bankLogoSizeParam, bankLogoSize)
