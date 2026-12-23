@@ -40,6 +40,12 @@ func (h *host) completeBankConnection(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequestBody(w, r, &callback) {
 		return
 	}
+	if callback.State != "" && callback.Code == "" {
+		if err := store.ReleasePendingConnection(r.Context(), h.system, principal.UserID, callback.State); err != nil {
+			h.failRequest(w, r, err)
+			return
+		}
+	}
 	if callback.State == "" || callback.Code == "" {
 		writeRequestFailure(w, http.StatusBadRequest, requestFailure{Code: string(golem.CodeBadUserInput), Reason: "CALLBACK_INCOMPLETE", Message: "The bank did not return to nabu with a finished connection. Start it again from nabu."})
 		return

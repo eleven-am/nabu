@@ -32,6 +32,21 @@ func TestStartBankConnectionIsRefusedDuringTheCooldownOfThePreviousAttempt(t *te
 	require.NoError(t, err, "the cooldown never ended")
 }
 
+func TestAFailedBankRequestDoesNotHoldTheCooldown(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t)
+	args := store.StartBankConnectionArgs{AspspName: "Boursorama", Country: "FR"}
+	f.env.Bank.Fail("/auth", ebfake.Fault{Status: 500, Body: "down"})
+	_, err := store.Mutate(ctx, f.caller, store.StartBankConnection, args)
+	require.Error(t, err)
+	require.Empty(t, f.pendingStates(t), "a failed start left its pending connection behind")
+	f.env.Bank.ClearFault("/auth")
+
+	_, err = store.Mutate(ctx, f.caller, store.StartBankConnection, args)
+
+	require.NoError(t, err, "an immediate retry after a failed start was refused")
+}
+
 func TestBankConnectionCooldownIsPerUser(t *testing.T) {
 	ctx := context.Background()
 	f := newConnectionFixture(t)
@@ -145,6 +160,10 @@ func TestMachineCredentialsCannotManageAccessBankCredentialsOrMail(t *testing.T)
 		requireNotGranted(t, err, name+" setBankingCredentials")
 		_, err = store.Mutate(ctx, caller, store.UpdateMailSettings, store.UpdateMailSettingsArgs{Host: "smtp.example.test", Port: 25, FromAddress: "nabu@example.test", Security: store.MailSecurityNone})
 		requireNotGranted(t, err, name+" updateMailSettings")
+		_, err = store.Mutate(ctx, caller, store.UpdateLogoSettings, store.UpdateLogoSettingsArgs{APIKey: golem.InputValueOf("logo-key")})
+		requireNotGranted(t, err, name+" updateLogoSettings")
+		_, err = store.Mutate(ctx, caller, store.UpdateDescriptorSettings, store.UpdateDescriptorSettingsArgs{APIKey: golem.InputValueOf("descriptor-key")})
+		requireNotGranted(t, err, name+" updateDescriptorSettings")
 	}
 }
 

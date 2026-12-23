@@ -91,7 +91,7 @@ func StartBankConnection(ctx context.Context, caller *Caller[Principal], args St
 		PSUType:    personalPSUType,
 	})
 	if err != nil {
-		return BankAuthorization{}, bankRequestFailure(startBankConnectionOperation, err)
+		return BankAuthorization{}, errors.Join(bankRequestFailure(startBankConnectionOperation, err), abandonPendingConnection(ctx, caller, state))
 	}
 	return BankAuthorization{AuthorizationURL: authorization.URL}, nil
 }
@@ -351,6 +351,24 @@ func recordPendingConnection(ctx context.Context, caller *Caller[Principal], dep
 		))
 		return err
 	}, golem.RetryConflicts(connectionConflictRetries))
+}
+
+func abandonPendingConnection(ctx context.Context, caller *Caller[Principal], state string) error {
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	return caller.Transaction(context.WithoutCancel(ctx), func(tx *CallerTx[Principal]) error {
+		return deletePendingConnection(ctx, SystemEscape(tx), userID, state)
+	}, golem.RetryConflicts(connectionConflictRetries))
+}
+
+func ReleasePendingConnection(ctx context.Context, system System[Principal], userID golem.UUID, state string) error {
+	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
+		return deletePendingConnection(ctx, tx, userID, state)
+	}, golem.RetryConflicts(connectionConflictRetries))
+}
+
+func deletePendingConnection(ctx context.Context, system *SystemTx[Principal], userID golem.UUID, state string) error {
+	_, err := system.PendingConnections.DeleteMany(ctx, PendingConnections.State.Eq(state).And(PendingConnections.UserID.Eq(userID)))
+	return err
 }
 
 func bankRequestFailure(operation string, err error) error {

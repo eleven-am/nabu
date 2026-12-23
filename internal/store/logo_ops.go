@@ -188,7 +188,7 @@ func UpdateLogoSettings(ctx context.Context, caller *Caller[Principal], args Upd
 	if err := requireAdmin(ctx, updateLogoSettingsOperation); err != nil {
 		return LogoSettingsView{}, err
 	}
-	if err := requireWritable(ctx, updateLogoSettingsOperation); err != nil {
+	if err := requireBrowserSession(ctx, updateLogoSettingsOperation); err != nil {
 		return LogoSettingsView{}, err
 	}
 	deps, err := installed()
