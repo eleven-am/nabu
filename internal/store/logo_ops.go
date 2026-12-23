@@ -110,8 +110,9 @@ func BankLogoEntries(ctx context.Context, country string) ([]BankLogoEntry, erro
 
 // SetMerchantWebsite sets, or clears when args.Domain is null, the website of the merchant
 // args.MerchantKey for the calling user, and returns true. A set website is recorded as
-// chosen by the user and wins over automatically found domains. A key that names no
-// merchant is refused with INVALID_MERCHANT_KEY and a domain that is not a bare hostname
+// chosen by the user and wins over automatically found domains. An empty or over-long key
+// is refused with INVALID_MERCHANT_KEY; a key with no identity yet gets one created. A
+// domain that is not a bare hostname
 // with INVALID_DOMAIN. It needs a read_write credential, installed dependencies and a bound
 // system. Rows written: the payee identity and a queued payee identification job, in one
 // transaction; payees are then merged and the ledger regrouped, and a failure of that

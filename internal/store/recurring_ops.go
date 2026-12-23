@@ -26,8 +26,9 @@ var (
 // now belongs to. The marked series replaces or revives an overlapping series, and
 // recurring series are then recomputed. An event that is not a counted purchase is refused
 // with NOT_A_PURCHASE and one that is not booked with NOT_BOOKED. It needs a read_write
-// credential. Rows written: series rows created, updated or deleted, in one transaction
-// with conflict retries.
+// credential. Rows written, in one transaction with conflict retries: series rows created,
+// updated or deleted, including by the recompute, and price increase alerts raised or
+// refreshed.
 func MarkRecurring(ctx context.Context, caller *Caller[Principal], args MarkRecurringArgs) (golem.Row[RecurringSeries], error) {
 	if err := requireWritable(ctx, markRecurringOperation); err != nil {
 		return golem.Row[RecurringSeries]{}, err
@@ -108,16 +109,19 @@ func requireMarkablePurchase(ctx context.Context, tx *CallerTx[Principal], event
 
 // DismissRecurring hides the recurring series args.SeriesID for the calling user and
 // returns it. Recurring series are then recomputed; a series that the recomputation drops
-// is refused with NO_LONGER_RECURRING. It needs a read_write credential. Rows written: the
-// series status.
+// is refused with NO_LONGER_RECURRING. It needs a read_write credential. Rows written, in
+// one transaction: the series status, series rows created, updated or deleted by the
+// recompute, and price increase alerts raised or refreshed.
 func DismissRecurring(ctx context.Context, caller *Caller[Principal], args DismissRecurringArgs) (golem.Row[RecurringSeries], error) {
 	return setSeriesStatus(ctx, caller, dismissRecurringOperation, args.SeriesID, RecurringDismissed)
 }
 
-// RestoreRecurring makes the dismissed recurring series args.SeriesID active again for
-// the calling user and returns it. Recurring series are then recomputed; a series that the
-// recomputation drops is refused with NO_LONGER_RECURRING. It needs a read_write
-// credential. Rows written: the series status.
+// RestoreRecurring sets the recurring series args.SeriesID of the calling user to active,
+// whatever its current status, and returns it. Recurring series are then recomputed; a
+// series that the recomputation drops is refused with NO_LONGER_RECURRING. It needs a
+// read_write credential. Rows written, in one transaction: the series status, series rows
+// created, updated or deleted by the recompute, and price increase alerts raised or
+// refreshed.
 func RestoreRecurring(ctx context.Context, caller *Caller[Principal], args RestoreRecurringArgs) (golem.Row[RecurringSeries], error) {
 	return setSeriesStatus(ctx, caller, restoreRecurringOperation, args.SeriesID, RecurringActive)
 }

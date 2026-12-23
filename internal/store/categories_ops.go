@@ -288,7 +288,8 @@ func categoryChanges(args UpdateCategoryArgs) (categoryChangeSet, error) {
 // DeleteCategory removes the category args.ID of the calling user, then queues and runs
 // a ledger regroup so events lose the category. Deleting a built-in category records it
 // as retired so EnsureBuiltinCategories never brings it back. It returns true on
-// success. It needs a read_write credential.
+// success, even when the regroup after the commit fails; that failure is only logged. It
+// needs a read_write credential.
 func DeleteCategory(ctx context.Context, caller *Caller[Principal], args DeleteCategoryArgs) (bool, error) {
 	return correctLedger(ctx, caller, deleteCategoryOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
 		if err := retireCategory(ctx, tx, userID, args.ID); err != nil {
@@ -334,8 +335,8 @@ func categoryScopeOf(operation string, input CategoryScopeInput) (categoryScope,
 // correction. A chosen category must belong to the caller. A payee must have been paid
 // (UNKNOWN_PAYEE); a move between own accounts cannot be categorised
 // (NOT_CATEGORISABLE). Rows written: a payee rule, or a category correction for the event,
-// followed by a ledger regroup. It returns true on success and needs a read_write
-// credential.
+// followed by a ledger regroup. It returns true on success, even when the regroup after the
+// commit fails; that failure is only logged. It needs a read_write credential.
 func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignCategoryArgs) (bool, error) {
 	scope, err := categoryScopeOf(assignCategoryOperation, args.Scope)
 	if err != nil {
@@ -369,7 +370,8 @@ func requireOwnedCategory(ctx context.Context, tx *CallerTx[Principal], chosen g
 // args.CategoryID in one transaction. It refuses an empty list, more than 50 keys, a
 // missing category (INVALID_SCOPE), a category the caller does not own, and any payee the
 // user never paid (UNKNOWN_PAYEE). Rows written: one payee rule per payee, followed by a
-// ledger regroup. It returns true on success and needs a read_write credential.
+// ledger regroup. It returns true on success, even when the regroup after the commit fails;
+// that failure is only logged. It needs a read_write credential.
 func AssignCategoryToPayees(ctx context.Context, caller *Caller[Principal], args AssignCategoryToPayeesArgs) (bool, error) {
 	payeeKeys, err := validatedPayeeKeys(assignPayeesOperation, args.PayeeKeys)
 	if err != nil {
@@ -393,8 +395,8 @@ var refuseTooManySimilarPayees = refusal{"TOO_MANY_PAYEES", assignSimilarOperati
 // AssignCategoryToSimilarPayees files every payee similar to args.PayeeKey that is not
 // already under args.CategoryID into that category, and returns how many payees were
 // filed. More than 500 similar payees is refused (TOO_MANY_PAYEES). Rows written: one
-// payee rule per filed payee, followed by a ledger regroup. It needs a read_write
-// credential and a category the caller owns.
+// payee rule per filed payee, followed by a ledger regroup, whose failure after the commit is
+// only logged. It needs a read_write credential and a category the caller owns.
 func AssignCategoryToSimilarPayees(ctx context.Context, caller *Caller[Principal], args AssignCategoryToSimilarPayeesArgs) (int32, error) {
 	chosen := golem.Null[golem.UUID]{Value: args.CategoryID, Valid: true}
 	var filed int32
@@ -520,8 +522,9 @@ func forgetEventCategory(ctx context.Context, tx *CallerTx[Principal], members [
 // ResetCategory undoes a manual category choice. For an event scope it deletes the
 // category corrections of the event's records; for a payee scope it clears the category
 // of the payee's rule. args.Scope must name exactly one of the two (INVALID_SCOPE), and a
-// payee must have been paid (UNKNOWN_PAYEE). A ledger regroup follows. It returns true on
-// success and needs a read_write credential.
+// payee must have been paid (UNKNOWN_PAYEE). A ledger regroup follows; its failure after
+// the commit is only
+// logged. It returns true on success and needs a read_write credential.
 func ResetCategory(ctx context.Context, caller *Caller[Principal], args ResetCategoryArgs) (bool, error) {
 	scope, err := categoryScopeOf(resetCategoryOperation, args.Scope)
 	if err != nil {
