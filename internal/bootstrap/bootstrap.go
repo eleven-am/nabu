@@ -22,16 +22,17 @@ type Options struct {
 	Logs     io.Writer
 	Bundle   fs.FS
 	Listener net.Listener
+	Build    server.Build
 }
 
-func Main() error {
+func Main(build server.Build) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	bundle, err := webui.Bundle()
 	if err != nil {
 		return fmt.Errorf("open embedded ui: %w", err)
 	}
-	return Run(ctx, Options{Lookup: os.LookupEnv, Logs: os.Stderr, Bundle: bundle})
+	return Run(ctx, Options{Lookup: os.LookupEnv, Logs: os.Stderr, Bundle: bundle, Build: build})
 }
 
 func Run(ctx context.Context, options Options) error {
@@ -43,7 +44,7 @@ func Run(ctx context.Context, options Options) error {
 	if err != nil {
 		return err
 	}
-	return server.Run(ctx, cfg, log, options.Bundle, listener)
+	return server.Run(ctx, cfg, options.Build, log, options.Bundle, listener)
 }
 
 func prepare(options Options) (config.Config, *slog.Logger, error) {

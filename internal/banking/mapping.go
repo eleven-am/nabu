@@ -149,6 +149,11 @@ func MapRecord(entry enablebanking.TransactionEntry) (MappedRecord, error) {
 	}, nil
 }
 
+func MayBePending(entry enablebanking.TransactionEntry) bool {
+	status, err := recordStatusOf(entry)
+	return err != nil || status == RecordPending
+}
+
 func recordStatusOf(entry enablebanking.TransactionEntry) (RecordStatus, error) {
 	switch status := normalizeCode(entry.Status); status {
 	case "", "BOOK", "OTHR":

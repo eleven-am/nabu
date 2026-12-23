@@ -13,7 +13,10 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
-const logoQuality = 90
+const (
+	logoQuality   = 90
+	maxLogoPixels = 1024
+)
 
 // logoPrints caches payee logos converted for printing, keyed by the stored image
 // bytes, so a logo that appears on many entries is converted once.
@@ -38,6 +41,9 @@ func (prints logoPrints) of(logo *store.LogoContent) []byte {
 // transparency flattened onto white. It returns nil when the image cannot be decoded
 // or encoded.
 func jpegOnWhite(stored []byte) []byte {
+	if !withinLogoPixelCap(stored) {
+		return nil
+	}
 	decoded, _, err := image.Decode(bytes.NewReader(stored))
 	if err != nil {
 		return nil
@@ -51,4 +57,9 @@ func jpegOnWhite(stored []byte) []byte {
 		return nil
 	}
 	return printed.Bytes()
+}
+
+func withinLogoPixelCap(stored []byte) bool {
+	header, _, err := image.DecodeConfig(bytes.NewReader(stored))
+	return err == nil && header.Width <= maxLogoPixels && header.Height <= maxLogoPixels
 }
