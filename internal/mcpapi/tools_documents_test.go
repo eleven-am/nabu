@@ -78,7 +78,7 @@ func TestDocumentToolsRefuseABadPeriodAndAnotherUsersRows(t *testing.T) {
 	eventID := listNovember(t, connect(t, env, alice, store.ScopeRead), nil)[0].EventID
 	c := connect(t, env, bob, store.ScopeRead)
 
-	if text := c.refused(t, "get_statement", map[string]any{"from": "2026-11-30", "to": "2026-11-01"}); !strings.Contains(text, "to must not be before from") {
+	if text := c.refused(t, "get_statement", map[string]any{"from": "2026-11-30", "to": "2026-11-01"}); !strings.Contains(text, "the period must end on or after its first day") {
 		t.Errorf("backwards period refused with %q", text)
 	}
 	if text := c.refused(t, "get_statement", map[string]any{"from": "2026-11-01", "to": "2026-11-30", "account_id": l.accountID.String()}); !strings.Contains(text, "the account does not exist") {

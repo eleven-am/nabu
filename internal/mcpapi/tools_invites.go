@@ -26,17 +26,6 @@ type listInvitesOutput struct {
 	Invites []inviteView `json:"invites"`
 }
 
-type createInviteInput struct {
-	Email         string `json:"email,omitempty" jsonschema:"address the invite is emailed to; the invited person must sign up with this address; required"`
-	ExpiresInDays int32  `json:"expires_in_days,omitempty" jsonschema:"days until the invite expires, at most 30"`
-}
-
-type createInviteOutput struct {
-	Code    string     `json:"code" jsonschema:"the invite code; it is shown only once"`
-	Emailed bool       `json:"emailed" jsonschema:"whether the invite is being emailed to the invited address; false when no mail server is configured, so share the code yourself"`
-	Invite  inviteView `json:"invite"`
-}
-
 type revokeInviteInput struct {
 	ID string `json:"id" jsonschema:"id of the invite, from list_invites"`
 }
@@ -47,7 +36,6 @@ type revokeInviteOutput struct {
 
 func (s *server) addInviteTools() {
 	register(s, toolSpec{name: "list_invites", description: "List the invites created by the administrator."}, listInvites)
-	register(s, toolSpec{name: "create_invite", description: "Create a sign-up invite and return its code once. Administrators only; needs a read_write credential.", write: true}, createInvite)
 	register(s, toolSpec{name: "revoke_invite", description: "Revoke an invite so it can no longer be used. Administrators only; needs a read_write credential.", write: true}, revokeInvite)
 }
 
@@ -70,22 +58,6 @@ func listInvites(ctx context.Context, caller *store.Caller[store.Principal], _ l
 		invites = append(invites, invite)
 	}
 	return listInvitesOutput{Invites: invites}, nil
-}
-
-func createInvite(ctx context.Context, caller *store.Caller[store.Principal], input createInviteInput) (createInviteOutput, error) {
-	args := store.CreateInviteArgs{Email: input.Email}
-	if input.ExpiresInDays != 0 {
-		args.ExpiresInDays = golem.InputValueOf(input.ExpiresInDays)
-	}
-	created, err := store.Mutate(ctx, caller, store.CreateInvite, args)
-	if err != nil {
-		return createInviteOutput{}, err
-	}
-	invite, err := inviteViewOf(created.Invite)
-	if err != nil {
-		return createInviteOutput{}, err
-	}
-	return createInviteOutput{Code: created.Code, Emailed: created.Emailed, Invite: invite}, nil
 }
 
 func revokeInvite(ctx context.Context, caller *store.Caller[store.Principal], input revokeInviteInput) (revokeInviteOutput, error) {

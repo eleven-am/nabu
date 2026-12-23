@@ -25,7 +25,21 @@ type client struct {
 
 func connect(t *testing.T, env *storetest.Env, user storetest.TestUser, scope store.Scope) *client {
 	t.Helper()
-	return connectPrincipal(t, env, store.InternalPrincipal(user.ID, scope))
+	return connectPrincipal(t, env, apiKeyPrincipal(t, env, user, scope))
+}
+
+func apiKeyPrincipal(t *testing.T, env *storetest.Env, user storetest.TestUser, scope store.Scope) store.Principal {
+	t.Helper()
+	ctx := context.Background()
+	created, err := store.Mutate(ctx, env.Caller(t, user, store.ScopeReadWrite), store.CreateApiKey, store.CreateApiKeyArgs{Name: "mcp", Scope: golem.InputValueOf(scope)})
+	if err != nil {
+		t.Fatalf("create api key: %v", err)
+	}
+	principal, _, err := store.AuthenticateBearer(ctx, env.System, env.Deps, created.Key)
+	if err != nil {
+		t.Fatalf("authenticate api key: %v", err)
+	}
+	return principal
 }
 
 func connectPrincipal(t *testing.T, env *storetest.Env, principal store.Principal) *client {

@@ -76,7 +76,7 @@ func (Event) ShownDirection(_ context.Context, row golem.Row[Event], args EventS
 }
 
 func accountTransferSums(ctx context.Context, caller *Caller[Principal], account golem.UUID, args FlowTotalsArgs) ([]flowSum, error) {
-	shape := flowShape{by: args.By, groups: maxFlowGroups}
+	shape := flowShape{operation: flowTotalsOperation, by: args.By, groups: maxFlowGroups}
 	moved := golem.And(bookedMoves(), eventsOfAccount(account), Events.Date.GTE(args.From), Events.Date.LTE(args.To))
 	var sums []flowSum
 	for _, side := range moveSidesOf(account, args.Currency) {

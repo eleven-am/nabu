@@ -101,6 +101,10 @@ func SetMerchantWebsite(ctx context.Context, caller *Caller[Principal], args Set
 	if err != nil {
 		return false, err
 	}
+	system, err := boundSystem()
+	if err != nil {
+		return false, err
+	}
 	payeeKey, err := validatedMerchantKey(setMerchantWebsiteOperation, args.MerchantKey)
 	if err != nil {
 		return false, err
@@ -116,10 +120,6 @@ func SetMerchantWebsite(ctx context.Context, caller *Caller[Principal], args Set
 		}
 		return enqueuePayeeIdentification(ctx, tx, deps, userID)
 	}, golem.RetryConflicts(payeeConflictRetries))
-	if err != nil {
-		return false, err
-	}
-	system, err := boundSystem()
 	if err != nil {
 		return false, err
 	}
