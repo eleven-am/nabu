@@ -12,22 +12,30 @@ var balanceTypesByPreference = []string{"ITBD", "CLBD", "OPBD", "ITAV", "CLAV", 
 
 const fillerBalanceType = "OTHR"
 
+// BalanceCandidate identifies one stored balance reading by its ID, its ISO 20022 balance
+// type code (for example CLBD) and the day it applies to.
 type BalanceCandidate struct {
 	ID   golem.UUID
 	Type string
 	AsOf golem.Date
 }
 
+// BalanceRange is the lowest and highest amount seen for one balance type.
 type BalanceRange struct {
 	Type    string
 	Lowest  golem.Decimal
 	Highest golem.Decimal
 }
 
+// BalanceTypesByPreference returns the supported balance type codes, most preferred
+// first. The caller owns the returned slice.
 func BalanceTypesByPreference() []string {
 	return append([]string(nil), balanceTypesByPreference...)
 }
 
+// OnlyFillerBalances reports whether the ranges are non-empty and every one is the
+// placeholder type OTHR with both its lowest and highest amount equal to zero, which
+// banks send when they hold no real balance.
 func OnlyFillerBalances(ranges []BalanceRange) bool {
 	if len(ranges) == 0 {
 		return false
@@ -40,10 +48,14 @@ func OnlyFillerBalances(ranges []BalanceRange) bool {
 	return true
 }
 
+// isFillerBalance reports whether a balance is a zero amount of the placeholder type.
 func isFillerBalance(balanceType string, amount golem.Decimal) bool {
 	return balanceType == fillerBalanceType && amount.Coefficient() == 0
 }
 
+// PreferredBalance picks the balance to show from candidates: the one with the latest day,
+// and among those the most preferred type. Candidates of unsupported types are
+// ignored; the boolean is false when no candidate qualifies.
 func PreferredBalance(candidates []BalanceCandidate) (BalanceCandidate, bool) {
 	var preferred BalanceCandidate
 	found := false
@@ -58,6 +70,9 @@ func PreferredBalance(candidates []BalanceCandidate) (BalanceCandidate, bool) {
 	return preferred, found
 }
 
+// PreferredBalancePerDay keeps one candidate per day, the one with the most preferred
+// type, and returns them sorted by day, oldest first. Candidates of unsupported types
+// are ignored.
 func PreferredBalancePerDay(candidates []BalanceCandidate) []BalanceCandidate {
 	byDay := make(map[golem.Date]BalanceCandidate)
 	for _, candidate := range candidates {
@@ -76,6 +91,8 @@ func PreferredBalancePerDay(candidates []BalanceCandidate) []BalanceCandidate {
 	return days
 }
 
+// prefers reports whether candidate should replace current: a later day wins, and on the
+// same day the more preferred type wins. Both types must be supported.
 func prefers(candidate, current BalanceCandidate) bool {
 	if candidate.AsOf != current.AsOf {
 		return candidate.AsOf.String() > current.AsOf.String()
@@ -85,6 +102,8 @@ func prefers(candidate, current BalanceCandidate) bool {
 	return candidateRank < currentRank
 }
 
+// balanceRankOf returns the position of a type in the preference order, 0 being the most
+// preferred, and false when the type is not supported.
 func balanceRankOf(balanceType string) (int, bool) {
 	for rank, candidateType := range balanceTypesByPreference {
 		if balanceType == candidateType {
@@ -94,6 +113,9 @@ func balanceRankOf(balanceType string) (int, bool) {
 	return 0, false
 }
 
+// SumAmounts adds amounts exactly, without rounding, and returns the total at the largest
+// scale among the inputs. An empty list sums to zero. It returns an error when an
+// amount is not a valid decimal or the total is out of range.
 func SumAmounts(amounts []golem.Decimal) (golem.Decimal, error) {
 	total := new(big.Rat)
 	scale := 0
@@ -112,6 +134,8 @@ func SumAmounts(amounts []golem.Decimal) (golem.Decimal, error) {
 	return sum, nil
 }
 
+// CompareAmounts compares two amounts exactly and returns -1, 0 or 1 when a is less than,
+// equal to or greater than b. It returns an error when either is not a valid decimal.
 func CompareAmounts(a, b golem.Decimal) (int, error) {
 	left, ok := new(big.Rat).SetString(a.String())
 	if !ok {
@@ -124,6 +148,7 @@ func CompareAmounts(a, b golem.Decimal) (int, error) {
 	return left.Cmp(right), nil
 }
 
+// AmountRat returns the exact rational value of amount, from its coefficient and scale.
 func AmountRat(amount golem.Decimal) *big.Rat {
 	denominator := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(amount.Scale())), nil)
 	return new(big.Rat).SetFrac(big.NewInt(amount.Coefficient()), denominator)
