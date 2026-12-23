@@ -91,7 +91,10 @@ func StartBankConnection(ctx context.Context, caller *Caller[Principal], args St
 		PSUType:    personalPSUType,
 	})
 	if err != nil {
-		return BankAuthorization{}, errors.Join(bankRequestFailure(startBankConnectionOperation, err), abandonPendingConnection(ctx, caller, state))
+		if abandoned := abandonPendingConnection(ctx, caller, state); abandoned != nil {
+			deps.Log.WarnContext(ctx, "the failed bank connection start could not be released", "user", golem.ActorFrom[Actor](ctx).UserID.String(), "error", abandoned)
+		}
+		return BankAuthorization{}, bankRequestFailure(startBankConnectionOperation, err)
 	}
 	return BankAuthorization{AuthorizationURL: authorization.URL}, nil
 }
@@ -354,8 +357,9 @@ func recordPendingConnection(ctx context.Context, caller *Caller[Principal], dep
 }
 
 func abandonPendingConnection(ctx context.Context, caller *Caller[Principal], state string) error {
+	ctx = context.WithoutCancel(ctx)
 	userID := golem.ActorFrom[Actor](ctx).UserID
-	return caller.Transaction(context.WithoutCancel(ctx), func(tx *CallerTx[Principal]) error {
+	return caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
 		return deletePendingConnection(ctx, SystemEscape(tx), userID, state)
 	}, golem.RetryConflicts(connectionConflictRetries))
 }

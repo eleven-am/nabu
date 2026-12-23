@@ -484,9 +484,13 @@ func TestSyncStatusReturnsTheCallersRunsUpToTheLimit(t *testing.T) {
 func TestListInvitesIsRefusedToMembers(t *testing.T) {
 	env := storetest.New(t)
 	member := env.AddUser(t, "member", store.RoleMember)
-	c := connect(t, env, member, store.ScopeRead)
+	c := connect(t, env, member, store.ScopeReadWrite)
 
-	c.refused(t, "list_invites", nil)
+	refusal := c.refused(t, "list_invites", nil)
+
+	if !strings.Contains(refusal, "not granted") {
+		t.Fatalf("refusal %q, want a not-granted refusal for a read_write member", refusal)
+	}
 }
 
 func TestAnAPIKeyAdminListsAndRevokesInvites(t *testing.T) {

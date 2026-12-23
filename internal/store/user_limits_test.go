@@ -184,3 +184,19 @@ func TestSetMyEmailIsRefusedWhenTheIdentityProviderOwnsTheAddress(t *testing.T) 
 	require.Equal(t, "owner@example.test", identityEmailOf(t, env, "owner"))
 	require.Equal(t, config.AuthProxy, env.Deps.Auth.Mode)
 }
+
+func TestACancelledRequestStillReleasesTheFailedBankStart(t *testing.T) {
+	f := newConnectionFixture(t)
+	args := store.StartBankConnectionArgs{AspspName: "Boursorama", Country: "FR"}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.env.Bank.Fail("/auth", ebfake.Fault{Status: 500, Body: "down"})
+	f.env.Bank.OnCall(ebfake.StartAuth, cancel)
+	_, err := store.Mutate(ctx, f.caller, store.StartBankConnection, args)
+	require.Error(t, err)
+	f.env.Bank.ClearFault("/auth")
+
+	require.Empty(t, f.pendingStates(t), "a cancelled failed start left its pending connection behind")
+	_, err = store.Mutate(context.Background(), f.caller, store.StartBankConnection, args)
+	require.NoError(t, err, "the cooldown outlived a cancelled failed start")
+}

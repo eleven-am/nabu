@@ -218,3 +218,19 @@ func TestAFailedConnectionHidesItsCause(t *testing.T) {
 		t.Fatalf("log %q lacks the cause that the reply hides", f.logs.String())
 	}
 }
+
+func TestAbandonedBankConnectionFreesTheUserToStartAgain(t *testing.T) {
+	f := newFixture(t)
+	alice := f.env.AddUser(t, "alice", store.RoleMember)
+	state := f.startConnection(alice)
+
+	abandoned := f.completeConnection(bearer(f.jwtFor(alice)), state, "")
+
+	if abandoned.Code != http.StatusBadRequest || !strings.Contains(bodyOf(t, abandoned), "CALLBACK_INCOMPLETE") {
+		t.Fatalf("abandoned callback status %d body %s, want 400 CALLBACK_INCOMPLETE", abandoned.Code, bodyOf(t, abandoned))
+	}
+	_, err := store.Mutate(t.Context(), f.env.Caller(t, alice, store.ScopeReadWrite), store.StartBankConnection, store.StartBankConnectionArgs{AspspName: "Boursorama", Country: "FR"})
+	if err != nil {
+		t.Fatalf("starting again after abandoning the bank: %v", err)
+	}
+}
