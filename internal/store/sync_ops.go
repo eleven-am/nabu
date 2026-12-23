@@ -18,6 +18,10 @@ import (
 	"github.com/eleven-am/nabu/internal/secrets"
 )
 
+// syncConflictRetries bounds retries of a conflicting sync transaction and ingestChunkSize is the
+// number of fetched lines stored per transaction. defaultRateLimitDelay is the wait after a rate
+// limit that names no delay, and bankDailyLimitDelay the minimum wait after a bank's daily limit.
+// The code* values are the error codes recorded on a run that does not fully succeed.
 const (
 	syncConflictRetries   = 3
 	syncDedupePrefix      = "sync:"
@@ -38,6 +42,12 @@ const (
 	codeNoActiveSession    = "no_active_session"
 )
 
+// The refusals RequestSync returns when admission is denied, and the errors sync records or
+// returns internally. errCredentialsInvalid means the shared banking credentials cannot be used to
+// build a bank client; errBudgetSkipped, errBankDailyLimit, errAccountUnmappable and
+// errEntriesSkipped describe partial or failed outcomes; errSyncRunMissing is terminal for a job
+// without a run row; errSyncRunSuperseded means another handler already finished the run;
+// errUnknownDirection and errIncompleteRow report a bank line or stored row that cannot be read.
 var (
 	refuseNoCredentials   = refusal{"NO_CREDENTIALS", "requestSync", "", "banking credentials are not configured"}.err
 	refuseNoActiveSession = refusal{"NO_ACTIVE_SESSION", "requestSync", "", "there is no active bank connection to sync"}.err
@@ -55,15 +65,20 @@ var (
 	errIncompleteRow      = errors.New("sync row is missing a selected field")
 )
 
+// jobEnqueuer is the part of a transaction that queues a background job; both caller and system
+// transactions provide it.
 type jobEnqueuer interface {
 	Enqueue(ctx context.Context, pending queue.Pending) (queue.JobID, error)
 }
 
+// syncRunStore is the read-and-create access to sync run rows that enqueueSyncRun needs, satisfied
+// by caller and system transactions alike.
 type syncRunStore interface {
 	FindFirst(ctx context.Context, options ...golem.ReadOption[SyncRun]) (golem.Row[SyncRun], bool, error)
 	Create(ctx context.Context, input SyncRunCreateInput, projection ...golem.Projection[SyncRun]) (golem.Row[SyncRun], error)
 }
 
+// syncRunReturned is the column projection of a sync run exposed to API callers.
 func syncRunReturned() golem.Projection[SyncRun] {
 	return SyncRuns.Select(
 		SyncRuns.ID, SyncRuns.Trigger, SyncRuns.Status, SyncRuns.RequestedAt, SyncRuns.StartedAt, SyncRuns.FinishedAt,
@@ -71,20 +86,29 @@ func syncRunReturned() golem.Projection[SyncRun] {
 	)
 }
 
+// syncDedupeKey is the queue deduplication key that makes one user's all-banks sync a single
+// queued job.
 func syncDedupeKey(userID golem.UUID) string {
 	return syncDedupePrefix + userID.String()
 }
 
+// exclusiveKey makes the queue run at most one sync job of a user at a time, whether it covers all
+// banks or one.
 func (payload SyncPayload) exclusiveKey() string {
 	return syncDedupePrefix + payload.UserID
 }
 
+// SyncRetry is the retry policy of the sync jobs: the attempts allowed, the time one attempt may
+// take, and the backoff between attempts.
 type SyncRetry struct {
 	Attempts int
 	Timeout  time.Duration
 	Backoff  queue.Backoff
 }
 
+// SyncDefinition builds the queue definition of a sync job type from its retry policy and its
+// handler. Jobs of the same user are mutually exclusive. The system registers it for both the all-
+// banks and the single-bank job types; the handler is RunSync.
 func SyncDefinition(jobType string, retry SyncRetry, handle func(context.Context, queue.Job[SyncPayload]) error) queue.Definition[SyncPayload] {
 	return queue.Definition[SyncPayload]{
 		Type:        jobType,
@@ -96,28 +120,43 @@ func SyncDefinition(jobType string, retry SyncRetry, handle func(context.Context
 	}
 }
 
+// presentUserKey is the context key under which WithPresentUser carries the user's headers.
 type presentUserKey struct{}
 
+// WithPresentUser returns a context that carries the headers (IP address and user agent) of a user
+// who is at the keyboard. RequestSync and SyncAvailability read them: a fetch made with headers a
+// bank accepts is attended and does not use up the bank's daily allowance of unattended fetches.
+// Headers that were not captured have no effect.
 func WithPresentUser(ctx context.Context, headers enablebanking.PSUHeaders) context.Context {
 	return context.WithValue(ctx, presentUserKey{}, headers)
 }
 
+// presentUserOf returns the headers set by WithPresentUser, or empty headers when there are none.
 func presentUserOf(ctx context.Context) enablebanking.PSUHeaders {
 	headers, _ := ctx.Value(presentUserKey{}).(enablebanking.PSUHeaders)
 	return headers
 }
 
+// syncAdmission is the verdict on whether a caller may start a sync: its availability state, when
+// it next becomes available (cooldown and daily limit only), and the headers the run should use
+// when the caller's presence makes it attended.
 type syncAdmission struct {
 	state       SyncAvailabilityState
 	availableAt *time.Time
 	psu         enablebanking.PSUHeaders
 }
 
+// presence is the caller's captured headers together with what each of the caller's banks requires
+// of them. It is empty when the caller is not present or the requirements could not be learned.
 type presence struct {
 	psu          enablebanking.PSUHeaders
 	requirements map[enablebanking.ASPSP]bankPSURequirement
 }
 
+// callerPresence reads the caller's headers from ctx and, when they were captured, learns which
+// headers each bank of the caller's usable sessions requires. It returns an empty presence when
+// headers were not captured or the shared banking credentials are missing or invalid, and an error
+// when the credentials, sessions or bank catalogue cannot be read.
 func callerPresence(ctx context.Context, deps Dependencies) (presence, error) {
 	psu := presentUserOf(ctx)
 	if !psu.Captured() {
@@ -152,6 +191,16 @@ func callerPresence(ctx context.Context, deps Dependencies) (presence, error) {
 	return presence{psu: psu, requirements: requirements}, nil
 }
 
+// RequestSync asks for a sync of the caller's own bank connections: all of them, or the one named
+// by args.BankSessionID. It needs a read_write credential and fails with the not-granted error
+// otherwise.
+//
+// Inside one retried transaction it decides admission (decideSyncAdmission) and refuses with one
+// of refuseNoCredentials, refuseNoActiveSession, refuseSyncCooldown or refuseDailyLimit. A single-
+// bank request joins an all-banks run that is already queued. Otherwise it enqueues a deduplicated
+// sync job and creates the queued SyncRun row for it, or returns the existing run of that job.
+// When the caller's headers are captured they are stored on the queued run so the fetch is
+// attended. It returns the run; the sync itself happens later in RunSync.
 func RequestSync(ctx context.Context, caller *Caller[Principal], args RequestSyncArgs) (golem.Row[SyncRun], error) {
 	if err := requireWritable(ctx, "requestSync"); err != nil {
 		return golem.Row[SyncRun]{}, err
@@ -185,6 +234,9 @@ func RequestSync(ctx context.Context, caller *Caller[Principal], args RequestSyn
 	return run, err
 }
 
+// joinOrEnqueueSyncRun returns the caller's queued all-banks run when a single-bank request can
+// ride on it, and otherwise enqueues a new manual run for scope. It queues a job and writes a run
+// row in that case.
 func joinOrEnqueueSyncRun(ctx context.Context, tx *CallerTx[Principal], deps Dependencies, userID golem.UUID, scope syncScope, psu enablebanking.PSUHeaders) (golem.Row[SyncRun], error) {
 	if scope.oneBank {
 		queued, found, err := queuedFullSync(ctx, tx.SyncRuns, deps)
@@ -195,6 +247,11 @@ func joinOrEnqueueSyncRun(ctx context.Context, tx *CallerTx[Principal], deps Dep
 	return enqueueSyncRun(ctx, tx, tx.SyncRuns, deps, userID, TriggerManual, scope, psu)
 }
 
+// SyncAvailability reports, without changing anything, whether the caller could start a sync now:
+// the admission state (available, read-only, no credentials, no active session, cooldown, daily
+// limit reached), when it next becomes available, and when balances of the scope were last
+// fetched. args.BankSessionID narrows it to one bank connection. A read-only credential gets the
+// read-only state rather than an error.
 func SyncAvailability(ctx context.Context, caller *Caller[Principal], args SyncAvailabilityArgs) (SyncAvailabilityResult, error) {
 	deps, err := installed()
 	if err != nil {
@@ -218,6 +275,11 @@ func SyncAvailability(ctx context.Context, caller *Caller[Principal], args SyncA
 	return SyncAvailabilityResult{State: admission.state, AvailableAt: admission.availableAt, LastSyncedAt: lastSynced}, err
 }
 
+// decideSyncAdmission decides whether the caller may sync scope, checking in order: a writable
+// credential (SyncReadOnly), shared banking credentials (SyncNoCredentials), at least one usable
+// session in scope (SyncNoActiveSession), the manual cooldown (cooldownAdmission) and the daily
+// limit (dailyLimitAdmission). The first check that fails gives the state; otherwise the result is
+// SyncAvailable.
 func decideSyncAdmission(ctx context.Context, tx *CallerTx[Principal], deps Dependencies, present presence, scope syncScope) (syncAdmission, error) {
 	if !writable(golem.ActorFrom[Actor](ctx)) {
 		return syncAdmission{state: SyncReadOnly}, nil
@@ -245,6 +307,9 @@ func decideSyncAdmission(ctx context.Context, tx *CallerTx[Principal], deps Depe
 	return dailyLimitAdmission(ctx, tx, deps, present, now, scope)
 }
 
+// cooldownAdmission applies the manual cooldown: it looks at the caller's most recently finished
+// sync run and returns the cooldown state with the time it ends, or available when no run has
+// finished or the cooldown has passed.
 func cooldownAdmission(ctx context.Context, tx *CallerTx[Principal], deps Dependencies, now time.Time) (syncAdmission, error) {
 	last, found, err := tx.SyncRuns.FindFirst(ctx,
 		SyncRuns.Where(SyncRuns.FinishedAt.IsNotNull()),
@@ -264,6 +329,8 @@ func cooldownAdmission(ctx context.Context, tx *CallerTx[Principal], deps Depend
 	return cooledDownAfter(finishedAt, deps, now), nil
 }
 
+// cooledDownAfter returns the cooldown state until last plus Policy.ManualCooldown, and available
+// after that.
 func cooledDownAfter(last time.Time, deps Dependencies, now time.Time) syncAdmission {
 	availableAt := last.Add(deps.Policy.ManualCooldown)
 	if now.Before(availableAt) {
@@ -272,6 +339,11 @@ func cooledDownAfter(last time.Time, deps Dependencies, now time.Time) syncAdmis
 	return syncAdmission{state: SyncAvailable}
 }
 
+// dailyLimitAdmission checks that a fetch is possible today. It is available with the caller's
+// headers when those headers are accepted by at least one usable session in scope, because such a
+// fetch is attended. Otherwise it needs a session in scope that still has unattended budget today
+// (Policy.UnattendedPerDay). With none it returns SyncDailyLimitReached, available again at the
+// next application midnight.
 func dailyLimitAdmission(ctx context.Context, tx *CallerTx[Principal], deps Dependencies, present presence, now time.Time, scope syncScope) (syncAdmission, error) {
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	presentForSome, err := presenceUsedBySomeSession(ctx, tx, present, scope.sessions(userID, now))
@@ -298,6 +370,8 @@ func dailyLimitAdmission(ctx context.Context, tx *CallerTx[Principal], deps Depe
 	return syncAdmission{state: SyncDailyLimitReached, availableAt: &availableAt}, nil
 }
 
+// presenceUsedBySomeSession reports whether the caller's headers make a fetch attended for at
+// least one usable session matching scoped, meaning that session's bank accepts those headers.
 func presenceUsedBySomeSession(ctx context.Context, tx *CallerTx[Principal], present presence, scoped golem.Predicate[BankSession]) (bool, error) {
 	if !present.psu.Captured() {
 		return false, nil
@@ -314,12 +388,16 @@ func presenceUsedBySomeSession(ctx context.Context, tx *CallerTx[Principal], pre
 	return false, nil
 }
 
+// unattendedBudgetLeft selects sessions whose unattended-access counter does not yet reach perDay
+// on today; a counter of another day counts as unused.
 func unattendedBudgetLeft(today golem.Date, perDay int) golem.Predicate[BankSession] {
 	return BankSessions.UnattendedAccessDay.IsNull().
 		Or(BankSessions.UnattendedAccessDay.Ne(today)).
 		Or(BankSessions.UnattendedAccessCount.LT(int32(perDay)))
 }
 
+// refusal returns the refusal error matching a state that denies a sync request, and nil for an
+// available state.
 func (admission syncAdmission) refusal(ctx context.Context) error {
 	switch admission.state {
 	case SyncNoCredentials:
@@ -337,6 +415,10 @@ func (admission syncAdmission) refusal(ctx context.Context) error {
 	}
 }
 
+// enqueueSyncRun queues a sync job for userID covering scope, deduplicated per user (and per bank
+// for a single-bank scope), and returns the SyncRun row of that job, creating it as queued with
+// the trigger, the request time and any captured headers when it does not exist. It writes a job
+// and possibly a run row through tx and runs. It fails with the store or queue error.
 func enqueueSyncRun(ctx context.Context, tx jobEnqueuer, runs syncRunStore, deps Dependencies, userID golem.UUID, trigger SyncTrigger, scope syncScope, psu enablebanking.PSUHeaders) (golem.Row[SyncRun], error) {
 	pending, err := scope.job(deps).New(scope.payload(userID, trigger), queue.Dedupe(scope.dedupeKey(userID)))
 	if err != nil {
@@ -364,6 +446,8 @@ func enqueueSyncRun(ctx context.Context, tx jobEnqueuer, runs syncRunStore, deps
 	), syncRunReturned())
 }
 
+// psuHeadersColumn returns the create value for a run's stored headers: the encoded headers, or
+// null when none were captured.
 func psuHeadersColumn(psu enablebanking.PSUHeaders) (golem.CreateValue[SyncRun], error) {
 	if !psu.Captured() {
 		return SyncRuns.PSUHeaders.CreateNull(), nil
@@ -375,6 +459,7 @@ func psuHeadersColumn(psu enablebanking.PSUHeaders) (golem.CreateValue[SyncRun],
 	return SyncRuns.PSUHeaders.Create(encoded), nil
 }
 
+// encodePSUHeaders serialises captured headers for storage on a sync run.
 func encodePSUHeaders(psu enablebanking.PSUHeaders) (string, error) {
 	encoded, err := json.Marshal(psu)
 	if err != nil {
@@ -383,6 +468,9 @@ func encodePSUHeaders(psu enablebanking.PSUHeaders) (string, error) {
 	return string(encoded), nil
 }
 
+// joinQueuedRunAsPresent stores the caller's captured headers on run when it is still queued and
+// has none, so a run that was already queued becomes attended. It does nothing without captured
+// headers.
 func joinQueuedRunAsPresent(ctx context.Context, tx *SystemTx[Principal], run golem.Row[SyncRun], psu enablebanking.PSUHeaders) error {
 	if !psu.Captured() {
 		return nil
@@ -402,6 +490,7 @@ func joinQueuedRunAsPresent(ctx context.Context, tx *SystemTx[Principal], run go
 	return err
 }
 
+// psuHeadersOf decodes the headers stored on a sync run row, returning nil when none are stored.
 func psuHeadersOf(row golem.Row[SyncRun]) (enablebanking.PSUHeaders, error) {
 	encoded, present := golem.Value(row, SyncRuns.PSUHeaders).Get()
 	if !present {
@@ -414,14 +503,21 @@ func psuHeadersOf(row golem.Row[SyncRun]) (enablebanking.PSUHeaders, error) {
 	return psu, nil
 }
 
+// runOfJob selects the sync run created for a queue job.
 func runOfJob(jobID queue.JobID) golem.Predicate[SyncRun] {
 	return SyncRuns.JobID.Compare(golem.DefaultComparison()).Eq(string(jobID))
 }
 
+// runIsRunning selects the run with the given id while it is still in the running state. Every
+// update by a handler is conditioned on it, so a run finished elsewhere is never overwritten.
 func runIsRunning(id golem.UUID) golem.Predicate[SyncRun] {
 	return SyncRuns.ID.Eq(id).And(SyncRuns.Status.Eq(SyncRunning))
 }
 
+// EnqueueDueSyncs is called by the system on a schedule. For every user that has a usable bank
+// session it enqueues a scheduled all-banks sync when none was requested within Policy.Interval
+// (or none ever). Each user is handled in its own transaction; failures are joined and do not stop
+// the other users.
 func EnqueueDueSyncs(ctx context.Context, system System[Principal], deps Dependencies) error {
 	users, err := usersWithUsableSessions(ctx, system, deps.Now())
 	if err != nil {
@@ -436,6 +532,8 @@ func EnqueueDueSyncs(ctx context.Context, system System[Principal], deps Depende
 	return errors.Join(failures...)
 }
 
+// usersWithUsableSessions returns each user who has at least one usable (active, unexpired) bank
+// session, once.
 func usersWithUsableSessions(ctx context.Context, system System[Principal], now time.Time) ([]golem.UUID, error) {
 	sessions, err := readAllPages(
 		syncPageSize,
@@ -474,6 +572,8 @@ func usersWithUsableSessions(ctx context.Context, system System[Principal], now 
 	return users, nil
 }
 
+// enqueueSyncIfDue enqueues a scheduled all-banks sync run for userID when syncIsDue says so, in
+// one retried transaction.
 func enqueueSyncIfDue(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		due, err := syncIsDue(ctx, tx, deps, userID)
@@ -485,6 +585,8 @@ func enqueueSyncIfDue(ctx context.Context, system System[Principal], deps Depend
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
+// syncIsDue reports whether userID has no sync run yet, or the latest one was requested at least
+// Policy.Interval ago.
 func syncIsDue(ctx context.Context, tx *SystemTx[Principal], deps Dependencies, userID golem.UUID) (bool, error) {
 	latest, found, err := tx.SyncRuns.FindFirst(ctx,
 		SyncRuns.Where(SyncRuns.UserID.Eq(userID)),
@@ -501,6 +603,10 @@ func syncIsDue(ctx context.Context, tx *SystemTx[Principal], deps Dependencies, 
 	return !deps.Now().Before(requestedAt.Add(deps.Policy.Interval)), nil
 }
 
+// syncRun is the handler's working view of the sync run being executed: its id and owner, what
+// triggered it, the headers of an attended run, when it started, the number of entries already
+// skipped before this attempt, and whether this attempt resumes a run that was already running
+// (headers are then dropped).
 type syncRun struct {
 	id            golem.UUID
 	userID        golem.UUID
@@ -511,6 +617,21 @@ type syncRun struct {
 	resuming      bool
 }
 
+// RunSync is the queue handler of a sync job, called by the system. It syncs the user's usable
+// bank sessions and records the outcome on the job's SyncRun.
+//
+// Stages: beginSyncRun moves the run from queued to running (or resumes a running one); the shared
+// banking clients are built, and missing or invalid credentials end the run as failed with
+// codeCredentialsInvalid; the scope and its usable sessions are read, with none ending the run as
+// failed with codeNoActiveSession; syncAndConclude then syncs each session and concludes the run.
+// Any outcome the queue will retry is recorded on the run (recordRetry), including the last
+// attempt; the unattended-access allowance taken without any bank call is refunded only when
+// another attempt follows.
+//
+// It returns nil for a succeeded run. A partial or failed run completes the job with an error code
+// (queue.CompletedWith) and is not retried. Transient bank failures, rate limits and a bank's
+// daily limit return retry errors, and store errors are returned as they are. A job with no run
+// row, or an invalid bank session id in its payload, is terminal.
 func RunSync(ctx context.Context, system System[Principal], deps Dependencies, job queue.Job[SyncPayload]) error {
 	run, proceed, err := beginSyncRun(ctx, system, deps, job.ID)
 	if err != nil || !proceed {
@@ -545,6 +666,10 @@ func RunSync(ctx context.Context, system System[Principal], deps Dependencies, j
 	return outcome
 }
 
+// recordRetry notes a retry-classified outcome on the running run, including on the last attempt:
+// it clears the headers and the previous error code, setting codeBankDailyLimit when the bank's
+// daily limit caused it. MarkSyncFailed later keeps the code recorded here. It is
+// best effort and only logs when the update fails.
 func recordRetry(ctx context.Context, system System[Principal], deps Dependencies, run syncRun, outcome error) {
 	cause := SyncRuns.ErrorCode.Null()
 	if errors.Is(outcome, errBankDailyLimit) {
@@ -556,6 +681,8 @@ func recordRetry(ctx context.Context, system System[Principal], deps Dependencie
 	}
 }
 
+// syncAndConclude syncs each session in order, stopping at the first error, which it returns, and
+// otherwise concludes the run from the accumulated tally.
 func syncAndConclude(ctx context.Context, system System[Principal], deps Dependencies, clients bankClients, run syncRun, sessions []syncSessionRef, tally *syncTally) error {
 	for _, session := range sessions {
 		if err := syncSession(ctx, system, deps, clients, run, session, tally); err != nil {
@@ -565,11 +692,18 @@ func syncAndConclude(ctx context.Context, system System[Principal], deps Depende
 	return concludeSync(ctx, system, deps, run, *tally)
 }
 
+// attemptWillRepeat reports whether outcome makes the queue run the job again: it is a retry error
+// and either does not count against the attempts or leaves attempts to spare.
 func attemptWillRepeat(job queue.Job[SyncPayload], outcome error) bool {
 	classified := queue.Classify(outcome)
 	return classified.Resolution == queue.ResolutionRetry && (classified.Uncounted || job.Attempt < job.MaxAttempts)
 }
 
+// beginSyncRun finds the run of a job and claims it for this handler. A queued run is switched to
+// running with its start time, only if it is still queued; losing that race returns no run to
+// process. A running run (a retry or a restarted handler) is loaded as resumed. A run in any other
+// state means there is nothing to do. It returns the run and whether to proceed; a missing run is
+// terminal with errSyncRunMissing.
 func beginSyncRun(ctx context.Context, system System[Principal], deps Dependencies, jobID queue.JobID) (syncRun, bool, error) {
 	row, found, err := system.SyncRuns.FindFirst(ctx,
 		SyncRuns.Where(runOfJob(jobID)),
@@ -605,6 +739,8 @@ func beginSyncRun(ctx context.Context, system System[Principal], deps Dependenci
 	}
 }
 
+// loadSyncRun reads the fields of the run row that the handler needs. It fails with
+// errIncompleteRow when a required column is missing.
 func loadSyncRun(ctx context.Context, system System[Principal], id golem.UUID) (syncRun, error) {
 	row, err := system.SyncRuns.FindUnique(ctx, SyncRuns.ByID.Value(id),
 		SyncRuns.Select(SyncRuns.UserID, SyncRuns.Trigger, SyncRuns.PSUHeaders, SyncRuns.StartedAt, SyncRuns.EntriesSkipped))
@@ -628,21 +764,29 @@ func loadSyncRun(ctx context.Context, system System[Principal], id golem.UUID) (
 	return syncRun{id: id, userID: userID, trigger: trigger, psu: psu, startedAt: startedAt, skippedBefore: skipped}, nil
 }
 
+// resumed returns the run marked as resumed, with its headers dropped because a resumed fetch is
+// never attended.
 func (r syncRun) resumed() syncRun {
 	r.psu = nil
 	r.resuming = true
 	return r
 }
 
+// isSealingFailure reports whether err means a stored secret could not be opened, either because
+// it is corrupt or its encryption version is unsupported.
 func isSealingFailure(err error) bool {
 	return errors.Is(err, secrets.ErrOpenFailed) || errors.Is(err, secrets.ErrUnsupportedVersion)
 }
 
+// syncSessionRef identifies a bank session to sync and the bank it belongs to.
 type syncSessionRef struct {
 	id   golem.UUID
 	bank enablebanking.ASPSP
 }
 
+// usableSessionsOf returns the sessions matching scoped, oldest first, up to one page. The
+// predicate is expected to select usable sessions; it fails with errIncompleteRow when a column is
+// missing.
 func usableSessionsOf(ctx context.Context, sessionsStore bankSessionReader, scoped golem.Predicate[BankSession]) ([]syncSessionRef, error) {
 	rows, err := sessionsStore.FindMany(ctx,
 		BankSessions.Where(scoped),
@@ -666,6 +810,18 @@ func usableSessionsOf(ctx context.Context, sessionsStore bankSessionReader, scop
 	return sessions, nil
 }
 
+// syncSession syncs the accounts of one bank session into the store and records each account's
+// result on tally.
+//
+// Accounts the resumed run already fetched (a balance stored since the run began) count as synced
+// and are skipped. For the rest, sessionAccessOf decides whether the fetch is attended; an
+// unattended one reserves a unit of the session's daily budget first, and when none is left the
+// session is skipped and counted as budget-skipped. Accounts are then fetched and mapped
+// (prepareSessionAccounts) and saved one by one (persistPreparedAccount). A session whose bank
+// reported it ended is revoked afterwards.
+//
+// It returns an error from the store or context, or the retry error of a rate limit; per-account
+// bank failures are recorded on tally instead.
 func syncSession(ctx context.Context, system System[Principal], deps Dependencies, clients bankClients, run syncRun, session syncSessionRef, tally *syncTally) error {
 	accounts, err := listSessionAccounts(ctx, system, session.id, deps.Now())
 	if err != nil {
@@ -715,6 +871,12 @@ func syncSession(ctx context.Context, system System[Principal], deps Dependencie
 	return deferred
 }
 
+// prepareSessionAccounts fetches and maps each account in turn with the bank client and returns
+// those ready to save. An account that failed is recorded on tally. A rate limit stops the loop
+// and returns the accounts prepared so far together with a retry error that waits for the bank's
+// delay. A failure that ends fetching for the session (the session ended or the bank's daily
+// limit) records the same result for all remaining accounts and stops without an error. It fails
+// only when the context ends or the fetch date cannot be derived.
 func prepareSessionAccounts(ctx context.Context, deps Dependencies, client *enablebanking.Client, session syncSessionRef, accounts []syncAccountRef, tally *syncTally) ([]preparedAccount, error) {
 	prepared := make([]preparedAccount, 0, len(accounts))
 	for i, account := range accounts {
@@ -744,11 +906,17 @@ func prepareSessionAccounts(ctx context.Context, deps Dependencies, client *enab
 	return prepared, nil
 }
 
+// sessionAccess says how a session is fetched: with which user headers, and whether the fetch uses
+// up the session's unattended budget.
 type sessionAccess struct {
 	psuHeaders enablebanking.PSUHeaders
 	charged    bool
 }
 
+// sessionAccessOf decides how the run fetches a session. An attended run whose headers cover the
+// bank's requirement fetches with those headers and costs nothing. Any other fetch is unattended
+// and charged, except for a run triggered by a new connection, which is free. It queries the
+// bank's requirement only for attended runs.
 func sessionAccessOf(ctx context.Context, deps Dependencies, catalogue *enablebanking.Client, run syncRun, session syncSessionRef) (sessionAccess, error) {
 	var requirement bankPSURequirement
 	if run.psu.Captured() {
@@ -764,11 +932,14 @@ func sessionAccessOf(ctx context.Context, deps Dependencies, catalogue *enableba
 	return sessionAccess{charged: run.trigger != TriggerConnection}, nil
 }
 
+// bankPSURequirement is which user headers a bank requires and whether that is known.
 type bankPSURequirement struct {
 	headers []string
 	known   bool
 }
 
+// psuRequirementsOf learns the header requirement of each distinct bank in sessions. It fails when
+// the context ends.
 func psuRequirementsOf(ctx context.Context, deps Dependencies, catalogue *enablebanking.Client, sessions []syncSessionRef) (map[enablebanking.ASPSP]bankPSURequirement, error) {
 	requirements := make(map[enablebanking.ASPSP]bankPSURequirement, len(sessions))
 	for _, session := range sessions {
@@ -784,6 +955,9 @@ func psuRequirementsOf(ctx context.Context, deps Dependencies, catalogue *enable
 	return requirements, nil
 }
 
+// psuRequirementOf learns which headers a bank requires through the shared requirement cache. When
+// it cannot be learned it logs a warning and returns an unknown requirement, so the fetch is
+// treated as unattended. It fails only when the context ends.
 func psuRequirementOf(ctx context.Context, deps Dependencies, catalogue *enablebanking.Client, bank enablebanking.ASPSP) (bankPSURequirement, error) {
 	required, known, err := deps.PSURequirements.Of(ctx, catalogue, bank, deps.Now())
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -797,10 +971,14 @@ func psuRequirementOf(ctx context.Context, deps Dependencies, catalogue *enableb
 	return bankPSURequirement{headers: required, known: known}, nil
 }
 
+// sessionCharged reports whether a fetch uses up unattended budget: always without captured
+// headers, and with them whenever the bank's requirement is unknown or the headers do not cover
+// it.
 func sessionCharged(psu enablebanking.PSUHeaders, requirement bankPSURequirement) bool {
 	return !psu.Captured() || !requirement.known || !psu.Covers(requirement.headers)
 }
 
+// rateLimitDelay returns the wait the bank asked for, or defaultRateLimitDelay when it named none.
 func rateLimitDelay(failure *bankFailure) time.Duration {
 	if failure.retryAfter > 0 {
 		return failure.retryAfter
@@ -808,11 +986,17 @@ func rateLimitDelay(failure *bankFailure) time.Duration {
 	return defaultRateLimitDelay
 }
 
+// unattendedCharge records that one unit of a session's unattended budget was taken on a given
+// application day, so it can be refunded.
 type unattendedCharge struct {
 	sessionID golem.UUID
 	day       golem.Date
 }
 
+// chargeUnattendedAccess takes one unit of the session's unattended-access budget for today
+// (Policy.UnattendedPerDay per session per application day) in a retried transaction. It returns
+// the charge and whether it was allowed; an exhausted budget is allowed=false, not an error. It
+// writes the session's counter.
 func chargeUnattendedAccess(ctx context.Context, system System[Principal], deps Dependencies, sessionID golem.UUID) (unattendedCharge, bool, error) {
 	today, err := deps.ApplicationToday()
 	if err != nil {
@@ -830,6 +1014,9 @@ func chargeUnattendedAccess(ctx context.Context, system System[Principal], deps 
 	return unattendedCharge{sessionID: sessionID, day: today}, allowed, err
 }
 
+// refundUnattendedAccess gives back each charge, never below zero, on a context detached from
+// cancellation. It is best effort: a failure is logged and the remaining charges are still
+// refunded.
 func refundUnattendedAccess(ctx context.Context, system System[Principal], deps Dependencies, run syncRun, charges []unattendedCharge) {
 	detached := context.WithoutCancel(ctx)
 	for _, charge := range charges {
@@ -847,6 +1034,8 @@ func refundUnattendedAccess(ctx context.Context, system System[Principal], deps 
 	}
 }
 
+// unattendedAccessUsed returns how many unattended fetches the session has used on day, zero when
+// its counter belongs to another day.
 func unattendedAccessUsed(ctx context.Context, tx *SystemTx[Principal], sessionID golem.UUID, day golem.Date) (int32, error) {
 	row, err := tx.BankSessions.FindUnique(ctx, BankSessions.ByID.Value(sessionID),
 		BankSessions.Select(BankSessions.UnattendedAccessDay, BankSessions.UnattendedAccessCount))
@@ -863,6 +1052,7 @@ func unattendedAccessUsed(ctx context.Context, tx *SystemTx[Principal], sessionI
 	return used, nil
 }
 
+// setUnattendedAccessUsed stores the session's unattended-access counter as used for day.
 func setUnattendedAccessUsed(ctx context.Context, tx *SystemTx[Principal], sessionID golem.UUID, day golem.Date, used int32) error {
 	_, err := tx.BankSessions.Update(ctx, BankSessions.ByID.Value(sessionID), BankSessions.Update(
 		BankSessions.UnattendedAccessDay.Set(day),
@@ -871,13 +1061,20 @@ func setUnattendedAccessUsed(ctx context.Context, tx *SystemTx[Principal], sessi
 	return err
 }
 
+// transactionWindowDays are the history windows, in days, tried for an account that has never been
+// fetched under its session, longest first.
 var transactionWindowDays = []int{730, 180, 90}
 
+// resumeMaxDays caps how far back a later fetch reaches, and resumeOverlapDays is the minimum
+// overlap so lines that change after booking are fetched again.
 const (
 	resumeMaxDays     = 180
 	resumeOverlapDays = 30
 )
 
+// syncAccountRef is the account data a sync needs: its ids, the bank's id for it, its currency and
+// type, whether it is being fetched for the first time under this session (firstFetch), and the
+// history windows to try.
 type syncAccountRef struct {
 	id          golem.UUID
 	sessionID   golem.UUID
@@ -888,6 +1085,9 @@ type syncAccountRef struct {
 	windowDays  []int
 }
 
+// listSessionAccounts returns the accounts of a session with the history windows each one should
+// be fetched with. An account first fetched under another session, or never fetched, is a first
+// fetch. It fails with errIncompleteRow when a column is missing.
 func listSessionAccounts(ctx context.Context, system System[Principal], sessionID golem.UUID, now time.Time) ([]syncAccountRef, error) {
 	rows, err := system.Accounts.FindMany(ctx,
 		Accounts.Where(Accounts.BankSessionID.Eq(sessionID)),
@@ -918,6 +1118,9 @@ func listSessionAccounts(ctx context.Context, system System[Principal], sessionI
 	return accounts, nil
 }
 
+// splitByRunProgress separates the accounts a resumed run already fetched, those with a balance
+// stored since the run started, from the ones still to do. A run that is not resuming has nothing
+// fetched.
 func splitByRunProgress(ctx context.Context, system System[Principal], run syncRun, accounts []syncAccountRef) (fetched, remaining []syncAccountRef, err error) {
 	if !run.resuming || !run.startedAt.Valid {
 		return nil, accounts, nil
@@ -937,6 +1140,10 @@ func splitByRunProgress(ctx context.Context, system System[Principal], run syncR
 	return fetched, remaining, nil
 }
 
+// transactionWindows returns the windows to try for an account, in order. A first fetch uses
+// transactionWindowDays. Otherwise the first window reaches back to the resume point
+// (daysToResumeFrom), followed by every standard window shorter than it, to fall back on when the
+// bank refuses a period.
 func transactionWindows(ctx context.Context, system System[Principal], account syncAccountRef, now time.Time) ([]int, error) {
 	if account.firstFetch {
 		return transactionWindowDays, nil
@@ -954,6 +1161,9 @@ func transactionWindows(ctx context.Context, system System[Principal], account s
 	return windows, nil
 }
 
+// daysToResumeFrom returns how many days back the next fetch of an account should start: from the
+// resume date (resumeDate) to today in UTC, kept between resumeOverlapDays and resumeMaxDays, and
+// resumeMaxDays when the account has nothing stored to resume from.
 func daysToResumeFrom(ctx context.Context, system System[Principal], accountID golem.UUID, now time.Time) (int, error) {
 	start, found, err := resumeDate(ctx, system, accountID)
 	if err != nil || !found {
@@ -965,6 +1175,9 @@ func daysToResumeFrom(ctx context.Context, system System[Principal], accountID g
 	return min(max(days, resumeOverlapDays), resumeMaxDays), nil
 }
 
+// resumeDate returns the date a later fetch should start from, and whether there is one. It is
+// resumeOverlapDays before the latest booked line, or the oldest live pending line when that is
+// earlier; with no booked line it is the oldest live pending line.
 func resumeDate(ctx context.Context, system System[Principal], accountID golem.UUID) (golem.Date, bool, error) {
 	lastBooked, booked, err := boundaryEffectiveDate(ctx, system,
 		Records.AccountID.Eq(accountID).And(Records.Status.Eq(RecordBooked)),
@@ -991,6 +1204,8 @@ func resumeDate(ctx context.Context, system System[Principal], accountID golem.U
 	return start, true, nil
 }
 
+// boundaryEffectiveDate returns the effective date of the first record matching where in the given
+// order, and whether one exists.
 func boundaryEffectiveDate(ctx context.Context, system System[Principal], where golem.Predicate[Record], order golem.ReadOption[Record]) (golem.Date, bool, error) {
 	row, found, err := system.Records.FindFirst(ctx, Records.Where(where), order, Records.Select(Records.EffectiveDate))
 	if err != nil || !found {
@@ -1003,6 +1218,8 @@ func boundaryEffectiveDate(ctx context.Context, system System[Principal], where 
 	return date, true, nil
 }
 
+// failureKind classifies why an account could not be fetched, which decides whether and when the
+// run is retried or how it ends.
 type failureKind int
 
 const (
@@ -1014,6 +1231,8 @@ const (
 	failurePermanent
 )
 
+// String returns the name of a failure kind as logged; the bank daily limit and incomplete-headers
+// kinds use their error codes.
 func (kind failureKind) String() string {
 	switch kind {
 	case failureTransient:
@@ -1031,6 +1250,8 @@ func (kind failureKind) String() string {
 	}
 }
 
+// bankFailure is a classified bank error: its kind, the delay the bank asked for, whether the bank
+// ended the session, and the underlying error.
 type bankFailure struct {
 	kind         failureKind
 	retryAfter   time.Duration
@@ -1038,10 +1259,14 @@ type bankFailure struct {
 	err          error
 }
 
+// endsSessionFetching reports whether the failure makes fetching the session's remaining accounts
+// pointless: the session ended or the bank's daily limit was reached.
 func (f *bankFailure) endsSessionFetching() bool {
 	return f.sessionEnded || f.kind == failureBankDailyLimit
 }
 
+// bankResponse returns the bank's response body for a failure caused by a bank API error, with the
+// headers sent redacted, or an empty string for any other error.
 func (f *bankFailure) bankResponse(sent enablebanking.PSUHeaders) string {
 	var apiErr *enablebanking.APIError
 	if !errors.As(f.err, &apiErr) {
@@ -1050,6 +1275,10 @@ func (f *bankFailure) bankResponse(sent enablebanking.PSUHeaders) string {
 	return sent.Redact(apiErr.Body())
 }
 
+// classifyBankError maps an error from the bank client to a bankFailure. An ended session is
+// access denied and ends the session; the bank's daily limit, a rate limit, incomplete user
+// headers and access denied have their own kinds; retryable API errors and network errors are
+// transient; everything else is permanent.
 func classifyBankError(err error) *bankFailure {
 	var apiErr *enablebanking.APIError
 	var netErr net.Error
@@ -1073,12 +1302,16 @@ func classifyBankError(err error) *bankFailure {
 	}
 }
 
+// accountResult is what syncing one account produced: lines newly stored, entries skipped as
+// unreadable, and the failure if it did not sync.
 type accountResult struct {
 	ingested int32
 	skipped  int32
 	failure  *bankFailure
 }
 
+// preparedAccount is an account fetched and mapped but not yet saved, with the time of the fetch
+// and the window, in days, the bank actually returned.
 type preparedAccount struct {
 	account    syncAccountRef
 	mapped     mappedAccount
@@ -1086,6 +1319,11 @@ type preparedAccount struct {
 	windowDays int
 }
 
+// prepareAccount fetches an account's transactions and balances and maps them. It returns the
+// prepared account and ready=true on success. A bank error becomes a failed accountResult, and an
+// account whose data cannot be mapped at all fails permanently with the skipped count, in both
+// cases with ready=false and no error. It returns an error only when the context ends or the fetch
+// date cannot be derived. Balances are dated by the application-zone day of the fetch.
 func prepareAccount(ctx context.Context, deps Dependencies, client *enablebanking.Client, account syncAccountRef) (preparedAccount, accountResult, bool, error) {
 	now := deps.Now()
 	fetched, err := fetchAccountData(ctx, client, account, now)
@@ -1104,6 +1342,11 @@ func prepareAccount(ctx context.Context, deps Dependencies, client *enablebankin
 	return preparedAccount{account: account, mapped: mapped, fetchedAt: now, windowDays: fetched.windowDays}, accountResult{}, true, nil
 }
 
+// persistPreparedAccount saves one prepared account in the order the data depends on: it ingests
+// the lines as a fetch covering the window (IngestRecords), adds the number of lines inserted to
+// the run's counter, stores the balances and backfills a missing account currency
+// (recordBalances), and records the session the account was fetched under. It returns the lines
+// inserted and entries skipped, or the first store error; earlier steps stay committed.
 func persistPreparedAccount(ctx context.Context, system System[Principal], run syncRun, prepared preparedAccount) (accountResult, error) {
 	windowStart, err := golem.DateFromTime(windowStartOf(prepared.fetchedAt, prepared.windowDays))
 	if err != nil {
@@ -1132,6 +1375,8 @@ func persistPreparedAccount(ctx context.Context, system System[Principal], run s
 	return accountResult{ingested: ingest.Inserted, skipped: prepared.mapped.skipped}, nil
 }
 
+// failedAccount turns a bank error into a failed accountResult, or returns the context error when
+// the context ended, since that is not the bank's failure.
 func failedAccount(ctx context.Context, err error) (accountResult, error) {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return accountResult{}, ctxErr
@@ -1139,12 +1384,16 @@ func failedAccount(ctx context.Context, err error) (accountResult, error) {
 	return accountResult{failure: classifyBankError(err)}, nil
 }
 
+// fetchedAccount is the raw bank data of one account: transaction entries, balance entries and the
+// window in days they cover.
 type fetchedAccount struct {
 	transactions []enablebanking.TransactionEntry
 	balances     []enablebanking.BalanceEntry
 	windowDays   int
 }
 
+// fetchAccountData fetches an account's transactions, using the first window the bank accepts, and
+// then its balances. It returns the first bank error.
 func fetchAccountData(ctx context.Context, client *enablebanking.Client, account syncAccountRef, now time.Time) (fetchedAccount, error) {
 	transactions, windowDays, err := fetchTransactions(ctx, client, account, now)
 	if err != nil {
@@ -1157,6 +1406,9 @@ func fetchAccountData(ctx context.Context, client *enablebanking.Client, account
 	return fetchedAccount{transactions: transactions, balances: balances.Balances, windowDays: windowDays}, nil
 }
 
+// fetchTransactions requests the account's transactions over each of its windows in order, moving
+// to the next, shorter one only when the bank refuses the period. The last window is always the
+// one whose result is returned. It returns the entries and the number of days that were fetched.
 func fetchTransactions(ctx context.Context, client *enablebanking.Client, account syncAccountRef, now time.Time) ([]enablebanking.TransactionEntry, int, error) {
 	windows := account.windowDays
 	shortest := windows[len(windows)-1]
@@ -1170,14 +1422,18 @@ func fetchTransactions(ctx context.Context, client *enablebanking.Client, accoun
 	return entries, shortest, err
 }
 
+// transactionsOfLastDays requests the account's transactions starting days before now.
 func transactionsOfLastDays(ctx context.Context, client *enablebanking.Client, account syncAccountRef, now time.Time, days int) ([]enablebanking.TransactionEntry, error) {
 	return client.GetTransactions(ctx, account.externalID, windowStartOf(now, days).Format(dateLayout))
 }
 
+// windowStartOf returns the start of a window reaching days back from now, in UTC.
 func windowStartOf(now time.Time, days int) time.Time {
 	return now.UTC().AddDate(0, 0, -days)
 }
 
+// markFetchedUnderSession records, for a first fetch, the session the account was fetched under,
+// so later fetches resume instead of starting over. It does nothing for other fetches.
 func markFetchedUnderSession(ctx context.Context, system System[Principal], account syncAccountRef) error {
 	if !account.firstFetch {
 		return nil
@@ -1186,11 +1442,15 @@ func markFetchedUnderSession(ctx context.Context, system System[Principal], acco
 	return err
 }
 
+// rangeRejected reports whether the bank refused the requested transaction period.
 func rangeRejected(err error) bool {
 	var apiErr *enablebanking.APIError
 	return errors.As(err, &apiErr) && apiErr.PeriodRefused()
 }
 
+// mappedAccount is an account's bank data converted to ledger lines and balances, with the number
+// of entries that could not be mapped (unmappedRecords), how many of those might have been pending
+// (unmappedPending), and the number of entries skipped in all.
 type mappedAccount struct {
 	records         []banking.MappedRecord
 	unmappedRecords int32
@@ -1199,6 +1459,11 @@ type mappedAccount struct {
 	skipped         int32
 }
 
+// mapAccountData maps every transaction and balance entry, counting entries that fail to map as
+// skipped instead of failing. It returns errAccountUnmappable, together with the partial result,
+// when transactions were fetched but none could be read, or when entries were fetched but nothing
+// could be read at all. Mapped balances are dated fetchedOn whatever date the bank gave, so a
+// refetch on the same day replaces that day's balance of the type.
 func mapAccountData(fetched fetchedAccount, fetchedOn golem.Date) (mappedAccount, error) {
 	var mapped mappedAccount
 	for _, entry := range fetched.transactions {
@@ -1229,6 +1494,8 @@ func mapAccountData(fetched fetchedAccount, fetchedOn golem.Date) (mappedAccount
 	return mapped, nil
 }
 
+// countIngested adds the number of new lines to the run's counter. It fails with
+// errSyncRunSuperseded when the run is no longer running.
 func countIngested(ctx context.Context, system System[Principal], run syncRun, created int32) error {
 	if created == 0 {
 		return nil
@@ -1246,6 +1513,8 @@ func countIngested(ctx context.Context, system System[Principal], run syncRun, c
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
+// recordBalances stores the account's mapped balances, adds the skipped entries to the run when
+// some balances were read, and backfills the account's currency, in one retried transaction.
 func recordBalances(ctx context.Context, system System[Principal], run syncRun, account syncAccountRef, mapped mappedAccount, fetchedAt time.Time) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		for _, balance := range mapped.balances {
@@ -1263,11 +1532,16 @@ func recordBalances(ctx context.Context, system System[Principal], run syncRun, 
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
+// FetchedBalance is a mapped bank balance together with the time it was fetched.
 type FetchedBalance struct {
 	banking.MappedBalance
 	FetchedAt time.Time
 }
 
+// RecordBalances takes the system handle, so only trusted server code can call it. It stores
+// balances of one account of a user, each as the balance of its type and date, replacing an
+// earlier one for the same type and date. It runs in a retried transaction and fails with the
+// store error.
 func RecordBalances(ctx context.Context, system System[Principal], userID, accountID golem.UUID, balances []FetchedBalance) error {
 	return system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		for _, balance := range balances {
@@ -1279,6 +1553,8 @@ func RecordBalances(ctx context.Context, system System[Principal], userID, accou
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
+// upsertBalance stores a balance for the account, keyed by balance type and as-of date, creating
+// it or refreshing its amount, currency and fetch time.
 func upsertBalance(ctx context.Context, tx *SystemTx[Principal], userID, accountID golem.UUID, balance banking.MappedBalance, fetchedAt time.Time) error {
 	_, err := tx.Balances.Upsert(ctx,
 		Balances.AccountID_BalanceType_AsOf.Value(accountID, balance.Type, balance.AsOf),
@@ -1300,6 +1576,9 @@ func upsertBalance(ctx context.Context, tx *SystemTx[Principal], userID, account
 	return err
 }
 
+// backfillCurrency sets the account's currency from fetched data when the account does not have a
+// usable one. It picks the currency of the balances, then the most common currency of the lines,
+// and leaves the account unchanged when none can be chosen.
 func backfillCurrency(ctx context.Context, tx *SystemTx[Principal], account syncAccountRef, mapped mappedAccount) error {
 	if banking.IsUsableCurrency(account.currency) {
 		return nil
@@ -1320,6 +1599,8 @@ func backfillCurrency(ctx context.Context, tx *SystemTx[Principal], account sync
 	return err
 }
 
+// mostFrequentFirst returns the distinct values ordered by how often they occur, most frequent
+// first, ties in first-seen order.
 func mostFrequentFirst(values []string) []string {
 	counts := make(map[string]int, len(values))
 	var distinct []string
@@ -1333,6 +1614,9 @@ func mostFrequentFirst(values []string) []string {
 	return distinct
 }
 
+// syncTally accumulates the outcome of a run across its sessions: accounts synced and failed,
+// entries skipped, sessions skipped for lack of budget, the failures, the unattended charges
+// taken, which sessions the bank was called for, and which sessions the bank ended.
 type syncTally struct {
 	synced        int32
 	failed        int32
@@ -1344,10 +1628,12 @@ type syncTally struct {
 	endedSessions map[golem.UUID]bool
 }
 
+// sessionEnded reports whether the bank ended the session during this run.
 func (t syncTally) sessionEnded(sessionID golem.UUID) bool {
 	return t.endedSessions[sessionID]
 }
 
+// bankCalled notes that the bank was called for the session.
 func (t *syncTally) bankCalled(sessionID golem.UUID) {
 	if t.calledBank == nil {
 		t.calledBank = map[golem.UUID]bool{}
@@ -1355,6 +1641,8 @@ func (t *syncTally) bankCalled(sessionID golem.UUID) {
 	t.calledBank[sessionID] = true
 }
 
+// chargesWithoutBankCalls returns the unattended charges of sessions for which no bank call was
+// made, which are refunded when the attempt will be repeated.
 func (t syncTally) chargesWithoutBankCalls() []unattendedCharge {
 	var uncalled []unattendedCharge
 	for _, charge := range t.charges {
@@ -1365,12 +1653,16 @@ func (t syncTally) chargesWithoutBankCalls() []unattendedCharge {
 	return uncalled
 }
 
+// accountFailure is a bankFailure with the account and bank it happened to.
 type accountFailure struct {
 	accountID golem.UUID
 	bankName  string
 	*bankFailure
 }
 
+// record adds one account's result: skipped entries are counted, a result without a failure counts
+// as synced, and a failed one counts as failed, is kept in failures and marks the session as ended
+// when the bank said so.
 func (t *syncTally) record(session syncSessionRef, account syncAccountRef, result accountResult) {
 	t.skipped += result.skipped
 	if result.failure == nil {
@@ -1387,6 +1679,8 @@ func (t *syncTally) record(session syncSessionRef, account syncAccountRef, resul
 	t.failures = append(t.failures, accountFailure{accountID: account.id, bankName: session.bank.Name, bankFailure: result.failure})
 }
 
+// logFailures logs a warning for each failed account with the failure kind and the bank's
+// response.
 func (t syncTally) logFailures(ctx context.Context, log *slog.Logger, run syncRun) {
 	for _, failure := range t.failures {
 		log.WarnContext(ctx, "sync account failed",
@@ -1395,12 +1689,20 @@ func (t syncTally) logFailures(ctx context.Context, log *slog.Logger, run syncRu
 	}
 }
 
+// syncConclusion is how a run ends: its status, error code and cause.
 type syncConclusion struct {
 	status    SyncStatus
 	errorCode string
 	cause     error
 }
 
+// conclusion decides how the run ends from the tally, and whether the job should be retried
+// instead. No failures, skips or budget skips succeeds. If any account synced the run is partial
+// (partialConclusion). With nothing synced, only budget skips fail it with codeBudgetExhausted;
+// any transient failure retries; a bank daily limit retries after the longest wait asked for;
+// accounts that were all access-denied or all missing user headers fail with codeBankAccessDenied
+// or codePSUIncomplete; anything else fails with codeBankError. When it asks for a retry the
+// status is not set.
 func (t syncTally) conclusion() (syncConclusion, bool) {
 	cause := t.failureCause()
 	switch {
@@ -1423,6 +1725,9 @@ func (t syncTally) conclusion() (syncConclusion, bool) {
 	}
 }
 
+// partialConclusion builds the partial conclusion with the most specific code: the bank's daily
+// limit, incomplete user headers, an exhausted budget, or skipped entries when nothing failed;
+// with none of these the run is partial without a code.
 func (t syncTally) partialConclusion(cause error) syncConclusion {
 	switch {
 	case t.hasFailure(failureBankDailyLimit):
@@ -1438,6 +1743,8 @@ func (t syncTally) partialConclusion(cause error) syncConclusion {
 	}
 }
 
+// bankDailyLimitWait returns how long to wait after a bank's daily limit: bankDailyLimitDelay or
+// the longest delay a bank asked for, whichever is greater.
 func (t syncTally) bankDailyLimitWait() time.Duration {
 	wait := bankDailyLimitDelay
 	for _, failure := range t.failures {
@@ -1448,6 +1755,7 @@ func (t syncTally) bankDailyLimitWait() time.Duration {
 	return wait
 }
 
+// skippedCause returns errEntriesSkipped when entries were skipped, otherwise nil.
 func (t syncTally) skippedCause() error {
 	if t.skipped == 0 {
 		return nil
@@ -1455,6 +1763,7 @@ func (t syncTally) skippedCause() error {
 	return errEntriesSkipped
 }
 
+// failureCause joins the errors of all failures.
 func (t syncTally) failureCause() error {
 	causes := make([]error, len(t.failures))
 	for i, failure := range t.failures {
@@ -1463,6 +1772,7 @@ func (t syncTally) failureCause() error {
 	return errors.Join(causes...)
 }
 
+// hasFailure reports whether any account failed with the kind.
 func (t syncTally) hasFailure(kind failureKind) bool {
 	for _, failure := range t.failures {
 		if failure.kind == kind {
@@ -1472,6 +1782,7 @@ func (t syncTally) hasFailure(kind failureKind) bool {
 	return false
 }
 
+// allFailures reports whether every failure is of the kind; it is true when there are none.
 func (t syncTally) allFailures(kind failureKind) bool {
 	for _, failure := range t.failures {
 		if failure.kind != kind {
@@ -1481,6 +1792,9 @@ func (t syncTally) allFailures(kind failureKind) bool {
 	return true
 }
 
+// concludeSync logs the tally's failures and ends the run. When the tally asks for a retry it
+// returns the cause for the queue to retry, leaving the run running. Otherwise it records the
+// conclusion (finishSyncRun) and returns the queue result for it.
 func concludeSync(ctx context.Context, system System[Principal], deps Dependencies, run syncRun, tally syncTally) error {
 	tally.logFailures(ctx, deps.Log, run)
 	conclusion, retry := tally.conclusion()
@@ -1494,6 +1808,8 @@ func concludeSync(ctx context.Context, system System[Principal], deps Dependenci
 	return conclusion.queueResult()
 }
 
+// concludeWithoutBank ends the run as failed with code and cause without any bank having been
+// called, and returns the matching queue result.
 func concludeWithoutBank(ctx context.Context, system System[Principal], deps Dependencies, run syncRun, code string, cause error) error {
 	conclusion := syncConclusion{status: SyncFailed, errorCode: code, cause: cause}
 	conclusion.log(ctx, deps.Log, run, false)
@@ -1503,6 +1819,7 @@ func concludeWithoutBank(ctx context.Context, system System[Principal], deps Dep
 	return conclusion.queueResult()
 }
 
+// log writes the conclusion and its cause to the log; it does nothing for a clean success.
 func (c syncConclusion) log(ctx context.Context, log *slog.Logger, run syncRun, retry bool) {
 	if c.cause == nil {
 		return
@@ -1511,6 +1828,8 @@ func (c syncConclusion) log(ctx context.Context, log *slog.Logger, run syncRun, 
 		"run_id", run.id.String(), "status", string(c.status), "error_code", c.errorCode, "retry", retry, "cause", c.cause.Error())
 }
 
+// queueResult is what the handler returns to the queue: nil for success, and for a partial or
+// failed run a completed-with error carrying the code, so the job is finished and not retried.
 func (c syncConclusion) queueResult() error {
 	switch c.status {
 	case SyncSucceeded:
@@ -1522,6 +1841,9 @@ func (c syncConclusion) queueResult() error {
 	}
 }
 
+// finishSyncRun saves a finished run. For a run that kept data (succeeded or partial) it first
+// regroups the user's ledger, then in one retried transaction records the conclusion and queues
+// payee identification for the user. For a failed run it only records the conclusion.
 func finishSyncRun(ctx context.Context, system System[Principal], deps Dependencies, run syncRun, tally syncTally, conclusion syncConclusion) error {
 	if conclusion.keepsIngestedData() {
 		if _, err := RegroupLedger(ctx, system, run.userID); err != nil {
@@ -1539,10 +1861,14 @@ func finishSyncRun(ctx context.Context, system System[Principal], deps Dependenc
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
+// keepsIngestedData reports whether the run stored data worth organising: it succeeded or was
+// partial.
 func (c syncConclusion) keepsIngestedData() bool {
 	return c.status == SyncSucceeded || c.status == SyncPartial
 }
 
+// recordConclusion writes the final status, finish time, counts and error code on the running run
+// and clears its headers. It fails with errSyncRunSuperseded when the run is no longer running.
 func recordConclusion(ctx context.Context, tx *SystemTx[Principal], deps Dependencies, run syncRun, tally syncTally, conclusion syncConclusion) error {
 	errorCode := SyncRuns.ErrorCode.Null()
 	if conclusion.errorCode != "" {
@@ -1566,10 +1892,17 @@ func recordConclusion(ctx context.Context, tx *SystemTx[Principal], deps Depende
 	return nil
 }
 
+// RefreshDerivedData queues the work that derives data from a user's lines after a sync, currently
+// payee identification, as part of tx.
 func RefreshDerivedData(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) error {
 	return EnqueuePayeeIdentification(ctx, tx, userID)
 }
 
+// MarkSyncFailed is called by the system when a sync job has failed for good, after its attempts
+// ran out or a terminal error. In tx it marks the job's run, if still queued or running, as failed
+// with the finish time, keeping the code a retry recorded or else the failure's code, and clears
+// its headers. A run that was running may already have saved lines, so regrouping and derived data
+// are queued for its user. It does nothing when the run is already finished.
 func MarkSyncFailed(ctx context.Context, tx *SystemTx[Principal], failure queue.Failure[SyncPayload]) error {
 	deps, err := installed()
 	if err != nil {
@@ -1597,6 +1930,9 @@ func MarkSyncFailed(ctx context.Context, tx *SystemTx[Principal], failure queue.
 	return regroupSavedLines(ctx, tx, run)
 }
 
+// regroupSavedLines queues a ledger regroup and the derived-data refresh for the run's user when
+// the run was running, since it may have saved lines. It fails with errIncompleteRow when a column
+// is missing.
 func regroupSavedLines(ctx context.Context, tx *SystemTx[Principal], run golem.Row[SyncRun]) error {
 	userID, hasUser := golem.Value(run, SyncRuns.UserID).Get()
 	status, hasStatus := golem.Value(run, SyncRuns.Status).Get()
