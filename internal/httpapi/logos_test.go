@@ -13,6 +13,7 @@ import (
 
 	"github.com/eleven-am/nabu/internal/enablebanking"
 	"github.com/eleven-am/nabu/internal/enablebanking/ebfake"
+	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
@@ -160,9 +161,9 @@ func newBankLogoFixture(t *testing.T) *bankLogoFixture {
 
 func newUnconfiguredBankLogoFixture(t *testing.T) *bankLogoFixture {
 	t.Helper()
-	b := &bankLogoFixture{fixture: newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithSeparateBankCatalogue()}), logoSizes: make(chan string, 16)}
+	b := &bankLogoFixture{logoSizes: make(chan string, 16)}
 	b.logoStatus.Store(http.StatusOK)
-	b.logoServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	b.logoServer = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b.logoHits.Add(1)
 		time.Sleep(time.Duration(b.logoDelay.Load()))
 		select {
@@ -176,6 +177,9 @@ func newUnconfiguredBankLogoFixture(t *testing.T) *bankLogoFixture {
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(logoBytes)
 	}))
+	b.fixture = newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithSeparateBankCatalogue()}, func(config *httpapi.Config) {
+		config.BankLogoTransport = b.logoServer.Client().Transport
+	})
 	t.Cleanup(b.logoServer.Close)
 	b.user = b.env.AddUser(t, "alice", store.RoleMember)
 	b.env.BankCatalogue.SetASPSPs("FR", enablebanking.ASPSPEntry{Name: "Boursorama", Country: "FR", Logo: b.logoServer.URL + "/boursorama.png"})
@@ -270,6 +274,50 @@ func TestBankLogoRouteHidesUpstreamFailureDetails(t *testing.T) {
 				t.Fatalf("status %d body %q, want a bare 502", response.Code, body)
 			}
 		})
+	}
+}
+
+func TestBankLogoRouteRefusesACataloguedLogoOverPlainHTTP(t *testing.T) {
+	b := newBankLogoFixture(t)
+	var plainHits atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		plainHits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(logoBytes)
+	}))
+	t.Cleanup(plain.Close)
+	b.env.BankCatalogue.SetASPSPs("FR", enablebanking.ASPSPEntry{Name: "Boursorama", Country: "FR", Logo: plain.URL + "/boursorama.png"})
+
+	response := b.get(bankLogoPath)
+
+	if response.Code != http.StatusBadGateway {
+		t.Fatalf("status %d, want 502", response.Code)
+	}
+	if hits := plainHits.Load(); hits != 0 {
+		t.Fatalf("plain http server hit %d times for an http logo url", hits)
+	}
+}
+
+func TestBankLogoRouteRefusesARedirectDowngradingToPlainHTTP(t *testing.T) {
+	b := newBankLogoFixture(t)
+	var plainHits atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		plainHits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(logoBytes)
+	}))
+	t.Cleanup(plain.Close)
+	redirecting := httptest.NewTLSServer(http.RedirectHandler(plain.URL+"/boursorama.png", http.StatusFound))
+	t.Cleanup(redirecting.Close)
+	b.env.BankCatalogue.SetASPSPs("FR", enablebanking.ASPSPEntry{Name: "Boursorama", Country: "FR", Logo: redirecting.URL + "/boursorama.png"})
+
+	response := b.get(bankLogoPath)
+
+	if response.Code != http.StatusBadGateway {
+		t.Fatalf("status %d, want 502", response.Code)
+	}
+	if hits := plainHits.Load(); hits != 0 {
+		t.Fatalf("plain http server hit %d times through a redirect", hits)
 	}
 }
 

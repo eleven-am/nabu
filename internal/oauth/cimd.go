@@ -6,12 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/eleven-am/nabu/internal/netaddr"
@@ -27,7 +24,6 @@ const (
 )
 
 var (
-	errBlockedAddress = errors.New("client metadata host resolves to a non-public address")
 	errClientMetadata = fmt.Errorf("%w: client metadata document is not acceptable", errUnknownClient)
 )
 
@@ -45,7 +41,7 @@ type metadataFetcher struct {
 
 func newMetadataFetcher(transport http.RoundTripper, now func() time.Time) *metadataFetcher {
 	if transport == nil {
-		transport = publicOnlyTransport()
+		transport = netaddr.PublicOnlyTransport(metadataFetchTimeout)
 	}
 	return &metadataFetcher{
 		client: &http.Client{
@@ -55,22 +51,6 @@ func newMetadataFetcher(transport http.RoundTripper, now func() time.Time) *meta
 		},
 		now: now,
 	}
-}
-
-func publicOnlyTransport() http.RoundTripper {
-	dialer := &net.Dialer{Timeout: metadataFetchTimeout, Control: refuseNonPublicAddress}
-	return &http.Transport{DialContext: dialer.DialContext, Proxy: nil, TLSHandshakeTimeout: metadataFetchTimeout}
-}
-
-func refuseNonPublicAddress(_, address string, _ syscall.RawConn) error {
-	target, err := netip.ParseAddrPort(address)
-	if err != nil {
-		return err
-	}
-	if !netaddr.IsPublic(target.Addr()) {
-		return errBlockedAddress
-	}
-	return nil
 }
 
 func (f *metadataFetcher) fetch(ctx context.Context, clientID string) (store.MetadataOAuthClient, error) {

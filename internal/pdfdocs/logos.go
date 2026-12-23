@@ -13,7 +13,10 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
-const logoQuality = 90
+const (
+	logoQuality   = 90
+	maxLogoPixels = 1024
+)
 
 type logoPrints map[string][]byte
 
@@ -31,6 +34,9 @@ func (prints logoPrints) of(logo *store.LogoContent) []byte {
 }
 
 func jpegOnWhite(stored []byte) []byte {
+	if !withinLogoPixelCap(stored) {
+		return nil
+	}
 	decoded, _, err := image.Decode(bytes.NewReader(stored))
 	if err != nil {
 		return nil
@@ -44,4 +50,9 @@ func jpegOnWhite(stored []byte) []byte {
 		return nil
 	}
 	return printed.Bytes()
+}
+
+func withinLogoPixelCap(stored []byte) bool {
+	header, _, err := image.DecodeConfig(bytes.NewReader(stored))
+	return err == nil && header.Width <= maxLogoPixels && header.Height <= maxLogoPixels
 }

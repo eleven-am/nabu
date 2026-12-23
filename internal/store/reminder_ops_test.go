@@ -259,16 +259,92 @@ func TestAWeekWithOneChargeNamesItInTheHeadline(t *testing.T) {
 	}
 }
 
-func TestAScanOnAnotherDayThanMondaySendsNoChargeDigest(t *testing.T) {
+func TestATuesdayScanSendsTheDigestWhenNoMondayScanDeliveredOne(t *testing.T) {
 	world := reminderWorldFrom(t, digestTuesday)
-	world.addSeries(t, world.ana, "netflix", "2026-11-08", store.RecurringActive)
-	world.addSeries(t, world.ana, "spotify", "2026-11-10", store.RecurringActive)
+	namedPayee(t, world.env, world.ana, "netflix", "Netflix")
+	world.addSeries(t, world.ana, "netflix", "2026-11-10", store.RecurringActive)
+	world.env.StartWorker(t)
+
+	world.scan(t)
+
+	message := awaitMessages(t, world.server, 1)[0]
+	if message.Subject != "Netflix charges you this week." {
+		t.Fatalf("subject = %q", message.Subject)
+	}
+	time.Sleep(mailQuietSpan)
+	if delivered := len(world.server.Messages()); delivered != 1 {
+		t.Fatalf("%d emails, want one digest", delivered)
+	}
+}
+
+func TestATuesdayScanSendsNothingForAChargeDueOnNextMonday(t *testing.T) {
+	world := reminderWorldFrom(t, digestTuesday)
+	world.addSeries(t, world.ana, "netflix", "2026-11-14", store.RecurringActive)
 
 	world.scan(t)
 
 	world.expectSilence(t)
-	if logged := world.loggedReminders(t); logged != 0 {
-		t.Fatalf("%d reminders logged on a Tuesday", logged)
+}
+
+func TestATuesdayScanDigestListsTheThursdayChargeButNotOneDueNextMonday(t *testing.T) {
+	world := reminderWorldFrom(t, digestTuesday)
+	namedPayee(t, world.env, world.ana, "netflix", "Netflix")
+	namedPayee(t, world.env, world.ana, "gym", "Gym")
+	world.addSeries(t, world.ana, "netflix", "2026-11-10", store.RecurringActive)
+	world.addSeries(t, world.ana, "gym", "2026-11-14", store.RecurringActive)
+	world.env.StartWorker(t)
+
+	world.scan(t)
+
+	message := awaitMessages(t, world.server, 1)[0]
+	body := plainBody(message)
+	if !strings.Contains(body, "- Netflix · Thursday") {
+		t.Fatalf("digest does not list the Thursday charge: %q", body)
+	}
+	if strings.Contains(body, "Gym") {
+		t.Fatalf("digest lists the charge due next Monday: %q", body)
+	}
+}
+
+func TestAMondayScanSendsTheDigestWhenSundaysDigestWasClaimedBeforeMidnightButDeliveredAfter(t *testing.T) {
+	world := reminderWorldFrom(t, digestMonday)
+	namedPayee(t, world.env, world.ana, "netflix", "Netflix")
+	world.addSeries(t, world.ana, "netflix", "2026-11-08", store.RecurringActive)
+	sundayClaim := time.Date(2026, time.December, 6, 23, 59, 0, 0, time.UTC)
+	if _, err := world.env.System.ReminderLogs.Create(context.Background(), store.ReminderLogs.Create(
+		store.ReminderLogs.UserID.Create(world.ana.ID),
+		store.ReminderLogs.Kind.Create(store.ReminderChargeUpcoming),
+		store.ReminderLogs.SubjectKey.Create("gym@EUR@2026-12-06"),
+		store.ReminderLogs.ClaimedAt.Create(sundayClaim),
+		store.ReminderLogs.DeliveredAt.Create(sundayClaim.Add(2*time.Minute)),
+	), store.ReminderLogs.Select(store.ReminderLogs.ID)); err != nil {
+		t.Fatalf("log the Sunday digest: %v", err)
+	}
+	world.env.StartWorker(t)
+
+	world.scan(t)
+
+	message := awaitMessages(t, world.server, 1)[0]
+	if message.Subject != "Netflix charges you this week." {
+		t.Fatalf("subject = %q", message.Subject)
+	}
+}
+
+func TestATuesdayScanSendsNoDigestWhenMondayAlreadyDeliveredOne(t *testing.T) {
+	world := reminderWorldFrom(t, digestMonday)
+	world.addSeries(t, world.ana, "netflix", "2026-11-08", store.RecurringActive)
+	world.env.StartWorker(t)
+	world.scan(t)
+	awaitMessages(t, world.server, 1)
+	world.awaitDelivered(t, 1)
+	world.addSeries(t, world.ana, "spotify", "2026-11-10", store.RecurringActive)
+
+	world.env.Clock.Advance(24 * time.Hour)
+	world.scan(t)
+
+	time.Sleep(mailQuietSpan)
+	if delivered := len(world.server.Messages()); delivered != 1 {
+		t.Fatalf("%d emails after the Tuesday scan, want only Monday's", delivered)
 	}
 }
 

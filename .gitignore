@@ -25,6 +25,5 @@ internal/webui/dist/app/
 !README.md
 !**/README.md
 docs/
-build-metadata.json
 .claude/
 .DS_Store

@@ -25,6 +25,7 @@ const ReminderJobTimeout = 2 * time.Minute
 const (
 	chargeDigestWeekday   = time.Monday
 	chargeDigestDays      = 7
+	daysPerWeek           = 7
 	reminderPageSize      = 500
 	reminderConflicts     = 3
 	reminderSettleTimeout = 10 * time.Second
@@ -171,7 +172,16 @@ func endingConsentReminders(ctx context.Context, system System[Principal], warnW
 
 func upcomingChargeReminders(ctx context.Context, system System[Principal], deps Dependencies) ([]reminderCandidate, error) {
 	today, err := deps.ApplicationToday()
-	if err != nil || dayStart(today).Weekday() != chargeDigestWeekday {
+	if err != nil {
+		return nil, err
+	}
+	weekStart := chargeDigestWeekStart(today, deps.Zone)
+	weekStartDay, err := golem.DateFromTime(weekStart)
+	if err != nil {
+		return nil, err
+	}
+	digested, err := usersDigestedSince(ctx, system, weekStart)
+	if err != nil {
 		return nil, err
 	}
 	rows, err := readAllPages(
@@ -208,11 +218,53 @@ func upcomingChargeReminders(ctx context.Context, system System[Principal], deps
 		if err != nil {
 			return nil, err
 		}
-		if recurring.DueWithin(due, today, chargeDigestDays) {
+		if _, alreadyDigested := digested[userID]; alreadyDigested {
+			continue
+		}
+		if recurring.DueWithin(due, today, chargeDigestDays) && recurring.DueWithin(due, weekStartDay, chargeDigestDays) {
 			dueByUser[userID] = append(dueByUser[userID], chargeSubject(chargeSubjectParts{payeeKey: payee, currency: currency, dueOn: due}))
 		}
 	}
 	return digestCandidates(ReminderChargeUpcoming, dueByUser), nil
+}
+
+func chargeDigestWeekStart(today golem.Date, zone *time.Location) time.Time {
+	daysSinceWeekStart := (int(dayStart(today).Weekday()) - int(chargeDigestWeekday) + daysPerWeek) % daysPerWeek
+	return time.Date(today.Year(), today.Month(), today.Day()-daysSinceWeekStart, 0, 0, 0, 0, zone)
+}
+
+func usersDigestedSince(ctx context.Context, system System[Principal], since time.Time) (map[golem.UUID]struct{}, error) {
+	rows, err := readAllPages(
+		reminderPageSize,
+		func(after []golem.ReadOption[ReminderLog]) ([]golem.Row[ReminderLog], error) {
+			return system.ReminderLogs.FindMany(ctx, append([]golem.ReadOption[ReminderLog]{
+				ReminderLogs.Where(ReminderLogs.Kind.Eq(ReminderChargeUpcoming).And(ReminderLogs.DeliveredAt.IsNotNull()).And(ReminderLogs.ClaimedAt.GTE(since))),
+				ReminderLogs.OrderBy(ReminderLogs.ID.Asc()),
+				ReminderLogs.Take(reminderPageSize),
+				ReminderLogs.Select(ReminderLogs.ID, ReminderLogs.UserID),
+			}, after...)...)
+		},
+		func(row golem.Row[ReminderLog]) (golem.UUID, error) {
+			id, ok := golem.Value(row, ReminderLogs.ID).Get()
+			if !ok {
+				return golem.UUID{}, errIncompleteRow
+			}
+			return id, nil
+		},
+		ReminderLogs.ByID.Value,
+	)
+	if err != nil {
+		return nil, err
+	}
+	digested := make(map[golem.UUID]struct{}, len(rows))
+	for _, row := range rows {
+		userID, ok := golem.Value(row, ReminderLogs.UserID).Get()
+		if !ok {
+			return nil, errIncompleteRow
+		}
+		digested[userID] = struct{}{}
+	}
+	return digested, nil
 }
 
 func dayStart(date golem.Date) time.Time {

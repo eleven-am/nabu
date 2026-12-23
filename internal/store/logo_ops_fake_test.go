@@ -57,9 +57,9 @@ func newFakeLogoDev(t *testing.T) (*fakeLogoDev, logodev.Config) {
 		imageStart:  map[string]chan struct{}{},
 		imageWait:   map[string]chan struct{}{},
 	}
-	server := httptest.NewServer(http.HandlerFunc(fake.serve))
+	server := httptest.NewTLSServer(http.HandlerFunc(fake.serve))
 	t.Cleanup(server.Close)
-	return fake, logodev.Config{BaseURL: server.URL}
+	return fake, logodev.Config{BaseURL: server.URL, HTTPClient: server.Client()}
 }
 
 func (f *fakeLogoDev) serve(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +141,7 @@ func (f *fakeLogoDev) serveLogo(w http.ResponseWriter, r *http.Request) {
 	if !revised {
 		etag = "etag:" + domain
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"status": "ready", "url": "http://" + r.Host + "/download/" + domain, "etag": etag}})
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"status": "ready", "url": "https://" + r.Host + "/download/" + domain, "etag": etag}})
 }
 
 func (f *fakeLogoDev) serveDownload(w http.ResponseWriter, r *http.Request) {

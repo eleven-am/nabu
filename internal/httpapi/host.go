@@ -52,8 +52,9 @@ type Config struct {
 	UI            http.Handler
 	Healthy       func() bool
 
-	TrustedProxies []netip.Prefix
-	NetworkAddress NetworkAddress
+	BankLogoTransport http.RoundTripper
+	TrustedProxies    []netip.Prefix
+	NetworkAddress    NetworkAddress
 }
 
 type NetworkAddress interface {
@@ -71,11 +72,12 @@ type host struct {
 	register  *requestLimiter
 	healthy   func() bool
 
-	assertions   RequestVerifier
-	signIn       BrowserSignIn
-	proxy        config.Proxy
-	oidc         config.OIDC
-	principalCap time.Duration
+	bankLogoTransport http.RoundTripper
+	assertions        RequestVerifier
+	signIn            BrowserSignIn
+	proxy             config.Proxy
+	oidc              config.OIDC
+	principalCap      time.Duration
 
 	networkAddress      NetworkAddress
 	untrustedForwarding sync.Once
@@ -94,11 +96,12 @@ func New(cfg Config) http.Handler {
 		register:  newRegistrationLimiter(clients),
 		healthy:   cfg.Healthy,
 
-		assertions:   cfg.Assertions,
-		signIn:       cfg.BrowserSignIn,
-		proxy:        cfg.Proxy,
-		oidc:         cfg.OIDC,
-		principalCap: principalCapFor(cfg),
+		bankLogoTransport: cfg.BankLogoTransport,
+		assertions:        cfg.Assertions,
+		signIn:            cfg.BrowserSignIn,
+		proxy:             cfg.Proxy,
+		oidc:              cfg.OIDC,
+		principalCap:      principalCapFor(cfg),
 
 		networkAddress: cfg.NetworkAddress,
 	}
