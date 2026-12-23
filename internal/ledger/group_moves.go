@@ -246,3 +246,49 @@ func (book *book) onlySiblingAccount(record Record, currency string, fits func(A
 	}
 	return found[0]
 }
+
+func (book *book) returnedDebits() []cluster {
+	var clusters []cluster
+	for i := range book.records {
+		if !book.open(i) || !book.facts[i].meaning.DebitReturned || book.forbidsMove(book.records[i].ID) {
+			continue
+		}
+		if payment := book.returnedPayment(i); payment != -1 {
+			clusters = append(clusters, book.claim(cluster{
+				members:        []int{payment, i},
+				reason:         ByReturnedDebit,
+				move:           ReturnedDebit,
+				counterAccount: book.records[i].AccountID,
+			}))
+		}
+	}
+	return clusters
+}
+
+func (book *book) returnedPayment(i int) int {
+	returned := book.records[i]
+	closest, closestDays, tied := -1, 0, false
+	for _, j := range book.sameMoneyAs(i) {
+		payment := book.records[j]
+		if !book.open(j) || book.forbidsMove(payment.ID) || payment.Direction == returned.Direction || book.facts[j].meaning.DebitReturned || !book.sameConnection(i, j) {
+			continue
+		}
+		days := daysApart(payment.EffectiveDate, returned.EffectiveDate)
+		switch {
+		case days > returnedDebitDays:
+		case closest == -1 || days < closestDays:
+			closest, closestDays, tied = j, days, false
+		case days == closestDays:
+			tied = true
+		}
+	}
+	if tied {
+		return -1
+	}
+	return closest
+}
+
+func (book *book) sameConnection(i, j int) bool {
+	a, b := book.accounts[book.records[i].AccountID], book.accounts[book.records[j].AccountID]
+	return a.ID == b.ID || (a.ConnectionID != "" && a.ConnectionID == b.ConnectionID)
+}

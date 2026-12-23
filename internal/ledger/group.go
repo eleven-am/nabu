@@ -10,7 +10,7 @@ const (
 	returnedDebitDays     = 7
 	repaymentWindowMonths = 12
 	minTruncatedKeyLength = 4
-	// PendingTwinDays is how many days a booked record may lie from a pending one and still be its twin.
+	// PendingTwinDays is how many days after a pending record the booked record may be dated and still be its twin.
 	PendingTwinDays = 5
 )
 
@@ -20,7 +20,7 @@ func Group(ledger Ledger) []Event {
 	return book.eventsOf(book.foldPendingTwins(book.clusters()))
 }
 
-// BookedSuccessors maps each pending record ID to the ID of the booked record that replaced it. Pending records with no booked twin are absent.
+// BookedSuccessors maps each ID in pendingIDs to the ID of its booked twin, judged as if those records were live and uncorrected. Pending records with no booked twin are absent, and other records are never reported.
 func BookedSuccessors(ledger Ledger, pendingIDs []string) map[string]string {
 	ledger.Records = slices.Clone(ledger.Records)
 	for i := range ledger.Records {
@@ -208,52 +208,6 @@ func (book *book) seenTwice(group []int) (cluster, bool) {
 		return cluster{}, false
 	}
 	return book.twoSidedMove(group[0], group[1], BySameBankID), true
-}
-
-func (book *book) returnedDebits() []cluster {
-	var clusters []cluster
-	for i := range book.records {
-		if !book.open(i) || !book.facts[i].meaning.DebitReturned || book.forbidsMove(book.records[i].ID) {
-			continue
-		}
-		if payment := book.returnedPayment(i); payment != -1 {
-			clusters = append(clusters, book.claim(cluster{
-				members:        []int{payment, i},
-				reason:         ByReturnedDebit,
-				move:           ReturnedDebit,
-				counterAccount: book.records[i].AccountID,
-			}))
-		}
-	}
-	return clusters
-}
-
-func (book *book) returnedPayment(i int) int {
-	returned := book.records[i]
-	closest, closestDays, tied := -1, 0, false
-	for _, j := range book.sameMoneyAs(i) {
-		payment := book.records[j]
-		if !book.open(j) || book.forbidsMove(payment.ID) || payment.Direction == returned.Direction || book.facts[j].meaning.DebitReturned || !book.sameConnection(i, j) {
-			continue
-		}
-		days := daysApart(payment.EffectiveDate, returned.EffectiveDate)
-		switch {
-		case days > returnedDebitDays:
-		case closest == -1 || days < closestDays:
-			closest, closestDays, tied = j, days, false
-		case days == closestDays:
-			tied = true
-		}
-	}
-	if tied {
-		return -1
-	}
-	return closest
-}
-
-func (book *book) sameConnection(i, j int) bool {
-	a, b := book.accounts[book.records[i].AccountID], book.accounts[book.records[j].AccountID]
-	return a.ID == b.ID || (a.ConnectionID != "" && a.ConnectionID == b.ConnectionID)
 }
 
 func (book *book) leftAlone() []cluster {

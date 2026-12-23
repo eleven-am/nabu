@@ -10,7 +10,7 @@ const (
 	Purchase EventKind = "purchase"
 	// Income is money received that is not a refund or a move.
 	Income EventKind = "income"
-	// Refund is money received back from a payee that was paid earlier.
+	// Refund is money received back. It comes from the user's refund correction, from a payee on the lookup-refund list, from a reversal of a payment on the same account, or from a credit from a payee paid earlier.
 	Refund EventKind = "refund"
 	// Move is money passing between the user's own accounts.
 	Move EventKind = "move"
@@ -26,7 +26,7 @@ const (
 	Transfer MoveKind = "transfer"
 	// CardBill is a card account settled from another account.
 	CardBill MoveKind = "cardBill"
-	// TopUp is money added to a prepaid or wallet account.
+	// TopUp is a move whose bank wording says it tops up an account.
 	TopUp MoveKind = "topUp"
 	// Exchange is a currency exchange between two own accounts.
 	Exchange MoveKind = "exchange"
@@ -38,7 +38,7 @@ const (
 type GroupReason string
 
 const (
-	// ByCorrection means the user's correction decided the grouping.
+	// ByCorrection means a user correction decided the grouping or, when only the income or refund kind was corrected, the kind.
 	ByCorrection GroupReason = "correction"
 	// BySameBankID means the bank gave the records one identifier.
 	BySameBankID GroupReason = "sameBankId"
@@ -52,7 +52,7 @@ const (
 	ByReturnedDebit GroupReason = "returnedDebit"
 	// ByOneSidedMove means one record is a move whose other side is not in the ledger.
 	ByOneSidedMove GroupReason = "oneSidedMove"
-	// ByMoneyBack means a credit was matched to an earlier payment to the same payee.
+	// ByMoneyBack means a credit was classed as a refund because it matches an earlier payment to the same payee, a reversed payment on the same account, or a payee on the lookup-refund list.
 	ByMoneyBack GroupReason = "moneyBack"
 	// ByOtherMoneyIn means a credit matched no other rule.
 	ByOtherMoneyIn GroupReason = "otherMoneyIn"

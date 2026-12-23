@@ -99,7 +99,7 @@ var wordingRows = []wordingRow{
 	{anyBank, false, regexp.MustCompile(`(?i)\b(retrait|withdrawal)\b`), func(_ []string, meaning *LineMeaning) { meaning.Cash = true }},
 }
 
-// Meaning reads the bank's code and the first line of the remittance text for bank. Unknown banks and wording give the zero meaning.
+// Meaning reads what a record's bank code and the first line of its remittance text say. A recognised code gives that code's method, refined by the wording for transfers. An unrecognised code gives the method named by the wording, such as direct debit for PRLV, and any pattern the wording matches. The printed date is read in every case. Wording that matches nothing leaves the other fields at their zero values.
 func Meaning(bank string, code BankCode, text string) LineMeaning {
 	line := firstLine(text)
 	row, coded := codeRowOf(bank, code)
