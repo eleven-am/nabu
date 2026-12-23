@@ -287,8 +287,3 @@ func (book *book) returnedPayment(i int) int {
 	}
 	return closest
 }
-
-func (book *book) sameConnection(i, j int) bool {
-	a, b := book.accounts[book.records[i].AccountID], book.accounts[book.records[j].AccountID]
-	return a.ID == b.ID || (a.ConnectionID != "" && a.ConnectionID == b.ConnectionID)
-}
