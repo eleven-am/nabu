@@ -84,10 +84,10 @@ func requireBrowserSession(ctx context.Context, operation string) error {
 		return err
 	}
 	switch golem.ActorFrom[Actor](ctx).Credential {
-	case CredentialAPIKey, CredentialOAuth:
-		return notGranted(operation, operation+" needs a browser session, not an API key or OAuth token")
+	case CredentialJWT, CredentialExternal, CredentialInternal:
+		return nil
 	}
-	return nil
+	return notGranted(operation, operation+" needs a browser session, not an API key or OAuth token")
 }
 
 func requireAdmin(ctx context.Context, operation string) error {
