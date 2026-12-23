@@ -682,8 +682,9 @@ func findOAuthGrant(ctx context.Context, grants oauthGrantReader, predicate gole
 // transaction and marks the presented token rotated. The client must be the grant's
 // client and the grant and token live; a repeated resource must match, and a
 // requested scope may not exceed the token's (ErrOAuthScopeExceeded). Presenting an
-// already rotated refresh token revokes the grant and all its tokens. Refusals are
-// ErrOAuthInvalidGrant or ErrOAuthInvalidTarget.
+// already rotated refresh token revokes the grant and all its tokens, but only when
+// the presented client id matches the grant's. Refusals are ErrOAuthInvalidGrant,
+// ErrOAuthInvalidTarget or ErrOAuthScopeExceeded.
 func RefreshOAuthToken(ctx context.Context, system System[Principal], deps Dependencies, refresh OAuthRefresh) (OAuthTokenSet, error) {
 	var outcome oauthTokenOutcome
 	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {

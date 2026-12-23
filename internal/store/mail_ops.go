@@ -351,7 +351,8 @@ func enqueueInviteEmail(ctx context.Context, tx *CallerTx[Principal], deps Depen
 // RunInviteEmail is the invite email job handler. It sends the invitation unless the
 // invite is gone, used, revoked or expired, in which case it succeeds without
 // sending. A bad payload, an invite without an address, an undecryptable code or
-// unconfigured mail fail terminally; transient delivery errors are retried.
+// unconfigured mail fail terminally, as does a permanent delivery failure; transient
+// delivery errors are retried.
 func RunInviteEmail(ctx context.Context, system System[Principal], deps Dependencies, job queue.Job[InviteEmailPayload]) error {
 	inviteID, err := golem.ParseUUID(job.Payload.InviteID)
 	if err != nil {

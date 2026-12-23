@@ -37,7 +37,8 @@ const (
 var (
 	// ErrExternalAccessDenied wraps every refusal of an external identity: missing
 	// issuer or subject, a service identity, a missing required group, no granted scope,
-	// an email linked to another identity, or no free username.
+	// no usable email (SignInExternal only), an email linked to another identity, or no
+	// free username.
 	ErrExternalAccessDenied = errors.New("external identity is not permitted to use nabu")
 	// ErrExternalIdentityUnknown is returned by SignInKnownExternal when no user is linked
 	// to the identity.

@@ -228,7 +228,12 @@ func newRegistration(deps Dependencies, args SignUpArgs) (registration, error) {
 // also gets the built-in categories.
 //
 // It refuses an invalid username, email or password, a missing, invalid, used or
-// expired invite, a taken username or email, and fails when sign-in is external.
+// expired invite, and a taken username or email. When sign-in is external it fails
+// with a forbidden not-granted error.
+//
+// A wrong invite code is not rolled back: the wrong-code attempt is committed. It
+// increments the failed-attempt count of every open invite addressed to that email;
+// at 5 attempts that invite is revoked and an alert is raised to its creator.
 func SignUp(ctx context.Context, system System[Principal], args SignUpArgs) (AccessToken, error) {
 	deps, err := installedForBuiltinAuth("signUp")
 	if err != nil {
@@ -363,7 +368,8 @@ func claimInvite(ctx context.Context, system *SystemTx[Principal], now time.Time
 
 // Login checks a username and password and returns a session token carrying the
 // account's credential version. It fails with INVALID_CREDENTIALS for an unknown
-// user or wrong password and when sign-in is external.
+// user or wrong password. When sign-in is external it fails with a forbidden
+// not-granted error instead.
 func Login(ctx context.Context, system System[Principal], args LoginArgs) (AccessToken, error) {
 	deps, err := installedForBuiltinAuth("login")
 	if err != nil {
@@ -537,8 +543,8 @@ func CreateInvite(ctx context.Context, caller *Caller[Principal], args CreateInv
 
 // RevokeInvite revokes an invite of the caller by id and returns it. It needs a
 // read-write credential. Revoking an already revoked invite returns it unchanged; a
-// used invite is refused with INVITE_USED. Unknown or foreign ids fail as not found
-// through the read policy.
+// used invite is refused with INVITE_USED. Only administrators may revoke, and only
+// their own invites; for anyone else the invite is not found.
 func RevokeInvite(ctx context.Context, caller *Caller[Principal], args RevokeInviteArgs) (golem.Row[Invite], error) {
 	if err := requireWritable(ctx, "revokeInvite"); err != nil {
 		return golem.Row[Invite]{}, err
@@ -632,8 +638,12 @@ func RevokeApiKey(ctx context.Context, caller *Caller[Principal], args RevokeApi
 
 // AuthenticateBearer resolves a presented bearer string to a Principal and the
 // credential's kind and expiry. The string is routed by its shape to API key, OAuth
-// token or session JWT checks, each of which also rechecks that the user and
-// credential are still valid. Every rejection wraps ErrCredentialRejected.
+// token or session JWT checks. A JWT is verified and then rechecked against the user
+// row (it must exist and carry the current credential version). An API key is only
+// checked to exist, be unrevoked and unexpired, and an OAuth access token only to be
+// live, for the MCP resource and with an unrevoked grant; neither reads the user row
+// here. ResolveActor still rechecks the user row for every credential on each request.
+// Every rejection wraps ErrCredentialRejected.
 func AuthenticateBearer(ctx context.Context, system System[Principal], deps Dependencies, raw string) (Principal, Credential, error) {
 	switch {
 	case credential.IsAPIKey(raw):
