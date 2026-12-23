@@ -21,8 +21,13 @@ const (
 	initialCredentialVersion = 0
 )
 
+// ErrCredentialRejected wraps every refusal of a presented credential: a malformed,
+// unknown, revoked, expired or replaced token, key or grant, or a credential of
+// another user.
 var ErrCredentialRejected = errors.New("invalid bearer credential")
 
+// refusal describes one user-facing input error: its reason code, the operation and
+// field it belongs to, and the message shown.
 type refusal struct {
 	reason    golem.Reason
 	operation string
@@ -30,6 +35,7 @@ type refusal struct {
 	message   string
 }
 
+// err builds the golem input error for the refusal around an optional cause.
 func (r refusal) err(cause error) error {
 	return golem.InputError(r.reason, r.operation, r.field, r.message, cause)
 }
@@ -49,14 +55,19 @@ var (
 	refusePasswordUnchanged  = refusal{"PASSWORD_UNCHANGED", "changePassword", "newPassword", "the new password must differ from the current one"}.err
 )
 
+// refuseInvalidEmail refuses an email that does not parse as a bare address.
 func refuseInvalidEmail(operation string, cause error) error {
 	return refusal{"INVALID_EMAIL", operation, "email", "email must be a valid address"}.err(cause)
 }
 
+// refuseEmailTaken refuses an email already held by another account.
 func refuseEmailTaken(operation string) error {
 	return refusal{"EMAIL_TAKEN", operation, "email", "the email is already in use"}.err(nil)
 }
 
+// NormalizeEmail trims and lowercases an email and returns it when it is a bare address
+// of at most 254 bytes (no display name or comment); otherwise it returns an error
+// saying why. It performs no I/O.
 func NormalizeEmail(raw string) (string, error) {
 	trimmed := strings.ToLower(strings.TrimSpace(raw))
 	if trimmed == "" || len(trimmed) > maxEmailLength {
@@ -72,6 +83,8 @@ func NormalizeEmail(raw string) (string, error) {
 	return trimmed, nil
 }
 
+// requireWritable fails with a not-granted error unless the calling actor is
+// authenticated with a read-write credential.
 func requireWritable(ctx context.Context, operation string) error {
 	if writable(golem.ActorFrom[Actor](ctx)) {
 		return nil
@@ -79,6 +92,8 @@ func requireWritable(ctx context.Context, operation string) error {
 	return notGranted(operation, operation+" needs a read_write credential")
 }
 
+// requireBrowserSession requires a writable actor whose credential is a browser
+// session (JWT, external or internal); API keys and OAuth tokens are refused.
 func requireBrowserSession(ctx context.Context, operation string) error {
 	if err := requireWritable(ctx, operation); err != nil {
 		return err
@@ -90,6 +105,8 @@ func requireBrowserSession(ctx context.Context, operation string) error {
 	return notGranted(operation, operation+" needs a browser session, not an API key or OAuth token")
 }
 
+// requireAdmin fails with a not-granted error unless the calling actor is an
+// authenticated administrator.
 func requireAdmin(ctx context.Context, operation string) error {
 	actor := golem.ActorFrom[Actor](ctx)
 	if actor.Authenticated && actor.Role == RoleAdmin {
@@ -98,6 +115,9 @@ func requireAdmin(ctx context.Context, operation string) error {
 	return notGranted(operation, operation+" is for administrators")
 }
 
+// installedForBuiltinAuth returns the installed dependencies for an operation that only
+// exists when nabu manages sign-in itself; with an external identity provider it
+// fails with a not-granted error.
 func installedForBuiltinAuth(operation string) (Dependencies, error) {
 	deps, err := installed()
 	if err != nil {
@@ -109,10 +129,13 @@ func installedForBuiltinAuth(operation string) (Dependencies, error) {
 	return deps, nil
 }
 
+// notGranted builds a forbidden error with the not-granted reason.
 func notGranted(operation, message string) error {
 	return golem.RuntimeOperationErrorWithReason(golem.CodeForbidden, golem.ReasonNotGranted, operation, golem.ModelID{}, golem.FieldID{}, message, nil)
 }
 
+// lifetimeLimit is the default and maximum lifetime, in days, that a credential
+// operation grants.
 type lifetimeLimit struct {
 	operation   string
 	defaultDays int32
@@ -124,6 +147,8 @@ var (
 	apiKeyLifetime = lifetimeLimit{operation: "createApiKey", defaultDays: 90, maxDays: 365}
 )
 
+// expiry returns now plus the requested days, or the default when none was given. A
+// null or out-of-range request is refused with INVALID_EXPIRY.
 func (l lifetimeLimit) expiry(requested golem.InputValue[int32], now time.Time) (time.Time, error) {
 	days := l.defaultDays
 	if requested.IsNull() {
@@ -138,16 +163,20 @@ func (l lifetimeLimit) expiry(requested golem.InputValue[int32], now time.Time) 
 	return now.Add(time.Duration(days) * 24 * time.Hour), nil
 }
 
+// refuse builds the INVALID_EXPIRY refusal naming the maximum.
 func (l lifetimeLimit) refuse() error {
 	message := fmt.Sprintf("expiresInDays must be between 1 and %d", l.maxDays)
 	return refusal{"INVALID_EXPIRY", l.operation, "expiresInDays", message}.err(nil)
 }
 
+// AccessToken is a freshly signed browser session token and when it expires.
 type AccessToken struct {
 	Token     string
 	ExpiresAt time.Time
 }
 
+// SignUpArgs are the inputs of SignUp: the new account's email, username and password,
+// and the invite code, which is required for every account after the first.
 type SignUpArgs struct {
 	Email      string
 	Username   string
@@ -155,11 +184,14 @@ type SignUpArgs struct {
 	InviteCode golem.InputValue[string]
 }
 
+// LoginArgs are the username and password presented to Login.
 type LoginArgs struct {
 	Username string
 	Password string
 }
 
+// registration is a validated sign-up: normalised username and email, the password
+// hash and the trimmed invite code.
 type registration struct {
 	username     string
 	email        string
@@ -167,6 +199,8 @@ type registration struct {
 	inviteCode   string
 }
 
+// newRegistration validates and normalises the sign-up inputs and hashes the password.
+// It refuses an invalid username or email and a weak password.
 func newRegistration(deps Dependencies, args SignUpArgs) (registration, error) {
 	username, err := credential.NormalizeUsername(args.Username)
 	if err != nil {
@@ -187,6 +221,14 @@ func newRegistration(deps Dependencies, args SignUpArgs) (registration, error) {
 	return registration{username: username, email: email, passwordHash: hash, inviteCode: strings.TrimSpace(code)}, nil
 }
 
+// SignUp creates an account and returns its first session token. Anyone may call it
+// while nabu manages sign-in itself. The first account ever created needs no invite
+// and becomes admin; every later one needs a valid invite code addressed to its
+// email, which is claimed in the same transaction, and becomes a member. A new user
+// also gets the built-in categories.
+//
+// It refuses an invalid username, email or password, a missing, invalid, used or
+// expired invite, a taken username or email, and fails when sign-in is external.
 func SignUp(ctx context.Context, system System[Principal], args SignUpArgs) (AccessToken, error) {
 	deps, err := installedForBuiltinAuth("signUp")
 	if err != nil {
@@ -211,11 +253,16 @@ func SignUp(ctx context.Context, system System[Principal], args SignUpArgs) (Acc
 	return issueAccessToken(deps, outcome.userID, initialCredentialVersion)
 }
 
+// registrationOutcome is the new user's id, or the refusal that stopped registration.
 type registrationOutcome struct {
 	userID  golem.UUID
 	refused error
 }
 
+// registerUser creates the user inside the transaction: as admin when no user exists,
+// otherwise as member after admitting and claiming an invite. An invite refusal is
+// returned in the outcome rather than as an error so recorded wrong-code attempts
+// survive the transaction.
 func registerUser(ctx context.Context, system *SystemTx[Principal], deps Dependencies, pending registration) (registrationOutcome, error) {
 	existing, err := system.Users.Count(ctx)
 	if err != nil {
@@ -236,6 +283,8 @@ func registerUser(ctx context.Context, system *SystemTx[Principal], deps Depende
 	return registrationOutcome{userID: userID}, claimInvite(ctx, system, deps.Now(), admitted.inviteID, userID)
 }
 
+// createUser inserts the user with the role and ensures its built-in categories. It
+// refuses an email already in use and a taken username.
 func createUser(ctx context.Context, system *SystemTx[Principal], pending registration, role Role) (golem.UUID, error) {
 	if err := requireEmailAvailable(ctx, system.Users, "signUp", pending.email, golem.UUID{}); err != nil {
 		return golem.UUID{}, err
@@ -249,6 +298,8 @@ func createUser(ctx context.Context, system *SystemTx[Principal], pending regist
 	return createdUserID(ctx, system, row, err)
 }
 
+// createdUserID turns the result of a user insert into the new id and ensures the
+// built-in categories; a golem conflict means the username is taken.
 func createdUserID(ctx context.Context, system *SystemTx[Principal], row golem.Row[User], err error) (golem.UUID, error) {
 	if errors.Is(err, golem.CodeConflict) {
 		return golem.UUID{}, refuseUsernameTaken(err)
@@ -266,10 +317,12 @@ func createdUserID(ctx context.Context, system *SystemTx[Principal], row golem.R
 	return id, nil
 }
 
+// userFinder is the read capability emailHolder needs from a user store.
 type userFinder interface {
 	FindFirst(ctx context.Context, options ...golem.ReadOption[User]) (golem.Row[User], bool, error)
 }
 
+// emailHolder returns the id of the user holding the email, if any.
 func emailHolder(ctx context.Context, users userFinder, email string) (golem.UUID, bool, error) {
 	holder, found, err := users.FindFirst(ctx,
 		Users.Where(Users.Email.Compare(golem.DefaultComparison()).Eq(email)),
@@ -282,6 +335,8 @@ func emailHolder(ctx context.Context, users userFinder, email string) (golem.UUI
 	return holderID, true, nil
 }
 
+// requireEmailAvailable refuses with EMAIL_TAKEN when a user other than except holds
+// the email.
 func requireEmailAvailable(ctx context.Context, users userFinder, operation, email string, except golem.UUID) error {
 	holderID, held, err := emailHolder(ctx, users, email)
 	if err != nil || !held || holderID == except {
@@ -290,6 +345,8 @@ func requireEmailAvailable(ctx context.Context, users userFinder, operation, ema
 	return refuseEmailTaken(operation)
 }
 
+// claimInvite marks the open invite as used by the user, refusing INVITE_USED when it
+// was claimed or closed in the meantime.
 func claimInvite(ctx context.Context, system *SystemTx[Principal], now time.Time, inviteID, userID golem.UUID) error {
 	claimed, err := system.Invites.UpdateMany(ctx,
 		Invites.ID.Eq(inviteID).And(openInvites(now)),
@@ -304,6 +361,9 @@ func claimInvite(ctx context.Context, system *SystemTx[Principal], now time.Time
 	return nil
 }
 
+// Login checks a username and password and returns a session token carrying the
+// account's credential version. It fails with INVALID_CREDENTIALS for an unknown
+// user or wrong password and when sign-in is external.
 func Login(ctx context.Context, system System[Principal], args LoginArgs) (AccessToken, error) {
 	deps, err := installedForBuiltinAuth("login")
 	if err != nil {
@@ -316,11 +376,15 @@ func Login(ctx context.Context, system System[Principal], args LoginArgs) (Acces
 	return issueAccessToken(deps, account.id, account.credentialVersion)
 }
 
+// AuthenticatePassword checks a username and password and returns the user id, with
+// the same refusals as Login but without issuing a token.
 func AuthenticatePassword(ctx context.Context, system System[Principal], username, password string) (golem.UUID, error) {
 	account, err := authenticateAccount(ctx, system, username, password)
 	return account.id, err
 }
 
+// authenticateAccount looks up the account and verifies the password, spending the
+// same hashing work whether or not the account exists.
 func authenticateAccount(ctx context.Context, system System[Principal], username, password string) (loginAccount, error) {
 	deps, err := installedForBuiltinAuth("login")
 	if err != nil {
@@ -336,6 +400,8 @@ func authenticateAccount(ctx context.Context, system System[Principal], username
 	return account, nil
 }
 
+// loginAccount is the account data a login check needs; found is false for an unknown
+// username.
 type loginAccount struct {
 	id                golem.UUID
 	passwordHash      string
@@ -343,6 +409,8 @@ type loginAccount struct {
 	found             bool
 }
 
+// lookupAccount finds the account by normalised username; an unusable username counts
+// as not found.
 func lookupAccount(ctx context.Context, system System[Principal], username string) (loginAccount, error) {
 	normalized, err := credential.NormalizeUsername(username)
 	if err != nil {
@@ -362,6 +430,7 @@ func lookupAccount(ctx context.Context, system System[Principal], username strin
 	return account, nil
 }
 
+// issueAccessToken signs a session token for the user and credential version.
 func issueAccessToken(deps Dependencies, userID golem.UUID, credentialVersion int32) (AccessToken, error) {
 	token, err := deps.Tokens.Issue(userID.String(), credentialVersion)
 	if err != nil {
@@ -370,6 +439,8 @@ func issueAccessToken(deps Dependencies, userID golem.UUID, credentialVersion in
 	return AccessToken{Token: token.Value, ExpiresAt: token.ExpiresAt}, nil
 }
 
+// issueExternalSessionToken signs a session token that remembers when the external
+// sign-in happened so the session cannot outlive the configured maximum age.
 func issueExternalSessionToken(deps Dependencies, userID golem.UUID, credentialVersion int32, signedInAt time.Time) (AccessToken, error) {
 	token, err := deps.Tokens.IssueExternalSession(userID.String(), credentialVersion, signedInAt, deps.Auth.SessionMaxAge)
 	if err != nil {
@@ -378,6 +449,9 @@ func issueExternalSessionToken(deps Dependencies, userID golem.UUID, credentialV
 	return AccessToken{Token: token.Value, ExpiresAt: token.ExpiresAt}, nil
 }
 
+// RenewBrowserSession issues a replacement token when the principal holds a browser
+// JWT whose renewal is due. It returns the token and whether it extends the current
+// expiry; for any other credential, or when renewal is not due, it returns false.
 func RenewBrowserSession(deps Dependencies, principal Principal, credential Credential) (AccessToken, bool, error) {
 	if principal.Credential != CredentialJWT || !deps.Tokens.RenewalDue(credential.ExpiresAt) {
 		return AccessToken{}, false, nil
@@ -389,6 +463,8 @@ func RenewBrowserSession(deps Dependencies, principal Principal, credential Cred
 	return token, token.ExpiresAt.After(credential.ExpiresAt), nil
 }
 
+// renewedSessionToken signs the replacement token, keeping the external sign-in time
+// when the session came from single sign-on.
 func renewedSessionToken(deps Dependencies, principal Principal, credential Credential) (AccessToken, error) {
 	if credential.ExternalSignInAt.IsZero() {
 		return issueAccessToken(deps, principal.UserID, principal.CredentialVersion)
@@ -396,14 +472,23 @@ func renewedSessionToken(deps Dependencies, principal Principal, credential Cred
 	return issueExternalSessionToken(deps, principal.UserID, principal.CredentialVersion, credential.ExternalSignInAt)
 }
 
+// inviteReturned selects the invite fields returned to clients, never the code hash.
 func inviteReturned() golem.Projection[Invite] {
 	return Invites.Select(Invites.ID, Invites.Email, Invites.ExpiresAt, Invites.UsedBy, Invites.UsedAt, Invites.RevokedAt, Invites.CreatedAt)
 }
 
+// apiKeyReturned selects the API key fields returned to clients, never the key hash.
 func apiKeyReturned() golem.Projection[ApiKey] {
 	return ApiKeys.Select(ApiKeys.ID, ApiKeys.Name, ApiKeys.Scope, ApiKeys.Prefix, ApiKeys.ExpiresAt, ApiKeys.RevokedAt, ApiKeys.CreatedAt)
 }
 
+// CreateInvite creates a single-use invite addressed to an email and returns the code
+// once, with the invite row. Only an administrator on a read-write browser session
+// may call it, and only while sign-in is built in. The lifetime defaults to 7 days
+// (maximum 30). Inside one transaction it checks the per-admin open-invite limit,
+// stores the hashed code, and, when mail settings exist, seals the code and enqueues
+// the invite email; Emailed reports whether it did. It refuses an invalid email or
+// lifetime and the open-invite limit.
 func CreateInvite(ctx context.Context, caller *Caller[Principal], args CreateInviteArgs) (CreatedInvite, error) {
 	if err := requireBrowserSession(ctx, "createInvite"); err != nil {
 		return CreatedInvite{}, err
@@ -450,6 +535,10 @@ func CreateInvite(ctx context.Context, caller *Caller[Principal], args CreateInv
 	return CreatedInvite{Code: code.Raw, Invite: invite, Emailed: emailed}, nil
 }
 
+// RevokeInvite revokes an invite of the caller by id and returns it. It needs a
+// read-write credential. Revoking an already revoked invite returns it unchanged; a
+// used invite is refused with INVITE_USED. Unknown or foreign ids fail as not found
+// through the read policy.
 func RevokeInvite(ctx context.Context, caller *Caller[Principal], args RevokeInviteArgs) (golem.Row[Invite], error) {
 	if err := requireWritable(ctx, "revokeInvite"); err != nil {
 		return golem.Row[Invite]{}, err
@@ -477,6 +566,10 @@ func RevokeInvite(ctx context.Context, caller *Caller[Principal], args RevokeInv
 	return revoked, err
 }
 
+// CreateApiKey creates an API key for the caller and returns the raw key once, with
+// the stored row. It needs a read-write browser session and built-in sign-in. The
+// scope defaults to read and the lifetime to 90 days (maximum 365). Only the key's
+// hash and prefix are stored. It refuses an invalid lifetime.
 func CreateApiKey(ctx context.Context, caller *Caller[Principal], args CreateApiKeyArgs) (CreatedApiKey, error) {
 	if err := requireBrowserSession(ctx, "createApiKey"); err != nil {
 		return CreatedApiKey{}, err
@@ -511,6 +604,8 @@ func CreateApiKey(ctx context.Context, caller *Caller[Principal], args CreateApi
 	return CreatedApiKey{Key: key.Raw, ApiKey: row}, nil
 }
 
+// RevokeApiKey revokes an API key of the caller by id and returns it. It needs a
+// read-write credential; revoking an already revoked key returns it unchanged.
 func RevokeApiKey(ctx context.Context, caller *Caller[Principal], args RevokeApiKeyArgs) (golem.Row[ApiKey], error) {
 	if err := requireWritable(ctx, "revokeApiKey"); err != nil {
 		return golem.Row[ApiKey]{}, err
@@ -535,6 +630,10 @@ func RevokeApiKey(ctx context.Context, caller *Caller[Principal], args RevokeApi
 	return revoked, err
 }
 
+// AuthenticateBearer resolves a presented bearer string to a Principal and the
+// credential's kind and expiry. The string is routed by its shape to API key, OAuth
+// token or session JWT checks, each of which also rechecks that the user and
+// credential are still valid. Every rejection wraps ErrCredentialRejected.
 func AuthenticateBearer(ctx context.Context, system System[Principal], deps Dependencies, raw string) (Principal, Credential, error) {
 	switch {
 	case credential.IsAPIKey(raw):
@@ -546,6 +645,8 @@ func AuthenticateBearer(ctx context.Context, system System[Principal], deps Depe
 	}
 }
 
+// authenticateJWT verifies a session token's signature, expiry and credential version
+// against the user and, under single sign-on, against the configured issuer.
 func authenticateJWT(ctx context.Context, system System[Principal], deps Dependencies, raw string) (Principal, Credential, error) {
 	claims, err := deps.Tokens.Parse(raw)
 	if err != nil {
@@ -565,6 +666,8 @@ func authenticateJWT(ctx context.Context, system System[Principal], deps Depende
 	return principal, Credential{Kind: CredentialJWT, ExpiresAt: claims.ExpiresAt, ExternalSignInAt: claims.ExternalSignInAt}, nil
 }
 
+// requireIssuerSession, in single sign-on mode only, rejects sessions not issued by
+// single sign-on and users not linked to the configured issuer.
 func requireIssuerSession(ctx context.Context, system System[Principal], deps Dependencies, userID golem.UUID, claims credential.Claims) error {
 	if deps.Auth.Mode != config.AuthOIDC {
 		return nil
@@ -582,6 +685,7 @@ func requireIssuerSession(ctx context.Context, system System[Principal], deps De
 	return nil
 }
 
+// authenticateAPIKey resolves a raw API key to its owner's Principal, scope and expiry.
 func authenticateAPIKey(ctx context.Context, system System[Principal], now time.Time, raw string) (Principal, Credential, error) {
 	key, err := liveAPIKey(ctx, system, now, ApiKeys.KeyHash.Eq(credential.HashAPIKey(raw)))
 	if err != nil {
@@ -591,6 +695,7 @@ func authenticateAPIKey(ctx context.Context, system System[Principal], now time.
 	return principal, Credential{Kind: CredentialAPIKey, ExpiresAt: key.expiresAt}, nil
 }
 
+// apiKeyRecord is the part of an API key row needed to authenticate it.
 type apiKeyRecord struct {
 	id        golem.UUID
 	userID    golem.UUID
@@ -598,6 +703,8 @@ type apiKeyRecord struct {
 	expiresAt time.Time
 }
 
+// liveAPIKey finds the API key matching the predicate and rejects it when unknown,
+// revoked or expired.
 func liveAPIKey(ctx context.Context, system System[Principal], now time.Time, identifies golem.Predicate[ApiKey]) (apiKeyRecord, error) {
 	key, found, err := system.ApiKeys.FindFirst(ctx,
 		ApiKeys.Where(identifies),
@@ -623,6 +730,10 @@ func liveAPIKey(ctx context.Context, system System[Principal], now time.Time, id
 	return record, nil
 }
 
+// recheckCredential confirms against the store that the principal's user exists and
+// that its credential is still valid: a JWT must carry the current credential
+// version, API keys and OAuth tokens must be live and owned by the user. It returns
+// the user's current role.
 func recheckCredential(ctx context.Context, system System[Principal], principal Principal) (Role, error) {
 	deps, err := installed()
 	if err != nil {
@@ -661,6 +772,7 @@ func recheckCredential(ctx context.Context, system System[Principal], principal 
 	}
 }
 
+// requireOwnedBy rejects a credential that belongs to a different user.
 func requireOwnedBy(owner golem.UUID, principal Principal) error {
 	if owner != principal.UserID {
 		return fmt.Errorf("%w: credential belongs to another user", ErrCredentialRejected)
@@ -668,6 +780,11 @@ func requireOwnedBy(owner golem.UUID, principal Principal) error {
 	return nil
 }
 
+// ChangePassword replaces the caller's password and returns true. It needs a
+// read-write credential and built-in sign-in. In one transaction it verifies the
+// current password, requires the new one to be valid and different, stores the new
+// hash, ends all browser sessions and revokes the user's API keys and OAuth grants.
+// It refuses WRONG_PASSWORD, WEAK_PASSWORD and PASSWORD_UNCHANGED.
 func ChangePassword(ctx context.Context, caller *Caller[Principal], args ChangePasswordArgs) (bool, error) {
 	if err := requireWritable(ctx, "changePassword"); err != nil {
 		return false, err
@@ -686,6 +803,8 @@ func ChangePassword(ctx context.Context, caller *Caller[Principal], args ChangeP
 	return err == nil, err
 }
 
+// replacePassword performs the verified password swap and the session and credential
+// revocation for ChangePassword.
 func replacePassword(ctx context.Context, system *SystemTx[Principal], deps Dependencies, userID golem.UUID, args ChangePasswordArgs) error {
 	user, found, err := system.Users.FindFirst(ctx,
 		Users.Where(Users.ID.Eq(userID)),
@@ -718,6 +837,7 @@ func replacePassword(ctx context.Context, system *SystemTx[Principal], deps Depe
 	return revokeMachineCredentials(ctx, system, userID, deps.Now())
 }
 
+// revokeMachineCredentials revokes the user's unrevoked API keys and OAuth grants.
 func revokeMachineCredentials(ctx context.Context, system *SystemTx[Principal], userID golem.UUID, now time.Time) error {
 	if _, err := system.ApiKeys.UpdateMany(ctx,
 		golem.And(ApiKeys.UserID.Eq(userID), ApiKeys.RevokedAt.IsNull()),
@@ -728,6 +848,9 @@ func revokeMachineCredentials(ctx context.Context, system *SystemTx[Principal], 
 	return revokeGrantsOf(ctx, system, userID, now)
 }
 
+// SignOutEverywhere ends every browser session of the user who owns the given session
+// token by incrementing the credential version. It fails with ErrCredentialRejected
+// when the token is not valid.
 func SignOutEverywhere(ctx context.Context, system System[Principal], deps Dependencies, sessionToken string) error {
 	principal, _, err := authenticateJWT(ctx, system, deps, sessionToken)
 	if err != nil {
@@ -738,6 +861,8 @@ func SignOutEverywhere(ctx context.Context, system System[Principal], deps Depen
 	}, golem.RetryConflicts(identityConflictRetries))
 }
 
+// endBrowserSessions increments the user's credential version, invalidating every
+// issued session token.
 func endBrowserSessions(ctx context.Context, system *SystemTx[Principal], userID golem.UUID) error {
 	ended, err := system.Users.UpdateMany(ctx, Users.ID.Eq(userID), Users.UpdateMany(Users.System().CredentialVersion.Increment(1)))
 	if err != nil {
@@ -749,10 +874,13 @@ func endBrowserSessions(ctx context.Context, system *SystemTx[Principal], userID
 	return nil
 }
 
+// userReturned selects the user fields returned to clients, never the password hash.
 func userReturned() golem.Projection[User] {
 	return Users.Select(Users.ID, Users.Username, Users.Email, Users.Role, Users.CreatedAt, Users.UpdatedAt)
 }
 
+// Viewer returns the calling user's account, or nil when the caller is not
+// authenticated.
 func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*golem.Row[User], error) {
 	actor := golem.ActorFrom[Actor](ctx)
 	if !actor.Authenticated {
@@ -765,6 +893,9 @@ func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*gole
 	return &user, nil
 }
 
+// SetMyEmail changes the caller's email and returns the updated user. It needs a
+// read-write credential and built-in sign-in. It refuses an invalid email and an
+// email used by another account.
 func SetMyEmail(ctx context.Context, caller *Caller[Principal], args SetMyEmailArgs) (golem.Row[User], error) {
 	if err := requireWritable(ctx, "setMyEmail"); err != nil {
 		return golem.Row[User]{}, err
@@ -793,6 +924,10 @@ func SetMyEmail(ctx context.Context, caller *Caller[Principal], args SetMyEmailA
 	return user, err
 }
 
+// SetupStatus tells any caller, including an anonymous one, what the sign-in screen
+// needs: whether the first admin must still be created (built-in sign-in and no
+// users), whether mail is configured, the auth mode, and the external provider's
+// sign-in and sign-out URLs and name when set.
 func SetupStatus(ctx context.Context, caller *Caller[Principal], _ SetupStatusArgs) (SetupStatusResult, error) {
 	deps, err := installed()
 	if err != nil {
@@ -818,6 +953,7 @@ func SetupStatus(ctx context.Context, caller *Caller[Principal], _ SetupStatusAr
 	return status, err
 }
 
+// optionalText returns a pointer to the text, or nil when it is empty.
 func optionalText(value string) *string {
 	if value == "" {
 		return nil
