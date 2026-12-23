@@ -83,6 +83,13 @@ func (f ledgerFixture) anthropicEntities(t *testing.T) {
 	f.payeeWebsite(t, "anthropicireland", "Anthropic Ireland", "www.anthropic.com")
 }
 
+func (f ledgerFixture) claudeAIPayee(t *testing.T) string {
+	t.Helper()
+	f.bankSends(t, f.current, ledgerLine("CLAUDE", "2026-11-06", "20.00", "DBIT", "CLAUDE.AI SUBSCRIPTION", "CARTE 06/11/26 CLAUDE.AI"))
+	f.regroup(t)
+	return f.eventOf(t, f.recordID(t, f.current, "CLAUDE")).payeeKey
+}
+
 func TestWebsiteMergeIsWrittenOnceToTheNewerPayee(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
 	fixture.anthropicEntities(t)
@@ -209,11 +216,12 @@ func TestAWebsiteMergeThatNoLongerHoldsIsDropped(t *testing.T) {
 func TestDroppingWebsiteMergesLeavesYourOwnRules(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
 	fixture.anthropicEntities(t)
-	correct(t, fixture, store.SamePayee, store.SamePayeeArgs{PayeeKey: "claudeai", SameAs: "anthropic"})
+	claude := fixture.claudeAIPayee(t)
+	correct(t, fixture, store.SamePayee, store.SamePayeeArgs{PayeeKey: claude, SameAs: "anthropic"})
 
 	fixture.mergeByWebsite(t)
 
-	if sameAs, source, _ := fixture.payeeRule(t, "claudeai"); sameAs.Value != "anthropic" || source != store.AliasUser {
+	if sameAs, source, _ := fixture.payeeRule(t, claude); sameAs.Value != "anthropic" || source != store.AliasUser {
 		t.Fatalf("your rule became %v/%s", sameAs, source)
 	}
 }
@@ -264,15 +272,17 @@ func TestRegroupingEveryUserReappliesWebsiteMergesToOutdatedAliases(t *testing.T
 func TestRegroupingEveryUserLeavesYourOwnAliases(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
 	fixture.anthropicEntities(t)
+	fixture.regroup(t)
+	claude := fixture.claudeAIPayee(t)
 	correct(t, fixture, store.NotSamePayee, store.NotSamePayeeArgs{PayeeKey: "anthropicireland"})
-	correct(t, fixture, store.SamePayee, store.SamePayeeArgs{PayeeKey: "claudeai", SameAs: "anthropic"})
+	correct(t, fixture, store.SamePayee, store.SamePayeeArgs{PayeeKey: claude, SameAs: "anthropic"})
 
 	fixture.regroupEveryUser(t)
 
 	if sameAs, source, _ := fixture.payeeRule(t, "anthropicireland"); sameAs.Value != "anthropicireland" || source != store.AliasUser {
 		t.Fatalf("your kept-apart rule became %v/%s", sameAs, source)
 	}
-	if sameAs, source, _ := fixture.payeeRule(t, "claudeai"); sameAs.Value != "anthropic" || source != store.AliasUser {
+	if sameAs, source, _ := fixture.payeeRule(t, claude); sameAs.Value != "anthropic" || source != store.AliasUser {
 		t.Fatalf("your same-payee rule became %v/%s", sameAs, source)
 	}
 	if event := fixture.eventOf(t, fixture.recordID(t, fixture.current, "IRL")); event.payeeKey != "anthropicireland" {

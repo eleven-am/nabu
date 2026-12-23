@@ -245,7 +245,7 @@ func TestAnExternalPrincipalResolvesToItsRecordedRole(t *testing.T) {
 	actor, err := store.ResolveActor(context.Background(), env.System, principal)
 
 	require.NoError(t, err)
-	require.Equal(t, store.Actor{UserID: principal.UserID, Role: store.RoleAdmin, Scope: store.ScopeReadWrite, Authenticated: true}, actor)
+	require.Equal(t, store.Actor{UserID: principal.UserID, Role: store.RoleAdmin, Scope: store.ScopeReadWrite, Authenticated: true, Credential: store.CredentialExternal}, actor)
 }
 
 func TestPasswordAndInviteOperationsAreOffOutsideBuiltinMode(t *testing.T) {
