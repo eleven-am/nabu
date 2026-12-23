@@ -16,14 +16,21 @@ const (
 	firstPermanentStatus = 500
 )
 
+// Security selects how a connection to the SMTP server is protected.
 type Security string
 
 const (
+	// SecurityStartTLS is a STARTTLS upgrade that must succeed.
 	SecurityStartTLS Security = "starttls"
-	SecurityTLS      Security = "tls"
-	SecurityNone     Security = "none"
+	// SecurityTLS is TLS from the first byte.
+	SecurityTLS Security = "tls"
+	// SecurityNone is no encryption, for trusted local servers only.
+	SecurityNone Security = "none"
 )
 
+// SMTPConfig describes the SMTP server to send through: its address, optional
+// credentials, the sender address, and the connection Security. Authentication is
+// used only when Username is set.
 type SMTPConfig struct {
 	Host     string
 	Port     int
@@ -33,12 +40,15 @@ type SMTPConfig struct {
 	Security Security
 }
 
+// InlineImage is an image embedded in an HTML message and referenced from it as cid:ContentID.
 type InlineImage struct {
 	ContentID string
 	MIMEType  string
 	Data      []byte
 }
 
+// Message is one email: its recipient, subject, plain-text Body, optional HTML
+// alternative, and the inline Images the HTML refers to.
 type Message struct {
 	To      string
 	Subject string
@@ -47,14 +57,19 @@ type Message struct {
 	Images  []InlineImage
 }
 
+// Mailer sends email through one SMTP server.
 type Mailer struct {
 	config SMTPConfig
 }
 
+// NewMailer returns a Mailer for the server described by config. It does not connect.
 func NewMailer(config SMTPConfig) *Mailer {
 	return &Mailer{config: config}
 }
 
+// Send connects to the server and delivers message. It returns a *MailError: permanent
+// when the message or configuration is invalid or the server refused it for good,
+// and otherwise a failure worth retrying.
 func (m *Mailer) Send(ctx context.Context, message Message) error {
 	envelope, err := m.envelope(message)
 	if err != nil {
@@ -127,6 +142,9 @@ func (s Security) connection() (connectionProfile, error) {
 	}
 }
 
+// permanentSMTPFailure reports whether err is a refusal by the server that a retry
+// cannot fix: a permanent send failure or a reply code of 500 or above. Other errors,
+// such as connection failures, are treated as temporary.
 func permanentSMTPFailure(err error) bool {
 	var sendFailure *mail.SendError
 	if errors.As(err, &sendFailure) {
@@ -139,19 +157,23 @@ func permanentSMTPFailure(err error) bool {
 	return false
 }
 
+// MailError is the error returned by Mailer.Send. Cause is the underlying failure.
 type MailError struct {
 	permanent bool
 	Cause     error
 }
 
+// Permanent reports whether sending the same message again cannot succeed.
 func (e *MailError) Permanent() bool {
 	return e.permanent
 }
 
+// Error reports the send failure and its cause.
 func (e *MailError) Error() string {
 	return fmt.Sprintf("send mail: %v", e.Cause)
 }
 
+// Unwrap returns the underlying failure.
 func (e *MailError) Unwrap() error {
 	return e.Cause
 }

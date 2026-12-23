@@ -14,6 +14,10 @@ import (
 
 var neverMergeWebsites = ledger.PaymentWebsites()
 
+// PayeeWebsite is what is known about a payee's websites: the website of its
+// merchant and the one found in its descriptor, the payment processor and merchant
+// name resolved for it, how many payments it has, and when it first appeared. UserRuled
+// marks a payee whose grouping the user decided, which is never merged automatically.
 type PayeeWebsite struct {
 	PayeeKey          string
 	Name              string
@@ -26,16 +30,28 @@ type PayeeWebsite struct {
 	UserRuled         bool
 }
 
+// WebsiteMerge says the payee PayeeKey is the same merchant as the payee SameAs.
 type WebsiteMerge struct {
 	PayeeKey string
 	SameAs   string
 }
 
+// RegistrableDomain returns the part of domain that can be registered, such as
+// example.co.uk for www.example.co.uk. It reports false when domain has none.
 func RegistrableDomain(domain string) (string, bool) {
 	registrable, err := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(strings.TrimSpace(domain)))
 	return registrable, err == nil
 }
 
+// SharedWebsiteMerges decides which payees are the same merchant because they share a
+// website. Payees are grouped by the registrable domain of their websites, ignoring
+// payment processor sites, and by a brand whose name they share across several sites.
+// Payees with different known merchants are never joined, and user-ruled payees are
+// left alone.
+//
+// In each group the earliest-seen payee on the most-paid payee's website is the
+// target; every other member is returned as a WebsiteMerge into it. The result is
+// sorted by PayeeKey.
 func SharedWebsiteMerges(payees []PayeeWebsite) []WebsiteMerge {
 	ordered := slices.Clone(payees)
 	slices.SortFunc(ordered, firstSeenOrder)

@@ -27,6 +27,8 @@ type page struct {
 	HeaderID string
 }
 
+// HTML renders the content as the HTML body of the email. Text is escaped. It fails
+// when the template cannot be executed.
 func (c Content) HTML() (string, error) {
 	var rendered bytes.Buffer
 	if err := layout.Execute(&rendered, page{Content: c, DateText: c.Date.Format(dateLayout), HeaderID: headerImageID}); err != nil {
@@ -35,6 +37,9 @@ func (c Content) HTML() (string, error) {
 	return rendered.String(), nil
 }
 
+// Compose returns a message to the address to, ready for Mailer.Send: the headline as
+// subject, the plain text and HTML bodies, and the header image for the content's
+// Variant followed by the content's own Images.
 func (c Content) Compose(to string) (notify.Message, error) {
 	html, err := c.HTML()
 	if err != nil {
