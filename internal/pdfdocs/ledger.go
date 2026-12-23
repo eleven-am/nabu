@@ -33,6 +33,8 @@ var methodWords = map[ledger.Method]string{
 	ledger.TransferMethod:    "transfer",
 }
 
+// printContext carries what one document being laid out shares: its money formatter,
+// which remembers the first formatting error, and its logo cache.
 type printContext struct {
 	money moneyFormat
 	logos logoPrints
@@ -87,6 +89,8 @@ func categoryOrMethod(row store.DocumentRow) string {
 	return capitalised(methodWords[row.Method])
 }
 
+// mainCurrencyOf returns the currency used by most rows, the lexically first among
+// equals. It is empty when there are no rows.
 func mainCurrencyOf(rows []store.DocumentRow) string {
 	counts := map[string]int{}
 	for _, row := range rows {
@@ -101,6 +105,10 @@ func mainCurrencyOf(rows []store.DocumentRow) string {
 	return main
 }
 
+// accountStatementOf lays out one account's statement: balances, money in and out, one
+// line per transaction, and, when the bank's balances do not agree with the
+// transactions, a note stating the difference. It returns the first money-formatting
+// error.
 func accountStatementOf(view store.AccountStatementView) (documents.AccountStatement, error) {
 	m := newPrintContext()
 	currency := view.Account.Currency
@@ -209,6 +217,9 @@ func sharedCategory(rows []store.DocumentRow) string {
 	return rows[0].Category.Name
 }
 
+// allAccountsStatementOf lays out the statement covering every connected account:
+// money in, money out, net and between-accounts totals per currency, and one entry per
+// transaction. It returns the first money-formatting error.
 func allAccountsStatementOf(view store.AllAccountsStatementView) (documents.AllAccountsStatement, error) {
 	m := newPrintContext()
 	statement := documents.AllAccountsStatement{
@@ -233,6 +244,8 @@ func allAccountsStatementOf(view store.AllAccountsStatementView) (documents.AllA
 	return statement, m.money.err
 }
 
+// inCurrency appends the currency to label when the document shows several currencies
+// and must tell them apart.
 func inCurrency(label, currency string, labelled bool) string {
 	if !labelled {
 		return label
@@ -247,6 +260,7 @@ func countOf(count int, noun string) string {
 	return fmt.Sprintf("%d %ss", count, noun)
 }
 
+// presentOnly returns the values that are not blank, in order.
 func presentOnly(values ...string) []string {
 	var present []string
 	for _, value := range values {

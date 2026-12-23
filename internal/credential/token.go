@@ -13,19 +13,26 @@ const (
 	tokenIssuer       = "nabu"
 )
 
+// ErrInvalidToken is wrapped by every error from TokenIssuer.Parse.
 var ErrInvalidToken = errors.New("invalid token")
 
+// TokenIssuer signs and verifies nabu's session tokens: HS256 JWTs carrying the user,
+// the user's credential version, and an expiry.
 type TokenIssuer struct {
 	secret []byte
 	ttl    time.Duration
 	now    func() time.Time
 }
 
+// Token is a signed session token and the instant it stops being valid.
 type Token struct {
 	Value     string
 	ExpiresAt time.Time
 }
 
+// Claims is what a verified token states: the user, the credential version it was issued
+// under, when it expires, and, for sessions created by an external sign-in, when that
+// sign-in happened (otherwise the zero time).
 type Claims struct {
 	UserID           string
 	Version          int32
@@ -39,6 +46,9 @@ type tokenClaims struct {
 	ExternalSignInAt *jwt.NumericDate `json:"auth_time,omitempty"`
 }
 
+// NewTokenIssuer returns a TokenIssuer signing with secret, which must be at least 32
+// bytes. Tokens live for ttl, which must be positive, and now supplies the clock,
+// which is required.
 func NewTokenIssuer(secret []byte, ttl time.Duration, now func() time.Time) (*TokenIssuer, error) {
 	if len(secret) < minJWTSecretBytes {
 		return nil, fmt.Errorf("token secret must be at least %d bytes", minJWTSecretBytes)
@@ -52,11 +62,17 @@ func NewTokenIssuer(secret []byte, ttl time.Duration, now func() time.Time) (*To
 	return &TokenIssuer{secret: secret, ttl: ttl, now: now}, nil
 }
 
+// Issue signs a token for userID and credential version that expires after the
+// issuer's ttl. It fails when userID is empty.
 func (i *TokenIssuer) Issue(userID string, version int32) (Token, error) {
 	issuedAt := i.now().Truncate(time.Second)
 	return i.sign(userID, version, issuedAt, issuedAt.Add(i.ttl), nil)
 }
 
+// IssueExternalSession signs a token for a user who signed in through an external
+// identity provider at signedInAt. The token expires after the issuer's ttl or maxAge
+// after signedInAt, whichever is sooner, so renewing it cannot extend the session
+// beyond maxAge. It fails when userID is empty.
 func (i *TokenIssuer) IssueExternalSession(userID string, version int32, signedInAt time.Time, maxAge time.Duration) (Token, error) {
 	issuedAt := i.now().Truncate(time.Second)
 	signedInAt = signedInAt.Truncate(time.Second)
@@ -93,10 +109,15 @@ func (i *TokenIssuer) sign(userID string, version int32, issuedAt, expiresAt tim
 	return Token{Value: value, ExpiresAt: expiresAt}, nil
 }
 
+// RenewalDue reports whether a token expiring at expiresAt has less than half of the
+// issuer's ttl left.
 func (i *TokenIssuer) RenewalDue(expiresAt time.Time) bool {
 	return expiresAt.Sub(i.now()) < i.ttl/2
 }
 
+// Parse verifies the signature, issuer, issue time and expiry of raw and returns its
+// claims. Every failure, including a missing subject or credential version, wraps
+// ErrInvalidToken.
 func (i *TokenIssuer) Parse(raw string) (Claims, error) {
 	var parsed tokenClaims
 	_, err := jwt.ParseWithClaims(raw, &parsed, i.keyFunc,
