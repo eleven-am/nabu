@@ -25,7 +25,7 @@ type payeeKeyMove struct {
 // under the user's payee rules.
 // A key whose stored events all resolve to one other, non-keyless key becomes a move. A key whose
 // events resolve to several keys, or to the keyless one, is returned in ambiguous with its sorted
-// destinations and is not moved. It only reads.
+// destinations and is not moved. It has no side effects.
 func payeeKeyMoves(book ledgerBook, planned []plannedEvent, stored storedEvents) (moves []payeeKeyMove, ambiguous map[string][]string) {
 	rules := ledger.PayeeRulesOf(book.input.PayeeRules)
 	plannedKeys := map[string]bool{}
@@ -269,8 +269,8 @@ func movePayeeRule(ctx context.Context, tx *SystemTx[Principal], userID golem.UU
 // moveUserWebsite moves a website the user entered from the old key's identity to the new key's.
 // Nothing happens, and true is returned, when the old website was not entered by the user. When the
 // new key already has a user website, nothing is written and false is returned. Otherwise the new
-// key's identity is created or updated with the website as user-entered, and the user-entered website
-// of the old key is cleared.
+// key's identity is created, with the old display name as a bank-sourced name, or updated, with the
+// website as user-entered, and the user-entered website of the old key is cleared.
 func moveUserWebsite(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, move payeeKeyMove) (bool, error) {
 	identities, err := payeeIdentitiesOf(ctx, tx.PayeeIdentities, userID, []string{move.from, move.to})
 	if err != nil {

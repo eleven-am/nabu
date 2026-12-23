@@ -32,8 +32,9 @@ func rewordedKeyOf(record banking.IdentifiedRecord) (rewordedKey, error) {
 }
 
 // placeRewordableLines stores the booked fingerprint-keyed lines that IngestRecords found no stored
-// record for (unplaced). It runs after every chunk has been stored and only when the fetch had no
-// unmapped lines.
+// record for (unplaced). IngestRecords calls it on every fetch after all chunks are stored, but it has
+// lines to place only when the fetch had no unmapped lines, because storeRecordChunk holds back
+// rewordable lines only then.
 // A line is treated as the reworded version of a stored one, and that record is updated in place, when
 // exactly one live booked fingerprint-keyed record of the account inside the fetch window, not
 // returned by this fetch, has the same rewordedKey, and exactly one unplaced line has that key. Every

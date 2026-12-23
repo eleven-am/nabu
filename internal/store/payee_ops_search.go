@@ -13,7 +13,7 @@ import (
 const payeeSearchesPerRun = 20
 
 // searchPayeeDomains looks up a website for the user's business payees that do not have one. A payee
-// is due when it has an identity with no website and was never searched or last searched more than the
+// is due when it has an identity with no website and was never searched or last searched at least the
 // no-match delay ago. At most 20 due payees are searched per run, each by its display name with the
 // logo provider; the outcome of each search is saved at once. It stops at the first failure and
 // returns the progress made. The run is identified when some search found a domain and pending when
@@ -82,8 +82,8 @@ func searchPayeeDomain(ctx context.Context, client *logodev.Client, name string)
 	return "", nil
 }
 
-// saveSearchOutcome stamps the payee's identity with the time of the search. When a domain was found
-// it also stores it with the search as its source, but only while the identity still has no website.
+// saveSearchOutcome updates the payee's identity only while it still has no website. In that case it
+// stamps the search time and, when a domain was found, stores it with the search as its source.
 func saveSearchOutcome(ctx context.Context, system System[Principal], userID golem.UUID, payeeKey, domain string, now time.Time) error {
 	changes := []golem.UpdateManyValue[PayeeIdentity]{PayeeIdentities.SearchCheckedAt.Set(now)}
 	if domain != "" {

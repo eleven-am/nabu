@@ -96,7 +96,7 @@ func spendingSums(ctx context.Context, caller *Caller[Principal], where golem.Pr
 
 // flowSums sums total over the caller's events matching where, grouped by shape, and returns the sums
 // in the order of sortFlowSums. It asks for one group more than the shape allows and refuses the query
-// with INVALID_PERIOD when they come back. It fails when a group or its total is incomplete or not an
+// with INVALID_PERIOD when more than shape.groups come back. It fails when a group or its total is incomplete or not an
 // exact decimal.
 func flowSums(ctx context.Context, caller *Caller[Principal], where golem.Predicate[Event], shape flowShape, total golem.Measure[Event, golem.ExactDecimal], direction Direction) ([]flowSum, error) {
 	dimensions, err := shape.dimensions()

@@ -30,7 +30,7 @@ type openInvite struct {
 }
 
 // admitInvite decides within the caller's transaction whether a registration may proceed on its invite
-// code. It returns the admitting invite or a refusal, and an error only for storage failures.
+// code. It returns the admitting invite or a refusal, and an error for storage failures, an unknown application date, or an inconsistent invite state (an invite found open that was not among the open invites).
 //   - No code: refused as invite required. Nothing is recorded.
 //   - A well-formed code whose hash equals the hash of an open invite for the registering email:
 //     admitted with that invite. Nothing is recorded.
