@@ -122,6 +122,7 @@ func TestAStreamOnOneEventResyncsWhenARecordMovesIntoIt(t *testing.T) {
 	eventA, eventB := ledger.newEvent(), ledger.newEvent()
 	record := ledger.book(&eventB)
 	server := startLiveServer(t, f)
+	ledger.awaitPublished(server)
 	pinnedToA := server.subscribe(t, user, eventRecordsQuery(eventA))
 
 	ledger.move(record, eventA)
@@ -136,6 +137,7 @@ func TestAStreamOnOneEventResyncsWhenARecordMovesOutOfIt(t *testing.T) {
 	eventA, eventC := ledger.newEvent(), ledger.newEvent()
 	record := ledger.book(&eventA)
 	server := startLiveServer(t, f)
+	ledger.awaitPublished(server)
 	pinnedToA := server.subscribe(t, user, eventRecordsQuery(eventA))
 
 	ledger.move(record, eventC)
