@@ -16,6 +16,8 @@ import (
 )
 
 const (
+	// Limits on fetching a client metadata document: timeout, size, and how long a
+	// cached document may be used (default one hour, at most 24 hours); and the longest client name.
 	metadataFetchTimeout = 5 * time.Second
 	metadataMaxBytes     = 64 << 10
 	metadataMaxTTL       = 24 * time.Hour
@@ -24,9 +26,12 @@ const (
 )
 
 var (
+	// errClientMetadata marks a metadata document that cannot be used, and counts
+	// as an unknown client.
 	errClientMetadata = fmt.Errorf("%w: client metadata document is not acceptable", errUnknownClient)
 )
 
+// metadataDocument is the client metadata document a client_id URL serves.
 type metadataDocument struct {
 	ClientID                string   `json:"client_id"`
 	ClientName              string   `json:"client_name"`
@@ -34,11 +39,15 @@ type metadataDocument struct {
 	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
 }
 
+// metadataFetcher downloads client metadata documents with a bounded HTTP client
+// that does not follow redirects.
 type metadataFetcher struct {
 	client *http.Client
 	now    func() time.Time
 }
 
+// newMetadataFetcher builds a fetcher over the given transport, defaulting to one
+// that only connects to public addresses.
 func newMetadataFetcher(transport http.RoundTripper, now func() time.Time) *metadataFetcher {
 	if transport == nil {
 		transport = netaddr.PublicOnlyTransport(metadataFetchTimeout)
@@ -53,6 +62,10 @@ func newMetadataFetcher(transport http.RoundTripper, now func() time.Time) *meta
 	}
 }
 
+// fetch downloads and validates the metadata document at clientID. The response
+// must be 200, at most 64 KiB, valid JSON whose client_id equals the URL, with
+// acceptable redirect URIs and name; the result's expiry follows Cache-Control.
+// Any failure is reported as an unknown client.
 func (f *metadataFetcher) fetch(ctx context.Context, clientID string) (store.MetadataOAuthClient, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, clientID, nil)
 	if err != nil {
@@ -88,11 +101,14 @@ func (f *metadataFetcher) fetch(ctx context.Context, clientID string) (store.Met
 	}, nil
 }
 
+// readLimited reads at most the maximum document size plus one byte (so an oversize document can be detected) and closes the body.
 func readLimited(body io.ReadCloser) ([]byte, error) {
 	data, readErr := io.ReadAll(io.LimitReader(body, metadataMaxBytes+1))
 	return data, errors.Join(readErr, body.Close())
 }
 
+// validate checks that the document describes clientID, uses no client
+// authentication, has acceptable redirect URIs and a name within the limit.
 func (d metadataDocument) validate(clientID string) error {
 	switch {
 	case d.ClientID != clientID:
@@ -107,6 +123,7 @@ func (d metadataDocument) validate(clientID string) error {
 	return nil
 }
 
+// displayName is the client name, or the document's host when it has none.
 func (d metadataDocument) displayName() string {
 	if d.ClientName != "" {
 		return d.ClientName
@@ -114,6 +131,9 @@ func (d metadataDocument) displayName() string {
 	return hostOf(d.ClientID)
 }
 
+// cacheLifetime returns how long a document may be cached: its max-age, at most
+// 24 hours, one hour when unspecified, and none for no-store, no-cache or an
+// unreadable max-age.
 func cacheLifetime(cacheControl string) time.Duration {
 	lifetime := metadataDefaultTTL
 	for _, directive := range strings.Split(cacheControl, ",") {

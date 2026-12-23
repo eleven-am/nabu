@@ -6,6 +6,10 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
+// revoke handles POST /oauth/revoke. It requires a form-encoded body with a
+// token and asks the store to revoke it, answering 200 on success; a missing
+// token or wrong content type gives 400, a store failure 500. The store decides
+// what an unknown token means; this handler does not authenticate the caller.
 func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	if !readForm(w, r) || r.PostForm.Get("token") == "" {
 		writeError(w, http.StatusBadRequest, errInvalidRequest)

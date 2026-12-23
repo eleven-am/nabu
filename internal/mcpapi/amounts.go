@@ -8,6 +8,7 @@ import (
 
 const amountScale = 3
 
+// formatAmount renders a decimal with exactly three fraction digits.
 func formatAmount(amount golem.Decimal) string {
 	text := amount.String()
 	whole, fraction, _ := strings.Cut(text, ".")

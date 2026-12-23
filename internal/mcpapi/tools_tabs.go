@@ -8,14 +8,17 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
+// maxListedTabs caps how many tabs list_tabs returns.
 const maxListedTabs = 200
 
+// tabTotalView is what a tab spent and received in one currency.
 type tabTotalView struct {
 	Currency string `json:"currency"`
 	Spent    string `json:"spent"`
 	Received string `json:"received"`
 }
 
+// tabView is a named group of transactions with its date span, size and totals.
 type tabView struct {
 	ID           string         `json:"id"`
 	Name         string         `json:"name"`
@@ -28,6 +31,7 @@ type tabView struct {
 
 type listTabsInput struct{}
 
+// listTabsOutput lists tabs, newest first; Truncated is set when more exist than were returned.
 type listTabsOutput struct {
 	Tabs      []tabView `json:"tabs"`
 	Truncated bool      `json:"truncated" jsonschema:"true when there are more tabs than were listed"`
@@ -38,6 +42,7 @@ type createTabInput struct {
 	Note string `json:"note,omitempty" jsonschema:"an optional note, at most 280 characters"`
 }
 
+// tabEventsInput names a tab and the transactions to add to or remove from it.
 type tabEventsInput struct {
 	TabID    string   `json:"tab_id" jsonschema:"id of the tab, from list_tabs"`
 	EventIDs []string `json:"event_ids" jsonschema:"event_ids of transactions, from list_transactions; at most 500"`
@@ -47,6 +52,8 @@ type tabOutput struct {
 	Tab tabView `json:"tab"`
 }
 
+// addTabTools registers list_tabs (read-only) and the write tools create_tab,
+// add_to_tab and remove_from_tab.
 func (s *server) addTabTools() {
 	register(s, toolSpec{name: "list_tabs", description: "Tabs, newest first: the user's own named groups of transactions, such as a trip or a project, with their date span, transaction count and totals per currency."}, listTabs)
 	register(s, toolSpec{name: "create_tab", description: "Create an empty tab with a name and an optional note. Needs a read_write credential.", write: true}, createTab)
@@ -54,6 +61,7 @@ func (s *server) addTabTools() {
 	register(s, toolSpec{name: "remove_from_tab", description: "Remove transactions from a tab by their event_ids; the transactions themselves are kept. Needs a read_write credential.", write: true}, removeFromTab)
 }
 
+// listTabs is the list_tabs tool (read-only): up to 200 newest tabs.
 func listTabs(ctx context.Context, caller *store.Caller[store.Principal], _ listTabsInput) (listTabsOutput, error) {
 	tabs, more, err := store.NewestTabs(ctx, caller, maxListedTabs)
 	if err != nil {
@@ -66,6 +74,7 @@ func listTabs(ctx context.Context, caller *store.Caller[store.Principal], _ list
 	return output, nil
 }
 
+// createTab is the create_tab tool (write): creates an empty tab with a name and optional note.
 func createTab(ctx context.Context, caller *store.Caller[store.Principal], input createTabInput) (tabOutput, error) {
 	args := store.CreateTabArgs{Name: input.Name}
 	if input.Note != "" {
@@ -78,14 +87,20 @@ func createTab(ctx context.Context, caller *store.Caller[store.Principal], input
 	return tabOutput{Tab: tabViewOf(tab)}, nil
 }
 
+// addToTab is the add_to_tab tool (write); see changeTab.
 func addToTab(ctx context.Context, caller *store.Caller[store.Principal], input tabEventsInput) (tabOutput, error) {
 	return changeTab(ctx, caller, "add_to_tab", input, store.AddToTab)
 }
 
+// removeFromTab is the remove_from_tab tool (write); see changeTab.
 func removeFromTab(ctx context.Context, caller *store.Caller[store.Principal], input tabEventsInput) (tabOutput, error) {
 	return changeTab(ctx, caller, "remove_from_tab", input, store.RemoveFromTab)
 }
 
+// changeTab applies change (add or remove) of the given transactions to a tab
+// and returns the tab as it now stands. Ids are parsed first, so nothing changes
+// if any is malformed; a tab that cannot be found afterwards is an
+// UNKNOWN_TAB input error.
 func changeTab(ctx context.Context, caller *store.Caller[store.Principal], tool string, input tabEventsInput, change func(context.Context, *store.Caller[store.Principal], store.TabEventsArgs) (bool, error)) (tabOutput, error) {
 	args := store.TabEventsArgs{EventIDs: make([]golem.UUID, len(input.EventIDs))}
 	var err error
@@ -110,6 +125,7 @@ func changeTab(ctx context.Context, caller *store.Caller[store.Principal], tool 
 	return tabOutput{Tab: tabViewOf(*tab)}, nil
 }
 
+// tabViewOf converts a store tab to a view.
 func tabViewOf(tab store.TabView) tabView {
 	view := tabView{ID: tab.ID.String(), Name: tab.Name, Transactions: tab.Count, Totals: make([]tabTotalView, len(tab.Totals))}
 	if tab.Note != nil {

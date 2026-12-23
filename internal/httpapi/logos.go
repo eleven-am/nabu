@@ -22,6 +22,9 @@ import (
 )
 
 const (
+	// BankLogoPathPrefix is the route prefix of bank logos (/v1/bank-logo/{country}/{name}).
+	// The remaining constants set the cache lifetimes, download limits and the
+	// Sec-Fetch-Site handling of the logo routes.
 	BankLogoPathPrefix = "/v1/bank-logo/"
 
 	logoPattern     = "GET " + store.LogoPathPrefix + "{domain}"
@@ -39,12 +42,16 @@ const (
 	sameOriginFetch   = "same-origin"
 )
 
+// servedImage is an image to serve: its bytes, media type and entity tag.
 type servedImage struct {
 	bytes       []byte
 	contentType string
 	etag        string
 }
 
+// logoRoutes returns the two logo routes, both open only to signed-in browser
+// sessions: GET /v1/logo/{domain} for payee logos held by the store and
+// GET /v1/bank-logo/{country}/{name} for bank logos fetched from the bank catalogue.
 func (h *host) logoRoutes() []Route {
 	banks := &bankLogos{host: h, client: h.bankLogoClient(), images: newBankLogoCache(bankLogoCacheSize, bankLogoMaxAge)}
 	return []Route{
@@ -53,6 +60,9 @@ func (h *host) logoRoutes() []Route {
 	}
 }
 
+// bankLogoClient returns the client for bank logo downloads: it uses the
+// configured transport, or a public-only one, and refuses plain-http redirects,
+// with bankLogoTimeout for the whole request.
 func (h *host) bankLogoClient() *http.Client {
 	transport := h.bankLogoTransport
 	if transport == nil {
@@ -61,10 +71,17 @@ func (h *host) bankLogoClient() *http.Client {
 	return &http.Client{Timeout: bankLogoTimeout, Transport: netaddr.HTTPSOnly(transport)}
 }
 
+// viewerOnly guards a handler for the signed-in browser user: a same-origin fetch
+// is accepted as the application's own origin and anonymous requests get 401. In
+// built-in mode the credential must be a JWT; proxy mode authenticates by the
+// proxy assertion, and OIDC mode accepts JWT only.
 func (h *host) viewerOnly(next http.Handler) http.Handler {
 	return h.assumeOwnOriginForSameOriginFetch(h.authenticated(store.CredentialJWT)(rejectAnonymous(next)))
 }
 
+// assumeOwnOriginForSameOriginFetch treats a request that has no Origin header
+// but whose Sec-Fetch-Site is same-origin as coming from the application's own
+// origin. Browsers omit Origin on same-origin GETs such as image loads.
 func (h *host) assumeOwnOriginForSameOriginFetch(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") == "" && r.Header.Get(secFetchSite) == sameOriginFetch {
@@ -75,6 +92,7 @@ func (h *host) assumeOwnOriginForSameOriginFetch(next http.Handler) http.Handler
 	})
 }
 
+// rejectAnonymous answers 401 unless the request carries an authenticated principal.
 func rejectAnonymous(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if principal, ok := principalFromContext(r.Context()); !ok || !principal.Authenticated {
@@ -85,6 +103,8 @@ func rejectAnonymous(next http.Handler) http.Handler {
 	})
 }
 
+// logo handles GET /v1/logo/{domain}: it reads the stored logo for the domain as
+// the signed-in user and serves it, answering 404 when there is none and 500 on failure.
 func (h *host) logo(w http.ResponseWriter, r *http.Request) {
 	principal, _ := principalFromContext(r.Context())
 	caller, err := h.app.ForPrincipal(r.Context(), principal)
@@ -104,11 +124,15 @@ func (h *host) logo(w http.ResponseWriter, r *http.Request) {
 	serveImage(w, r, servedImage{bytes: image.Bytes, contentType: image.ContentType, etag: image.ETag}, logoMaxAge)
 }
 
+// failLogo logs a logo failure and answers 500.
 func (h *host) failLogo(w http.ResponseWriter, r *http.Request, action string, err error) {
 	h.log.ErrorContext(r.Context(), "logo route failed", "action", action, "error", err)
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
+// serveImage writes an image with its ETag and a private cache lifetime of
+// maxAge, and answers 304 when If-None-Match matches. Responses are marked nosniff
+// and sandboxed by a content security policy.
 func serveImage(w http.ResponseWriter, r *http.Request, image servedImage, maxAge time.Duration) {
 	quoted := `"` + image.etag + `"`
 	header := w.Header()
@@ -125,6 +149,9 @@ func serveImage(w http.ResponseWriter, r *http.Request, image servedImage, maxAg
 	_, _ = w.Write(image.bytes)
 }
 
+// bankLogos serves bank logos: it looks the logo address up in the bank
+// catalogue, downloads the image, and caches it. Concurrent requests for the same
+// bank share one download.
 type bankLogos struct {
 	host     *host
 	client   *http.Client
@@ -132,8 +159,12 @@ type bankLogos struct {
 	fetching singleflight.Group
 }
 
+// errBankLogoDownload marks a failed or unusable logo download.
 var errBankLogoDownload = errors.New("bank logo download failed")
 
+// serve handles GET /v1/bank-logo/{country}/{name}. An empty or over-long name, a
+// bank not in the catalogue or an invalid country gives 404; a catalogue or
+// download failure gives 502; other failures 500; otherwise the image.
 func (b *bankLogos) serve(w http.ResponseWriter, r *http.Request) {
 	country := strings.ToUpper(r.PathValue("country"))
 	name := r.PathValue("name")
@@ -156,8 +187,11 @@ func (b *bankLogos) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// errBankUnknown reports a bank that is absent from the catalogue or has no logo.
 var errBankUnknown = errors.New("bank is not in the catalogue")
 
+// logo returns the bank's logo from the cache, or downloads it once for all
+// concurrent callers. The download is not cancelled when the requesting client goes away.
 func (b *bankLogos) logo(r *http.Request, country, name string) (servedImage, error) {
 	key := bankLogoKey{country: country, name: strings.ToLower(name)}
 	if image, cached := b.images.get(key, b.host.deps.Now()); cached {
@@ -172,6 +206,8 @@ func (b *bankLogos) logo(r *http.Request, country, name string) (servedImage, er
 	return fetched.(servedImage), nil
 }
 
+// fetch resolves the logo address from the catalogue, downloads the image and
+// caches it, checking the cache again first.
 func (b *bankLogos) fetch(ctx context.Context, key bankLogoKey, name string) (servedImage, error) {
 	if image, cached := b.images.get(key, b.host.deps.Now()); cached {
 		return image, nil
@@ -188,6 +224,8 @@ func (b *bankLogos) fetch(ctx context.Context, key bankLogoKey, name string) (se
 	return image, nil
 }
 
+// logoURL finds the logo address of the named bank (case-insensitive) in the
+// country's catalogue; the address always comes from the catalogue, never from the request.
 func (b *bankLogos) logoURL(ctx context.Context, country, name string) (string, error) {
 	entries, err := store.BankLogoEntries(ctx, country)
 	if err != nil {
@@ -201,6 +239,9 @@ func (b *bankLogos) logoURL(ctx context.Context, country, name string) (string, 
 	return "", errBankUnknown
 }
 
+// download fetches the image at logoURL at the standard size. It accepts only a
+// 200 response with a non-empty body of at most 512 KiB and an image/* media
+// type, and derives the ETag from the content.
 func (b *bankLogos) download(ctx context.Context, logoURL string) (servedImage, error) {
 	target, err := sizedLogoURL(logoURL)
 	if err != nil {
@@ -230,6 +271,7 @@ func (b *bankLogos) download(ctx context.Context, logoURL string) (servedImage, 
 	return servedImage{bytes: body, contentType: mediaType, etag: hex.EncodeToString(digest[:])}, nil
 }
 
+// sizedLogoURL requires an http or https address and sets its size query parameter.
 func sizedLogoURL(raw string) (string, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil {

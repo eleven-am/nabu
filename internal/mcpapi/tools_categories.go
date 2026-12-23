@@ -8,6 +8,7 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
+// categoryView is a spending category; BuiltinKey is set for built-in categories.
 type categoryView struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
@@ -21,11 +22,13 @@ type listCategoriesOutput struct {
 	Categories []categoryView `json:"categories"`
 }
 
+// createCategoryInput is the name and color of a new category.
 type createCategoryInput struct {
 	Name  string `json:"name" jsonschema:"category name, 1 to 60 characters, unique ignoring case"`
 	Color string `json:"color" jsonschema:"color name; list_categories shows the names in use"`
 }
 
+// updateCategoryInput identifies a category and the fields to change; omitted fields are kept.
 type updateCategoryInput struct {
 	ID    string `json:"id" jsonschema:"id of the category, from list_categories"`
 	Name  string `json:"name,omitempty" jsonschema:"new name; omit to keep it"`
@@ -44,21 +47,28 @@ type deleteCategoryOutput struct {
 	Deleted bool `json:"deleted"`
 }
 
+// assignCategoryInput names the target (a payee or one transaction) and the category to assign.
 type assignCategoryInput struct {
 	CategoryID string `json:"category_id,omitempty" jsonschema:"category to assign, from list_categories; required for a payee, omit to leave one transaction with no category"`
 	Payee      string `json:"payee,omitempty" jsonschema:"assign to every past and future payment to this payee (its name or payee key); give either payee or event_id"`
 	EventID    string `json:"event_id,omitempty" jsonschema:"assign to this one transaction only, by its event_id from list_transactions; give either payee or event_id"`
 }
 
+// resetCategoryInput names the target (a payee or one transaction) whose automatic
+// categorisation is restored.
 type resetCategoryInput struct {
 	Payee   string `json:"payee,omitempty" jsonschema:"restore automatic categorisation for this payee (its name or payee key); give either payee or event_id"`
 	EventID string `json:"event_id,omitempty" jsonschema:"restore automatic categorisation for this one transaction, by its event_id from list_transactions; give either payee or event_id"`
 }
 
+// categorisationOutput reports whether the change altered anything.
 type categorisationOutput struct {
 	Applied bool `json:"applied"`
 }
 
+// addCategoryTools registers list_categories (read-only) and the write tools
+// create_category, update_category, delete_category, assign_category and
+// reset_category.
 func (s *server) addCategoryTools() {
 	register(s, toolSpec{name: "list_categories", description: "List the spending categories with their ids, names and colors."}, listCategories)
 	register(s, toolSpec{name: "create_category", description: "Create a spending category. Needs a read_write credential.", write: true}, createCategory)
@@ -68,6 +78,7 @@ func (s *server) addCategoryTools() {
 	register(s, toolSpec{name: "reset_category", description: "Restore automatic categorisation for a payee or one transaction. Needs a read_write credential.", write: true}, resetCategory)
 }
 
+// listCategories is the list_categories tool (read-only): all categories ordered by name.
 func listCategories(ctx context.Context, caller *store.Caller[store.Principal], _ listCategoriesInput) (listCategoriesOutput, error) {
 	rows, err := caller.Categories.FindMany(ctx,
 		store.Categories.Where(golem.All[store.Category]()),
@@ -88,11 +99,14 @@ func listCategories(ctx context.Context, caller *store.Caller[store.Principal], 
 	return listCategoriesOutput{Categories: views}, nil
 }
 
+// createCategory is the create_category tool (write). Name and color are validated by the store.
 func createCategory(ctx context.Context, caller *store.Caller[store.Principal], input createCategoryInput) (categoryOutput, error) {
 	row, err := store.Mutate(ctx, caller, store.CreateCategory, store.CreateCategoryArgs{Name: input.Name, Color: store.CategoryColor(input.Color)})
 	return categoryOutputOf(row, err)
 }
 
+// updateCategory is the update_category tool (write): renames or recolors a
+// category, changing only the fields supplied.
 func updateCategory(ctx context.Context, caller *store.Caller[store.Principal], input updateCategoryInput) (categoryOutput, error) {
 	id, err := parseID("update_category", "id", input.ID)
 	if err != nil {
@@ -109,6 +123,8 @@ func updateCategory(ctx context.Context, caller *store.Caller[store.Principal], 
 	return categoryOutputOf(row, err)
 }
 
+// deleteCategory is the delete_category tool (write). The store removes the
+// category from its transactions and drops payee rules for it.
 func deleteCategory(ctx context.Context, caller *store.Caller[store.Principal], input deleteCategoryInput) (deleteCategoryOutput, error) {
 	id, err := parseID("delete_category", "id", input.ID)
 	if err != nil {
@@ -118,6 +134,9 @@ func deleteCategory(ctx context.Context, caller *store.Caller[store.Principal], 
 	return deleteCategoryOutput{Deleted: deleted}, err
 }
 
+// assignCategory is the assign_category tool (write). It assigns a category to a
+// payee (every past and future payment) or to one transaction; omitting the
+// category on a transaction leaves it uncategorised.
 func assignCategory(ctx context.Context, caller *store.Caller[store.Principal], input assignCategoryInput) (categorisationOutput, error) {
 	const tool = "assign_category"
 	scope, err := categoryScopeInput(ctx, caller, tool, input.Payee, input.EventID)
@@ -136,6 +155,8 @@ func assignCategory(ctx context.Context, caller *store.Caller[store.Principal], 
 	return categorisationOutput{Applied: applied}, err
 }
 
+// resetCategory is the reset_category tool (write). It restores automatic
+// categorisation for a payee or one transaction.
 func resetCategory(ctx context.Context, caller *store.Caller[store.Principal], input resetCategoryInput) (categorisationOutput, error) {
 	scope, err := categoryScopeInput(ctx, caller, "reset_category", input.Payee, input.EventID)
 	if err != nil {
@@ -145,6 +166,9 @@ func resetCategory(ctx context.Context, caller *store.Caller[store.Principal], i
 	return categorisationOutput{Applied: applied}, err
 }
 
+// categoryScopeInput builds the target of a categorisation change from the
+// payee name or key (resolved to its payee key through the store) and the event
+// id, whichever were supplied; the store rejects an ambiguous or empty choice.
 func categoryScopeInput(ctx context.Context, caller *store.Caller[store.Principal], tool, payee, eventID string) (store.CategoryScopeInput, error) {
 	var scope store.CategoryScopeInput
 	if payee != "" {
@@ -164,6 +188,7 @@ func categoryScopeInput(ctx context.Context, caller *store.Caller[store.Principa
 	return scope, nil
 }
 
+// categoryNames returns the name of every category by id.
 func categoryNames(ctx context.Context, caller *store.Caller[store.Principal]) (map[golem.UUID]string, error) {
 	rows, err := caller.Categories.FindMany(ctx,
 		store.Categories.Where(golem.All[store.Category]()),
@@ -183,12 +208,14 @@ func categoryNames(ctx context.Context, caller *store.Caller[store.Principal]) (
 	return names, nil
 }
 
+// categoryColumns lists the category columns a categoryView needs.
 func categoryColumns() []golem.Selection[store.Category] {
 	return []golem.Selection[store.Category]{
 		store.Categories.ID, store.Categories.Name, store.Categories.Color, store.Categories.BuiltinKey,
 	}
 }
 
+// categoryOutputOf wraps a mutation's category row, or its error, as tool output.
 func categoryOutputOf(row golem.Row[store.Category], err error) (categoryOutput, error) {
 	if err != nil {
 		return categoryOutput{}, err
@@ -197,6 +224,7 @@ func categoryOutputOf(row golem.Row[store.Category], err error) (categoryOutput,
 	return categoryOutput{Category: view}, err
 }
 
+// categoryViewOf converts a category row to a view.
 func categoryViewOf(row golem.Row[store.Category]) (categoryView, error) {
 	reader := readerOf(row)
 	view := categoryView{

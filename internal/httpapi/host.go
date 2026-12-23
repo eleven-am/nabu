@@ -1,3 +1,25 @@
+// Package httpapi assembles nabu's HTTP surface: it mounts the GraphQL API, the
+// MCP endpoint, sign-in, the bank callback, document and logo downloads, OAuth
+// routes, the health probe and the embedded web UI on one ServeMux (see New), and
+// owns the authentication, origin checks and rate limiting in front of them.
+//
+// Authentication depends on the configured mode. In built-in mode credentials are
+// bearer tokens (JWT sessions, API keys) or the session cookie, and the package
+// serves the session routes. In proxy mode the request is authenticated by a signed
+// assertion header from a trusted reverse proxy (assertion.go). In OIDC mode the
+// package runs the browser sign-in flow (oidc.go) and accepts only JWT credentials.
+// A request with no credential continues as an anonymous principal after passing
+// the anonymous rate limit; the handlers behind it decide what an anonymous caller
+// may do. The resolved principal travels in the request context (PrincipalFrom).
+//
+// Client addresses come from the socket, and from X-Forwarded-For only when the
+// peer is a configured trusted proxy (clientaddr.go); per-client token-bucket
+// limiters (limiter.go) throttle anonymous, OAuth and registration traffic.
+//
+// Main pieces: host.go (routing), authenticate.go (credential handling),
+// assertion.go (proxy mode), oidc.go and session.go (browser sign-in),
+// callback.go (bank authorisation return), documents.go and logos.go (downloads),
+// ui_mount.go and host_headers.go (UI serving and security headers).
 package httpapi
 
 import (
@@ -20,15 +42,26 @@ const (
 	healthPath  = "/healthz"
 )
 
+// Bucket selects the rate limiter that guards a Route.
 type Bucket int
 
 const (
+	// BucketNone applies no rate limit.
 	BucketNone Bucket = iota
+	// BucketOAuth applies the OAuth endpoint limiter.
 	BucketOAuth
+	// BucketLogin applies the anonymous-traffic limiter used for login.
 	BucketLogin
+	// BucketRegistration applies the registration limiter.
 	BucketRegistration
 )
 
+// Route is an extra route mounted on the host: a ServeMux pattern, its handler,
+// the Bucket that throttles it, and whether Session applies: when set, the
+// request must come from the application's own origin and goes through
+// authentication with a JWT credential, which attaches the principal. A request
+// with no credential still reaches the handler as anonymous, so the handler
+// itself must refuse what an anonymous caller may not do.
 type Route struct {
 	Pattern string
 	Handler http.Handler
@@ -36,6 +69,10 @@ type Route struct {
 	Session bool
 }
 
+// Config holds everything New needs: the store application and its system
+// caller, dependencies, the GraphQL, MCP and UI handlers, the authentication
+// settings for proxy and OIDC modes, extra OAuth routes, a worker health check and
+// the trusted proxy ranges.
 type Config struct {
 	Logger        *slog.Logger
 	App           *store.App[store.Principal]
@@ -57,10 +94,15 @@ type Config struct {
 	NetworkAddress    NetworkAddress
 }
 
+// NetworkAddress reports the server's own network address, used as the user's
+// address when a request carries no trusted client address.
 type NetworkAddress interface {
 	Address() netip.Addr
 }
 
+// host holds the shared state of the handlers New builds: the store, the
+// client-address resolver, the three rate limiters, the authentication settings
+// and the cap on how long one request may act as its principal.
 type host struct {
 	log       *slog.Logger
 	app       *store.App[store.Principal]
@@ -83,6 +125,13 @@ type host struct {
 	untrustedForwarding sync.Once
 }
 
+// New builds the root handler. It mounts GraphQL (POST and GET, behind
+// authentication that, in built-in mode, accepts JWT and API-key credentials; proxy
+// mode uses the proxy assertion and OIDC mode JWT only), the session routes in
+// built-in mode, the OIDC routes in OIDC mode, the bank callback, GET /healthz,
+// the MCP endpoint with its protected-resource metadata, logo and document
+// routes, the configured OAuth routes (built-in mode only) and, when a UI handler
+// is given, the UI at the root.
 func New(cfg Config) http.Handler {
 	clients := clientResolver{trusted: cfg.TrustedProxies}
 	h := &host{
@@ -135,6 +184,12 @@ func New(cfg Config) http.Handler {
 	return mux
 }
 
+// mountMCP mounts the MCP endpoint and its protected-resource metadata. Built-in
+// mode requires a bearer token checked by the configured verifier; proxy mode
+// checks the proxy assertion, supplying a placeholder bearer value so the
+// bearer middleware runs; OIDC mode verifies the identity provider's access token
+// and maps it to an existing user (see oidcMCPAuthenticated). Unauthenticated
+// requests receive a pointer to the metadata document.
 func (h *host) mountMCP(mux *http.ServeMux, cfg Config) {
 	metadataURL := h.mountProtectedResourceMetadata(mux)
 	verifier, guard := cfg.MCPVerifier, func(next http.Handler) http.Handler { return next }
@@ -151,6 +206,10 @@ func (h *host) mountMCP(mux *http.ServeMux, cfg Config) {
 	mux.Handle(config.MCPPath, guard(require(cfg.MCP)))
 }
 
+// mountProtectedResourceMetadata serves the OAuth protected-resource metadata of
+// the MCP endpoint, naming its authorisation server and supported scopes, and
+// returns the metadata URL advertised to clients. In proxy mode without a
+// configured authorisation server nothing is mounted and the result is empty.
 func (h *host) mountProtectedResourceMetadata(mux *http.ServeMux) string {
 	endpoints := h.deps.Endpoints
 	metadata := &oauthex.ProtectedResourceMetadata{
@@ -176,6 +235,8 @@ func (h *host) mountProtectedResourceMetadata(mux *http.ServeMux) string {
 	return endpoints.MCPMetadata
 }
 
+// principalCapFor returns the longest time one request may act as its principal:
+// the proxy socket lifetime in proxy mode, otherwise fifteen minutes.
 func principalCapFor(cfg Config) time.Duration {
 	if cfg.Deps.Auth.Mode == config.AuthProxy {
 		return cfg.Proxy.SocketLifetime
@@ -183,6 +244,10 @@ func principalCapFor(cfg Config) time.Duration {
 	return maxPrincipalWindow
 }
 
+// routeHandler wraps a Route's handler. A request first passes the route's rate
+// limiter; for a Session route it then must come from the application's own
+// origin, and is authenticated with a JWT credential (a request with no credential
+// continues as anonymous, and a rejected one gets 401); finally the handler runs.
 func (h *host) routeHandler(route Route) http.Handler {
 	handler := route.Handler
 	if route.Session {
@@ -199,10 +264,13 @@ func (h *host) routeHandler(route Route) http.Handler {
 	return handler
 }
 
+// PrincipalFrom returns the principal that authentication attached to the
+// request context; ok is false when none was attached.
 func PrincipalFrom(ctx context.Context) (store.Principal, bool) {
 	return principalFromContext(ctx)
 }
 
+// health serves GET /healthz: 200 "ok" while the worker is running, otherwise 503.
 func (h *host) health(w http.ResponseWriter, _ *http.Request) {
 	if !h.healthy() {
 		http.Error(w, "worker not running", http.StatusServiceUnavailable)

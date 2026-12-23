@@ -7,6 +7,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 )
 
+// metadataDocument builds the authorization server metadata: endpoints, the code
+// response type, authorization_code and refresh_token grants, PKCE S256, no client
+// authentication, client ID metadata documents and the iss response parameter.
 func (s *Server) metadataDocument() *oauthex.AuthServerMeta {
 	return &oauthex.AuthServerMeta{
 		Issuer:                                     s.deps.Endpoints.Issuer,
@@ -25,6 +28,8 @@ func (s *Server) metadataDocument() *oauthex.AuthServerMeta {
 	}
 }
 
+// metadata serves the authorization server metadata as JSON (GET), and answers
+// the CORS preflight (OPTIONS) with 204. Any origin may read it.
 func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	if r.Method == http.MethodOptions {
