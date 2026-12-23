@@ -14,7 +14,7 @@ const (
 	SessionActive SessionStatus = "active"
 	// SessionExpired is a consent whose validity ended; the user must reconnect the bank.
 	SessionExpired SessionStatus = "expired"
-	// SessionRevoked is a consent the user or bank ended before its expiry.
+	// SessionRevoked is a consent that sync found the bank reports as ended before its expiry.
 	SessionRevoked SessionStatus = "revoked"
 	// SessionReplaced is a consent superseded by a newer connection that took over its accounts.
 	SessionReplaced SessionStatus = "replaced"
@@ -57,16 +57,13 @@ func (direction Direction) opposite() Direction {
 type BankingCredential struct {
 	_ struct{} `golem:"model;id=nabu.BankingCredential;table=banking_credentials;graphql=BankingCredential"`
 
-	// ID identifies the credential row.
 	ID golem.UUID `db:"id" golem:"id=nabu.BankingCredential.ID;pk;default=uuid"`
 	// AppID is the application identifier issued by Enable Banking.
 	AppID string `db:"app_id" golem:"type=varchar(100)"`
 	// SealedPrivateKey is the application's private key, encrypted with the server's secret key. It is never readable through the API.
-	SealedPrivateKey []byte `db:"sealed_private_key" golem:"internal"`
-	// CreatedAt is when the credential was first saved.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
-	// UpdatedAt is when the credential was last replaced.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	SealedPrivateKey []byte    `db:"sealed_private_key" golem:"internal"`
+	CreatedAt        time.Time `db:"created_at" golem:"default=now;readonly"`
+	UpdatedAt        time.Time `db:"updated_at" golem:"updated;readonly"`
 }
 
 // GolemModel declares live subscriptions and the GraphQL find operations for BankingCredential.
@@ -100,9 +97,8 @@ type PendingConnection struct {
 	// AspspName is the name of the bank being connected.
 	AspspName string `db:"aspsp_name" golem:"immutable;type=varchar(255)"`
 	// AspspCountry is the bank's two-letter country code.
-	AspspCountry string `db:"aspsp_country" golem:"immutable;type=varchar(2)"`
-	// CreatedAt is when the connection was started.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	AspspCountry string    `db:"aspsp_country" golem:"immutable;type=varchar(2)"`
+	CreatedAt    time.Time `db:"created_at" golem:"default=now;readonly"`
 	// ExpiresAt is when the callback is no longer accepted.
 	ExpiresAt time.Time `db:"expires_at" golem:"immutable"`
 }
@@ -126,7 +122,6 @@ type BankSession struct {
 	_ struct{} `golem:"model;id=nabu.BankSession;table=bank_sessions;graphql=BankSession"`
 	_ struct{} `golem:"index=idx_bank_sessions_user_status(user_id,status)"`
 
-	// ID identifies the session.
 	ID golem.UUID `db:"id" golem:"id=nabu.BankSession.ID;pk;default=uuid"`
 	// UserID is the user who gave the consent.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -140,16 +135,14 @@ type BankSession struct {
 	Status SessionStatus `db:"status" golem:"default=active"`
 	// ValidUntil is when the consent ends. Revoking a session sets it to the revocation time.
 	ValidUntil time.Time `db:"valid_until"`
-	// ExpiryWarnedAt is when the user was reminded that the consent is about to end; null until then, so the reminder is sent once.
+	// ExpiryWarnedAt is when the operator notice about this consent's coming expiry was queued for the admins, if notifications are on; null until then. The user's own email reminder is tracked separately by a ReminderConsentEnding ReminderLog.
 	ExpiryWarnedAt golem.Null[time.Time] `db:"expiry_warned_at" golem:"internal"`
 	// UnattendedAccessDay is the day UnattendedAccessCount applies to; null before any unattended access.
 	UnattendedAccessDay golem.Null[golem.Date] `db:"unattended_access_day" golem:"internal"`
 	// UnattendedAccessCount is how many reads of the bank were made without the user present on UnattendedAccessDay. Banks limit these per day, so the count limits how often a sync may run unattended.
-	UnattendedAccessCount int32 `db:"unattended_access_count" golem:"internal;default=0"`
-	// CreatedAt is when the consent was recorded.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
-	// UpdatedAt is when the row last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	UnattendedAccessCount int32     `db:"unattended_access_count" golem:"internal;default=0"`
+	CreatedAt             time.Time `db:"created_at" golem:"default=now;readonly"`
+	UpdatedAt             time.Time `db:"updated_at" golem:"updated;readonly"`
 	// Accounts are the bank accounts currently attached to this session.
 	Accounts []Account `db:"-" golem:"relation=has_many;fields=id;references=bank_session_id"`
 }
@@ -178,13 +171,12 @@ type Account struct {
 	_ struct{} `golem:"unique=uq_accounts_user_key(user_id,account_key)"`
 	_ struct{} `golem:"unique=uq_accounts_user_external(user_id,external_id)"`
 
-	// ID identifies the account.
 	ID golem.UUID `db:"id" golem:"id=nabu.Account.ID;pk;default=uuid"`
 	// UserID is the user who owns the account.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
 	// BankSessionID is the session the account currently belongs to.
 	BankSessionID golem.UUID `db:"bank_session_id"`
-	// AccountKey is nabu's stable identity for the account, derived from its IBAN (and currency when an IBAN holds several) or from its name when it has no IBAN. It is how a reconnect recognises the same account.
+	// AccountKey is nabu's stable identity for the account, derived from its IBAN (with the currency when one IBAN holds several), else from OtherID plus a digest of the bank, else from the account's name, type and bank. It is how a reconnect recognises the same account.
 	AccountKey string `db:"account_key" golem:"internal;type=varchar(128)"`
 	// ExternalID is the account's identifier at the bank provider, used to request its data. It can change when the bank is reconnected.
 	ExternalID string `db:"external_id" golem:"internal;type=varchar(255)"`
@@ -199,10 +191,8 @@ type Account struct {
 	// FetchedSessionID is the session under which the account's transactions were last fetched. When it differs from the current session the next sync is a first fetch with a longer history window; null before any fetch.
 	FetchedSessionID golem.Null[golem.UUID] `db:"fetched_session_id" golem:"internal"`
 	// OtherID is the bank's non-IBAN account identifier, part of the account's identity when no IBAN exists; empty otherwise.
-	OtherID string `db:"other_id" golem:"internal;default=\"\""`
-	// CreatedAt is when nabu first saw the account.
+	OtherID   string    `db:"other_id" golem:"internal;default=\"\""`
 	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
-	// UpdatedAt is when the row last changed.
 	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
 	// BankSession is the session the account currently belongs to.
 	BankSession *BankSession `db:"-" golem:"relation=belongs_to;fields=bank_session_id;references=id"`
@@ -233,7 +223,6 @@ type Balance struct {
 	_ struct{} `golem:"model;id=nabu.Balance;table=balances;graphql=Balance"`
 	_ struct{} `golem:"unique=uq_balances_account_type_date(account_id,balance_type,as_of)"`
 
-	// ID identifies the balance row.
 	ID golem.UUID `db:"id" golem:"id=nabu.Balance.ID;pk;default=uuid"`
 	// UserID is the user who owns the account.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`

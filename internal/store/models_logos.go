@@ -68,9 +68,8 @@ type LogoSettings struct {
 	// ID is always 1: the table holds one row.
 	ID int32 `db:"id" golem:"id=nabu.LogoSettings.ID;pk"`
 	// SealedAPIKey is the logo service's API key, encrypted with the server's secret key. It is never readable through the API.
-	SealedAPIKey []byte `db:"sealed_api_key" golem:"internal"`
-	// UpdatedAt is when the key was last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	SealedAPIKey []byte    `db:"sealed_api_key" golem:"internal"`
+	UpdatedAt    time.Time `db:"updated_at" golem:"updated;readonly"`
 }
 
 // GolemModel exposes no GraphQL operations for LogoSettings.

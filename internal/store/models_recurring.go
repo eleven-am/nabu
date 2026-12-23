@@ -88,7 +88,7 @@ func (RecurringStanding) GolemEnum() golem.EnumSpec[RecurringStanding] {
 type RecurringTiming string
 
 const (
-	// RecurringTimingUpcoming is a series whose next charge is still ahead this month.
+	// RecurringTimingUpcoming is a series whose next expected charge is after today.
 	RecurringTimingUpcoming RecurringTiming = "upcoming"
 	// RecurringTimingAwaiting is a series whose expected date has passed this month without the charge arriving yet.
 	RecurringTimingAwaiting RecurringTiming = "awaiting"
@@ -136,7 +136,6 @@ type RecurringSeries struct {
 	_ struct{} `golem:"model;id=nabu.RecurringSeries;table=recurring_series;graphql=RecurringSeries"`
 	_ struct{} `golem:"index=idx_recurring_series_user_payee(user_id,payee_key,currency)"`
 
-	// ID identifies the series.
 	ID golem.UUID `db:"id" golem:"id=nabu.RecurringSeries.ID;pk;default=uuid"`
 	// UserID is the user who pays the series.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -160,10 +159,8 @@ type RecurringSeries struct {
 	PreviousAmount golem.Null[golem.Decimal] `db:"previous_amount" golem:"type=decimal(18,3)"`
 	// PriceChangedOn is the day of the latest price change; null while the price never changed.
 	PriceChangedOn golem.Null[golem.Date] `db:"price_changed_on"`
-	// CreatedAt is when tracking started.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
-	// UpdatedAt is when the row last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	CreatedAt      time.Time              `db:"created_at" golem:"default=now;readonly"`
+	UpdatedAt      time.Time              `db:"updated_at" golem:"updated;readonly"`
 	// Pricing is whether the amount is expected to repeat.
 	Pricing RecurringPricing `db:"pricing" golem:"default=fixed"`
 	// AnchorOn is the booking day of a charge known to belong to the series; matching starts from it, so charges are followed forwards and backwards from a known point.

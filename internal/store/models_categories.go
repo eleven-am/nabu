@@ -89,7 +89,6 @@ type Category struct {
 	_ struct{} `golem:"unique=uq_categories_user_name(user_id,name)"`
 	_ struct{} `golem:"unique=uq_categories_user_builtin(user_id,builtin_key)"`
 
-	// ID identifies the category.
 	ID golem.UUID `db:"id" golem:"id=nabu.Category.ID;pk;default=uuid"`
 	// UserID is the user who owns the category.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -99,10 +98,8 @@ type Category struct {
 	Color CategoryColor `db:"color"`
 	// BuiltinKey is the key of the built-in default this category was created from, which lets automatic categorisation target it even after a rename; null for a category the user created.
 	BuiltinKey golem.Null[string] `db:"builtin_key" golem:"immutable;type=varchar(32)"`
-	// CreatedAt is when the category was created.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
-	// UpdatedAt is when the category was last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	CreatedAt  time.Time          `db:"created_at" golem:"default=now;readonly"`
+	UpdatedAt  time.Time          `db:"updated_at" golem:"updated;readonly"`
 }
 
 // GolemModel declares live subscriptions, including the fields kept on delete, and the GraphQL find operations for Category.
@@ -170,7 +167,6 @@ type DeletedBuiltinCategory struct {
 	_ struct{} `golem:"model;id=nabu.DeletedBuiltinCategory;table=deleted_builtin_categories"`
 	_ struct{} `golem:"unique=uq_deleted_builtin_categories_user_key(user_id,builtin_key)"`
 
-	// ID identifies the row.
 	ID golem.UUID `db:"id" golem:"id=nabu.DeletedBuiltinCategory.ID;pk;default=uuid"`
 	// UserID is the user who deleted the built-in category.
 	UserID golem.UUID `db:"user_id" golem:"immutable"`

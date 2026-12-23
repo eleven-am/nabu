@@ -13,11 +13,10 @@ type User struct {
 	_ struct{} `golem:"model;id=nabu.User;table=users;graphql=User"`
 	_ struct{} `golem:"unique=uq_users_external_identity(external_issuer,external_subject)"`
 
-	// ID identifies the user.
 	ID golem.UUID `db:"id" golem:"id=nabu.User.ID;pk;default=uuid"`
 	// Username is the sign-in name; unique across users.
 	Username string `db:"username" golem:"unique;type=varchar(64)"`
-	// Email is the user's address; unique when present and null when none is known. Set by sign-up, or by external sign-in only when the provider reports the address as verified.
+	// Email is the user's address; unique when present and null when none is known. Set at sign-up, by external sign-in only when the provider reports the address as verified, or by the user through SetMyEmail.
 	Email golem.Null[string] `db:"email" golem:"unique;system;type=varchar(254)"`
 	// PasswordHash is the stored password digest. It is never readable through the API.
 	PasswordHash string `db:"password_hash" golem:"internal;system;type=varchar(255)"`
@@ -29,10 +28,8 @@ type User struct {
 	ExternalIssuer golem.Null[string] `db:"external_issuer" golem:"internal;system;type=varchar(512)"`
 	// ExternalSubject is the user's stable ID at ExternalIssuer; null for password users.
 	ExternalSubject golem.Null[string] `db:"external_subject" golem:"internal;system;type=varchar(255)"`
-	// CreatedAt is when the user was created.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
-	// UpdatedAt is when the row last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	CreatedAt       time.Time          `db:"created_at" golem:"default=now;readonly"`
+	UpdatedAt       time.Time          `db:"updated_at" golem:"updated;readonly"`
 }
 
 // GolemModel declares the GraphQL find operations for User; users are never created, updated or deleted through generated GraphQL mutations.
@@ -58,7 +55,6 @@ type Invite struct {
 	_ struct{} `golem:"model;id=nabu.Invite;table=invites;graphql=Invite"`
 	_ struct{} `golem:"index=idx_invites_created_by(created_by)"`
 
-	// ID identifies the invite.
 	ID golem.UUID `db:"id" golem:"id=nabu.Invite.ID;pk;default=uuid"`
 	// CreatedBy is the admin who issued the invite, and the only user who may read or revoke it.
 	CreatedBy golem.UUID `db:"created_by" golem:"internal;immutable"`
@@ -75,9 +71,8 @@ type Invite struct {
 	// RevokedAt is when the invite was revoked by its admin or locked by too many wrong codes; null while not revoked.
 	RevokedAt golem.Null[time.Time] `db:"revoked_at"`
 	// FailedAttempts counts wrong codes submitted while the invite was open. Reaching the limit revokes the invite and raises an invite-locked alert.
-	FailedAttempts int32 `db:"failed_attempts" golem:"system;default=0"`
-	// CreatedAt is when the invite was issued.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	FailedAttempts int32     `db:"failed_attempts" golem:"system;default=0"`
+	CreatedAt      time.Time `db:"created_at" golem:"default=now;readonly"`
 }
 
 // GolemModel declares live subscriptions and the GraphQL find operations for Invite.
@@ -107,7 +102,6 @@ type ApiKey struct {
 	_ struct{} `golem:"model;id=nabu.ApiKey;table=api_keys;graphql=ApiKey"`
 	_ struct{} `golem:"index=idx_api_keys_user(user_id)"`
 
-	// ID identifies the key.
 	ID golem.UUID `db:"id" golem:"id=nabu.ApiKey.ID;pk;default=uuid"`
 	// UserID is the user the key authenticates as.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -123,8 +117,7 @@ type ApiKey struct {
 	ExpiresAt time.Time `db:"expires_at" golem:"immutable"`
 	// RevokedAt is when the user revoked the key; null while the key is usable.
 	RevokedAt golem.Null[time.Time] `db:"revoked_at"`
-	// CreatedAt is when the key was created.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	CreatedAt time.Time             `db:"created_at" golem:"default=now;readonly"`
 }
 
 // GolemModel declares live subscriptions and the GraphQL find operations for ApiKey.

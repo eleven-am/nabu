@@ -27,7 +27,7 @@ func (RecordStatus) GolemEnum() golem.EnumSpec[RecordStatus] {
 	)
 }
 
-// Record is one line of a bank statement as the bank reported it, kept for the life of the account. Records are never edited by the user; sync inserts them, updates them when the bank changes a line, and marks pending lines that disappear. Records are grouped into Events, which are what the user sees and totals are computed from.
+// Record is one line of a bank statement as the bank reported it, kept with the account. Records are never edited by the user; sync inserts them, updates them when the bank changes a line, and marks pending lines that disappear. A record is deleted when the bank re-issues the same line under a new ID, after its tab memberships and corrections are carried over to the replacement. Records are grouped into Events, which are what the user sees and totals are computed from.
 //
 // A record is unique per account and identity key, so fetching the same line again updates it instead of adding a copy.
 type Record struct {
@@ -39,7 +39,6 @@ type Record struct {
 	_ struct{} `golem:"index=idx_records_account_status(account_id,status)"`
 	_ struct{} `golem:"index=idx_records_user_event(user_id,event_id)"`
 
-	// ID identifies the record.
 	ID golem.UUID `db:"id" golem:"id=nabu.Record.ID;pk;default=uuid"`
 	// UserID is the user who owns the account.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -118,11 +117,9 @@ type Record struct {
 	// GoneAt is when a pending line stopped being returned by the bank; null while the bank still reports it.
 	GoneAt golem.Null[time.Time] `db:"gone_at"`
 	// EventID is the event the line is grouped into; null until grouping has run. Deleting the event clears it.
-	EventID golem.Null[golem.UUID] `db:"event_id"`
-	// CreatedAt is when nabu first stored the line.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
-	// UpdatedAt is when the row last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	EventID   golem.Null[golem.UUID] `db:"event_id"`
+	CreatedAt time.Time              `db:"created_at" golem:"default=now;readonly"`
+	UpdatedAt time.Time              `db:"updated_at" golem:"updated;readonly"`
 	// Account is the account the line belongs to.
 	Account *Account `db:"-" golem:"internal;relation=belongs_to;fields=account_id;references=id"`
 	// Event is the event the line is grouped into.
@@ -284,7 +281,6 @@ type Event struct {
 	_ struct{} `golem:"index=idx_events_user_payee(user_id,payee_key)"`
 	_ struct{} `golem:"index=idx_events_face_record(face_record_id)"`
 
-	// ID identifies the event.
 	ID golem.UUID `db:"id" golem:"id=nabu.Event.ID;pk;default=uuid"`
 	// UserID is the user who owns the event.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -404,12 +400,11 @@ func (CorrectionKind) GolemEnum() golem.EnumSpec[CorrectionKind] {
 	)
 }
 
-// Correction is one override a user made to the automatic grouping or classification. Regrouping reads every correction as input, so a correction survives resyncs and later regrouping. Corrections are written only by the correction operations, each of which replaces conflicting earlier ones.
+// Correction is one override a user made to the automatic grouping or classification. Regrouping reads every correction as input, so a correction survives resyncs and later regrouping. When a line is handed over to a new record or merged after the bank changes its ID, its corrections are deleted and recreated against the surviving record. Corrections are written only by the correction operations, each of which replaces conflicting earlier ones.
 type Correction struct {
 	_ struct{} `golem:"model;id=nabu.Correction;table=corrections"`
 	_ struct{} `golem:"index=idx_corrections_user_record(user_id,record_id)"`
 
-	// ID identifies the correction.
 	ID golem.UUID `db:"id" golem:"id=nabu.Correction.ID;pk;default=uuid"`
 	// UserID is the user who made the correction.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -423,8 +418,7 @@ type Correction struct {
 	AccountID golem.Null[golem.UUID] `db:"account_id" golem:"immutable"`
 	// CategoryID is the category of a CorrectionCategory; null for other kinds.
 	CategoryID golem.Null[golem.UUID] `db:"category_id" golem:"immutable"`
-	// CreatedAt is when the correction was made.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	CreatedAt  time.Time              `db:"created_at" golem:"default=now;readonly"`
 	// Category is the category a CorrectionCategory assigns. Deleting the category deletes the correction.
 	Category *Category `db:"-" golem:"internal;relation=belongs_to;fields=category_id;references=id"`
 }
@@ -490,7 +484,6 @@ type PayeeRule struct {
 	_ struct{} `golem:"unique=uq_payee_rules_user_payee(user_id,payee_key)"`
 	_ struct{} `golem:"index=idx_payee_rules_account(account_id)"`
 
-	// ID identifies the rule.
 	ID golem.UUID `db:"id" golem:"id=nabu.PayeeRule.ID;pk;default=uuid"`
 	// UserID is the user who owns the rule.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`

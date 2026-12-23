@@ -31,7 +31,6 @@ type Alert struct {
 	_ struct{} `golem:"model;id=nabu.Alert;table=alerts;graphql=Alert"`
 	_ struct{} `golem:"unique=uq_alerts_user_series_changed_on(user_id,series_id,changed_on)"`
 
-	// ID identifies the alert.
 	ID golem.UUID `db:"id" golem:"id=nabu.Alert.ID;pk;default=uuid"`
 	// UserID is the user who owns and may read the alert.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -49,8 +48,7 @@ type Alert struct {
 	InviteEmail golem.Null[string] `db:"invite_email" golem:"immutable;type=varchar(254)"`
 	// ChangedOn is the day the price changed, or the day the invite was locked.
 	ChangedOn golem.Date `db:"changed_on" golem:"immutable"`
-	// CreatedAt is when the alert was raised.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	CreatedAt time.Time  `db:"created_at" golem:"default=now;readonly"`
 	// ReadAt is when the user marked the alert read; null while unread.
 	ReadAt golem.Null[time.Time] `db:"read_at"`
 	// DismissedAt is when the user dismissed the alert; null while it is still shown.
@@ -90,7 +88,6 @@ type NotificationPreference struct {
 	_ struct{} `golem:"model;id=nabu.NotificationPreference;table=notification_preferences"`
 	_ struct{} `golem:"unique=uq_notification_preferences_user(user_id)"`
 
-	// ID identifies the preference row.
 	ID golem.UUID `db:"id" golem:"id=nabu.NotificationPreference.ID;pk;default=uuid"`
 	// UserID is the user the preferences belong to; unique across rows.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`

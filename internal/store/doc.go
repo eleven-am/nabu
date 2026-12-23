@@ -27,7 +27,10 @@
 // Code reaches the database in one of two ways.
 //
 // A Caller acts for one signed-in user. Every read and write it makes passes
-// through the model policies, which compare each row's owner with the Actor. An
+// through the model policies. Rows owned by a user are matched by comparing
+// the row's owner with the Actor; invites are matched on their creator; and
+// installation-wide rows such as the banking credential and the mail, logo and
+// descriptor settings are open only to an Actor whose Role is RoleAdmin. An
 // Actor is built from a Principal by ResolveActor, which re-checks the
 // presented credential against the database on every request: a Principal is a
 // claim made by the transport, an Actor is verified. Operations that serve a
@@ -45,8 +48,10 @@
 //
 // # Dependencies
 //
-// Install supplies the clock, secrets, mail and bank clients and other
-// collaborators the operations need, and BindSystem supplies the System used by
-// operations that need to reach beyond the caller. Both must be called before
+// Install supplies the clock, time zone, secrets, token and invite-code
+// generators, the bank, logo and descriptor clients, the job queues and the
+// logger that operations need. Mail has no client of its own: it is sent from
+// the settings in MailSettings by queued jobs. BindSystem supplies the System
+// used by operations that reach beyond the caller. Both must be called before
 // operations run, and each fails clearly when it has not been.
 package store

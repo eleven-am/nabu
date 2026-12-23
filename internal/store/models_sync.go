@@ -54,12 +54,11 @@ func (SyncStatus) GolemEnum() golem.EnumSpec[SyncStatus] {
 	)
 }
 
-// SyncRun is one attempt to fetch a user's accounts, balances and transactions from their banks. It is created queued, picked up by a background worker, and finished with counts and, on failure, an error code. Runs are kept as the user's sync history.
+// SyncRun is one attempt to fetch a user's accounts, balances and transactions from their banks. It is created queued, picked up by a background worker, and finished with counts and, on failure, an error code. Runs are kept as the user's sync history until PurgeOldSyncRuns removes old ones.
 type SyncRun struct {
 	_ struct{} `golem:"model;id=nabu.SyncRun;table=sync_runs;graphql=SyncRun"`
 	_ struct{} `golem:"index=idx_sync_runs_user_requested(user_id,requested_at)"`
 
-	// ID identifies the run.
 	ID golem.UUID `db:"id" golem:"id=nabu.SyncRun.ID;pk;default=uuid"`
 	// UserID is the user whose banks are synced.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`

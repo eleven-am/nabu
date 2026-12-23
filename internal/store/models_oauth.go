@@ -66,8 +66,7 @@ type OAuthClient struct {
 	RedirectURIs golem.List[string] `db:"redirect_uris"`
 	// MetadataExpiresAt is when the cached metadata document must be fetched again; null for a DCR client.
 	MetadataExpiresAt golem.Null[time.Time] `db:"metadata_expires_at"`
-	// CreatedAt is when the client was first seen.
-	CreatedAt time.Time `db:"created_at" golem:"default=now;immutable"`
+	CreatedAt         time.Time             `db:"created_at" golem:"default=now;immutable"`
 }
 
 // GolemModel exposes no GraphQL operations for OAuthClient.
@@ -85,17 +84,15 @@ type OAuthGrant struct {
 	_ struct{} `golem:"model;id=nabu.OAuthGrant;table=oauth_grants;graphql=OauthGrant"`
 	_ struct{} `golem:"unique=uq_oauth_grants_user_client(user_id,client_id)"`
 
-	// ID identifies the grant; tokens reference it.
 	ID golem.UUID `db:"id" golem:"id=nabu.OAuthGrant.ID;pk;default=uuid"`
 	// UserID is the user who gave the consent.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
 	// ClientID is the OAuthClient.ClientID the consent was given to.
 	ClientID string `db:"client_id" golem:"internal;immutable;type=varchar(2048)"`
-	// ClientName is the client's name as the user saw it when consenting.
+	// ClientName is the client's name from the first consent; it is not updated afterwards.
 	ClientName string `db:"client_name" golem:"immutable;type=varchar(100)"`
 	// Scope is the most access any token under this grant may carry.
-	Scope Scope `db:"scope"`
-	// CreatedAt is when the user first consented.
+	Scope     Scope     `db:"scope"`
 	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
 	// LastUsedAt is when a token under the grant last authenticated a request; null if never.
 	LastUsedAt golem.Null[time.Time] `db:"last_used_at"`
@@ -127,7 +124,6 @@ func (OAuthGrant) DefinePolicy(rules *golem.Rules[OAuthGrant], actor Actor) {
 type OAuthCode struct {
 	_ struct{} `golem:"model;id=nabu.OAuthCode;table=oauth_codes"`
 
-	// ID identifies the row.
 	ID golem.UUID `db:"id" golem:"id=nabu.OAuthCode.ID;pk;default=uuid"`
 	// Status is whether the row is still awaiting consent or has been issued as a code.
 	Status OAuthCodeStatus `db:"status"`
@@ -168,7 +164,6 @@ type OAuthToken struct {
 	_ struct{} `golem:"model;id=nabu.OAuthToken;table=oauth_tokens"`
 	_ struct{} `golem:"index=idx_oauth_tokens_grant(grant_id)"`
 
-	// ID identifies the token; it is the CredentialID of a request authenticated with it.
 	ID golem.UUID `db:"id" golem:"id=nabu.OAuthToken.ID;pk;default=uuid"`
 	// GrantID is the OAuthGrant the token was issued under.
 	GrantID golem.UUID `db:"grant_id"`

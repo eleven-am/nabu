@@ -53,7 +53,6 @@ type PayeeIdentity struct {
 	_ struct{} `golem:"model;id=nabu.PayeeIdentity;table=payee_identities"`
 	_ struct{} `golem:"unique=uq_payee_identities_user_payee(user_id,payee_key)"`
 
-	// ID identifies the row.
 	ID golem.UUID `db:"id" golem:"id=nabu.PayeeIdentity.ID;pk;default=uuid"`
 	// UserID is the user who owns the identity.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -91,8 +90,7 @@ type PayeeIdentity struct {
 	DescriptorSubcategory golem.Null[string] `db:"descriptor_subcategory" golem:"internal;type=varchar(160)"`
 	// DescriptorMerchantCategoryCode is the card merchant category code the lookup returned; null when none.
 	DescriptorMerchantCategoryCode golem.Null[string] `db:"descriptor_merchant_category_code" golem:"internal;type=varchar(8)"`
-	// UpdatedAt is when the row last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	UpdatedAt                      time.Time          `db:"updated_at" golem:"updated;readonly"`
 	// User is the owning user.
 	User *User `db:"-" golem:"relation=belongs_to;fields=user_id;references=id;internal"`
 }
@@ -128,9 +126,8 @@ type DescriptorSettings struct {
 	// ID is always 1: the table holds one row.
 	ID int32 `db:"id" golem:"id=nabu.DescriptorSettings.ID;pk"`
 	// SealedAPIKey is the lookup service's API key, encrypted with the server's secret key. It is never readable through the API.
-	SealedAPIKey []byte `db:"sealed_api_key" golem:"internal"`
-	// UpdatedAt is when the key was last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	SealedAPIKey []byte    `db:"sealed_api_key" golem:"internal"`
+	UpdatedAt    time.Time `db:"updated_at" golem:"updated;readonly"`
 }
 
 // GolemModel exposes no GraphQL operations for DescriptorSettings.

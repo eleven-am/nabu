@@ -65,9 +65,8 @@ type MailSettings struct {
 	// FromAddress is the address nabu sends from.
 	FromAddress string `db:"from_address" golem:"type=varchar(254)"`
 	// Security is how the connection to the server is secured.
-	Security MailSecurity `db:"security"`
-	// UpdatedAt is when the settings were last changed.
-	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
+	Security  MailSecurity `db:"security"`
+	UpdatedAt time.Time    `db:"updated_at" golem:"updated;readonly"`
 }
 
 // GolemModel exposes no GraphQL operations for MailSettings.
@@ -94,7 +93,6 @@ type ReminderLog struct {
 	_ struct{} `golem:"model;id=nabu.ReminderLog;table=reminder_logs"`
 	_ struct{} `golem:"unique=uq_reminder_logs_user_kind_subject(user_id,kind,subject_key)"`
 
-	// ID identifies the log row.
 	ID golem.UUID `db:"id" golem:"id=nabu.ReminderLog.ID;pk;default=uuid"`
 	// UserID is the user the reminder is for.
 	UserID golem.UUID `db:"user_id" golem:"immutable"`
