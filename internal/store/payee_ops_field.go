@@ -17,6 +17,10 @@ func (m seriesMerchant) owner() payeeOwner {
 	return payeeOwner{userID: m.userID, key: m.payeeKey}
 }
 
+// LoadEventPayeeNames is the batch loader for an event's payee name: for each event ID it
+// returns the identified payee name, or the bank's own name when the payee has not been
+// identified. Every requested ID has an entry. It reads as the System and returns
+// ErrSystemNotBound when none is bound. The args are unused.
 func LoadEventPayeeNames(ctx context.Context, eventIDs []golem.UUID, _ PayeeFieldArgs) (map[golem.UUID]string, error) {
 	names := make(map[golem.UUID]string, len(eventIDs))
 	for _, id := range eventIDs {
@@ -73,6 +77,11 @@ func payeeLooksOf[K comparable](ctx context.Context, system System[Principal], o
 	return looks, nil
 }
 
+// LoadEventPayeeMerges is the batch loader for an event's payee merge: for an event whose
+// payee was merged into another payee it returns that payee's key, name and the source of
+// the merge; for every other event the entry is nil. Every requested ID has an entry. It
+// reads as the System and returns ErrSystemNotBound when none is bound. The args are
+// unused.
 func LoadEventPayeeMerges(ctx context.Context, eventIDs []golem.UUID, _ PayeeFieldArgs) (map[golem.UUID]*PayeeMerge, error) {
 	merges := make(map[golem.UUID]*PayeeMerge, len(eventIDs))
 	for _, id := range eventIDs {

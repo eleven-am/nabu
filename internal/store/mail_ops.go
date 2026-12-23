@@ -28,6 +28,7 @@ const (
 )
 
 var (
+	// errMailNotConfigured reports that no mail settings row exists.
 	errMailNotConfigured = errors.New("mail settings are not configured")
 	errMailNoRecipient   = errors.New("the recipient has no email address")
 
@@ -40,10 +41,12 @@ var (
 	refuseMailSendFailed     = refusal{"MAIL_SEND_FAILED", "sendTestEmail", "", "the test email could not be delivered; check the mail settings"}.err
 )
 
+// mailSettingsReader is the read capability the mail settings helpers need.
 type mailSettingsReader interface {
 	FindFirst(ctx context.Context, options ...golem.ReadOption[MailSettings]) (golem.Row[MailSettings], bool, error)
 }
 
+// mailSettingsReturned selects every mail settings column, including the sealed password.
 func mailSettingsReturned() golem.Projection[MailSettings] {
 	return MailSettingses.Select(
 		MailSettingses.ID, MailSettingses.Host, MailSettingses.Port, MailSettingses.Username,
@@ -51,10 +54,14 @@ func mailSettingsReturned() golem.Projection[MailSettings] {
 	)
 }
 
+// readMailSettings returns the single mail settings row, if configured.
 func readMailSettings(ctx context.Context, settings mailSettingsReader) (golem.Row[MailSettings], bool, error) {
 	return settings.FindFirst(ctx, MailSettingses.Where(golem.All[MailSettings]()), mailSettingsReturned())
 }
 
+// mailSettingsViewOf converts a row to the client view. The password is never
+// exposed; only PasswordSet says whether one is stored. It fails with errIncompleteRow
+// when a column is missing.
 func mailSettingsViewOf(row golem.Row[MailSettings]) (MailSettingsView, error) {
 	host, hostOK := golem.Value(row, MailSettingses.Host).Get()
 	port, portOK := golem.Value(row, MailSettingses.Port).Get()
@@ -73,6 +80,8 @@ func mailSettingsViewOf(row golem.Row[MailSettings]) (MailSettingsView, error) {
 	}, nil
 }
 
+// ViewMailSettings returns the mail server settings for an administrator, or nil when
+// mail has not been configured. Other callers are refused as not granted.
 func ViewMailSettings(ctx context.Context, caller *Caller[Principal], _ MailSettingsArgs) (*MailSettingsView, error) {
 	if err := requireAdmin(ctx, "mailSettings"); err != nil {
 		return nil, err
@@ -88,6 +97,7 @@ func ViewMailSettings(ctx context.Context, caller *Caller[Principal], _ MailSett
 	return &view, nil
 }
 
+// mailSettingsInput is the validated, normalised form of UpdateMailSettingsArgs.
 type mailSettingsInput struct {
 	host     string
 	port     int32
@@ -96,6 +106,9 @@ type mailSettingsInput struct {
 	security MailSecurity
 }
 
+// validatedMailSettings trims and checks the host (1 to 255 characters), port (1 to
+// 65535), username (at most 255 characters) and normalises the from address. Each
+// failure is a distinct input refusal.
 func validatedMailSettings(args UpdateMailSettingsArgs) (mailSettingsInput, error) {
 	host := strings.TrimSpace(args.Host)
 	if host == "" || len(host) > maxMailHostLength {
@@ -115,11 +128,15 @@ func validatedMailSettings(args UpdateMailSettingsArgs) (mailSettingsInput, erro
 	return mailSettingsInput{host: host, port: args.Port, username: username, from: from, security: args.Security}, nil
 }
 
+// passwordChange says whether the stored mail password changes and the sealed value to
+// store; an empty value clears it.
 type passwordChange struct {
 	changed bool
 	sealed  []byte
 }
 
+// mailPasswordChange interprets the requested password: omitted leaves it unchanged;
+// null or an empty string clears it; any other value is sealed for storage.
 func mailPasswordChange(deps Dependencies, requested golem.InputValue[string]) (passwordChange, error) {
 	if requested.IsNull() {
 		return passwordChange{changed: true, sealed: []byte{}}, nil
@@ -138,6 +155,10 @@ func mailPasswordChange(deps Dependencies, requested golem.InputValue[string]) (
 	return passwordChange{changed: true, sealed: sealed}, nil
 }
 
+// UpdateMailSettings creates or replaces the single mail settings row and returns its
+// view. Only an administrator on a read-write browser session may call it. The
+// fields are validated first; the password is sealed before storage and kept as is
+// when the argument is omitted.
 func UpdateMailSettings(ctx context.Context, caller *Caller[Principal], args UpdateMailSettingsArgs) (MailSettingsView, error) {
 	if err := requireAdmin(ctx, "updateMailSettings"); err != nil {
 		return MailSettingsView{}, err
@@ -176,6 +197,8 @@ func UpdateMailSettings(ctx context.Context, caller *Caller[Principal], args Upd
 	return mailSettingsViewOf(row)
 }
 
+// update builds the update of an existing settings row, touching the password only
+// when it changes.
 func (input mailSettingsInput) update(password passwordChange) MailSettingsUpdateInput {
 	values := []golem.UpdateValue[MailSettings]{
 		MailSettingses.Host.Set(input.host),
@@ -190,11 +213,16 @@ func (input mailSettingsInput) update(password passwordChange) MailSettingsUpdat
 	return MailSettingses.Update(values[0], values[1:]...)
 }
 
+// mailTransport is a mailer built from the stored settings, with the host it sends
+// through.
 type mailTransport struct {
 	mailer *notify.Mailer
 	host   string
 }
 
+// mailTransportFrom builds the mailer from the stored settings, opening the sealed
+// password. It returns errMailNotConfigured when no settings exist and errIncompleteRow
+// when a column is missing.
 func mailTransportFrom(ctx context.Context, settings mailSettingsReader, deps Dependencies) (mailTransport, error) {
 	row, found, err := readMailSettings(ctx, settings)
 	if err != nil {
@@ -224,6 +252,7 @@ func mailTransportFrom(ctx context.Context, settings mailSettingsReader, deps De
 	return mailTransport{mailer: mailer, host: host}, nil
 }
 
+// openMailPassword unseals the stored password; an empty value means none.
 func openMailPassword(deps Dependencies, sealed []byte) (string, error) {
 	if len(sealed) == 0 {
 		return "", nil
@@ -235,6 +264,11 @@ func openMailPassword(deps Dependencies, sealed []byte) (string, error) {
 	return string(opened), nil
 }
 
+// SendTestEmail sends a test message through the stored settings to the calling
+// administrator's own email address and returns true. It needs a read-write
+// administrator. It refuses with EMAIL_REQUIRED when the administrator has no email,
+// MAIL_NOT_CONFIGURED when no settings exist, and MAIL_SEND_FAILED when delivery
+// fails.
 func SendTestEmail(ctx context.Context, caller *Caller[Principal], _ SendTestEmailArgs) (bool, error) {
 	if err := requireWritable(ctx, "sendTestEmail"); err != nil {
 		return false, err
@@ -270,6 +304,7 @@ func SendTestEmail(ctx context.Context, caller *Caller[Principal], _ SendTestEma
 	return true, nil
 }
 
+// emailOf returns the user's email, or errMailNoRecipient when the user has none.
 func emailOf(ctx context.Context, users userFinder, userID golem.UUID) (string, error) {
 	user, found, err := users.FindFirst(ctx, Users.Where(Users.ID.Eq(userID)), Users.Select(Users.Email))
 	if err != nil {
@@ -282,10 +317,14 @@ func emailOf(ctx context.Context, users userFinder, userID golem.UUID) (string, 
 	return email, nil
 }
 
+// inviteSealOwner is the context a sealed invite code is bound to: its invite id.
 func inviteSealOwner(inviteID golem.UUID) []byte {
 	return []byte(inviteID.String())
 }
 
+// enqueueInviteEmail, inside the caller's transaction, seals the raw invite code to the
+// invite and enqueues the invite email job. It reports false without doing anything
+// when mail is not configured, so the code is never queued in clear text.
 func enqueueInviteEmail(ctx context.Context, tx *CallerTx[Principal], deps Dependencies, invite golem.Row[Invite], code string) (bool, error) {
 	configured, err := tx.MailSettingses.Count(ctx)
 	if err != nil || configured == 0 {
@@ -309,6 +348,11 @@ func enqueueInviteEmail(ctx context.Context, tx *CallerTx[Principal], deps Depen
 	return true, nil
 }
 
+// RunInviteEmail is the invite email job handler. It sends the invitation unless the
+// invite is gone, used, revoked or expired, in which case it succeeds without
+// sending. A bad payload, an invite without an address, an undecryptable code or
+// unconfigured mail fail terminally, as does a permanent delivery failure; transient
+// delivery errors are retried.
 func RunInviteEmail(ctx context.Context, system System[Principal], deps Dependencies, job queue.Job[InviteEmailPayload]) error {
 	inviteID, err := golem.ParseUUID(job.Payload.InviteID)
 	if err != nil {
@@ -340,6 +384,7 @@ func RunInviteEmail(ctx context.Context, system System[Principal], deps Dependen
 	return deliverMail(ctx, system.MailSettingses, deps, message)
 }
 
+// inviteIsOpen reports whether the invite is unexpired, unused and unrevoked at now.
 func inviteIsOpen(invite golem.Row[Invite], now time.Time) bool {
 	expiresAt, _ := golem.Value(invite, Invites.ExpiresAt).Get()
 	return expiresAt.After(now) &&
@@ -347,6 +392,8 @@ func inviteIsOpen(invite golem.Row[Invite], now time.Time) bool {
 		!golem.Value(invite, Invites.RevokedAt).IsPresent()
 }
 
+// inviteEmailContent composes the invitation email: the formatted code, its expiry and
+// a link to the sign-up page with the code prefilled when a public address is known.
 func inviteEmailContent(deps Dependencies, code, recipient string, expiresAt time.Time) email.Content {
 	signUp := publicLink(deps, "Accept invite", signUpPath+"?"+url.Values{inviteQueryName: {code}}.Encode())
 	return email.Content{
@@ -360,6 +407,7 @@ func inviteEmailContent(deps Dependencies, code, recipient string, expiresAt tim
 	}
 }
 
+// testEmailContent composes the message sent by SendTestEmail, naming the host used.
 func testEmailContent(deps Dependencies, host string) email.Content {
 	return email.Content{
 		Date:     deps.ApplicationNow(),
@@ -370,6 +418,9 @@ func testEmailContent(deps Dependencies, host string) email.Content {
 	}
 }
 
+// deliverMail sends the message through the stored settings. Unconfigured mail and
+// permanent delivery failures are terminal for the job queue; other failures are
+// retried.
 func deliverMail(ctx context.Context, settings mailSettingsReader, deps Dependencies, message notify.Message) error {
 	transport, err := mailTransportFrom(ctx, settings, deps)
 	if errors.Is(err, errMailNotConfigured) {
@@ -381,6 +432,8 @@ func deliverMail(ctx context.Context, settings mailSettingsReader, deps Dependen
 	return classifyMailFailure(transport.mailer.Send(ctx, message))
 }
 
+// classifyMailFailure marks permanent mail errors terminal for the job queue and
+// returns any other error unchanged.
 func classifyMailFailure(err error) error {
 	var failure *notify.MailError
 	if errors.As(err, &failure) && failure.Permanent() {

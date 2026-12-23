@@ -6,31 +6,43 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
+// CreatedInvite is the result of createInvite: the raw invite code, shown only this once,
+// the stored invite row (without its hash), and whether an invitation email was
+// queued.
 type CreatedInvite struct {
 	Code    string            `golem:"graphql=code"`
 	Invite  golem.Row[Invite] `golem:"graphql=invite"`
 	Emailed bool              `golem:"graphql=emailed"`
 }
 
+// CreatedApiKey is the result of createApiKey: the raw key, shown only this once, and
+// the stored key row (without its hash).
 type CreatedApiKey struct {
 	Key    string            `golem:"graphql=key"`
 	ApiKey golem.Row[ApiKey] `golem:"graphql=apiKey"`
 }
 
+// BankAuthorization is the result of startBankConnection: the bank URL the user must
+// visit to grant access.
 type BankAuthorization struct {
 	AuthorizationURL string `golem:"graphql=authorizationUrl"`
 }
 
+// Bank is a bank of the banking provider's catalogue: its name and country code.
 type Bank struct {
 	Name    string `golem:"graphql=name"`
 	Country string `golem:"graphql=country"`
 }
 
+// BankCountry is a country code the catalogue offers banks in; Default marks the
+// country the caller most likely wants first.
 type BankCountry struct {
 	Code    string `golem:"graphql=code"`
 	Default bool   `golem:"graphql=default"`
 }
 
+// MonthlySummaryEntry is the counted total of one direction (credit received or debit
+// spent) in one currency, with the number of events it sums.
 type MonthlySummaryEntry struct {
 	Direction Direction     `golem:"graphql=direction"`
 	Currency  string        `golem:"graphql=currency"`
@@ -38,18 +50,30 @@ type MonthlySummaryEntry struct {
 	Count     int32         `golem:"graphql=count"`
 }
 
+// AttentionKind names why a banking item needs the user's attention. Their order of
+// urgency is consent expired or revoked, sync failed, consent expiring, sync partial,
+// unusable account currency, then balance gap.
 type AttentionKind string
 
 const (
-	AttentionConsentExpiring  AttentionKind = "consent_expiring"
-	AttentionConsentExpired   AttentionKind = "consent_expired"
-	AttentionConsentRevoked   AttentionKind = "consent_revoked"
-	AttentionSyncFailed       AttentionKind = "sync_failed"
-	AttentionSyncPartial      AttentionKind = "sync_partial"
+	// AttentionConsentExpiring marks a current bank connection about to expire.
+	AttentionConsentExpiring AttentionKind = "consent_expiring"
+	// AttentionConsentExpired marks a current bank connection that has expired.
+	AttentionConsentExpired AttentionKind = "consent_expired"
+	// AttentionConsentRevoked marks a current bank connection that was revoked.
+	AttentionConsentRevoked AttentionKind = "consent_revoked"
+	// AttentionSyncFailed marks that the latest finished sync failed.
+	AttentionSyncFailed AttentionKind = "sync_failed"
+	// AttentionSyncPartial marks that the latest finished sync only partly succeeded.
+	AttentionSyncPartial AttentionKind = "sync_partial"
+	// AttentionCurrencyUnusable marks an account whose currency cannot be used for totals.
 	AttentionCurrencyUnusable AttentionKind = "account_currency_unusable"
-	AttentionBalanceGap       AttentionKind = "balance_gap"
+	// AttentionBalanceGap marks an account whose recorded balances disagree with its booked
+	// movements.
+	AttentionBalanceGap AttentionKind = "balance_gap"
 )
 
+// GolemEnum registers the GraphQL values of AttentionKind.
 func (AttentionKind) GolemEnum() golem.EnumSpec[AttentionKind] {
 	return golem.DefineEnum(
 		golem.EnumValue(AttentionConsentExpiring, golem.GraphQLValue("consent_expiring")),
@@ -62,17 +86,27 @@ func (AttentionKind) GolemEnum() golem.EnumSpec[AttentionKind] {
 	)
 }
 
+// SyncAvailabilityState says whether the caller may request a sync now, or why not.
 type SyncAvailabilityState string
 
 const (
-	SyncAvailable            SyncAvailabilityState = "available"
+	// SyncAvailable means a sync may be requested.
+	SyncAvailable SyncAvailabilityState = "available"
+	// SyncAvailabilityCooldown means the last sync finished too recently; AvailableAt says when
+	// the next one is allowed.
 	SyncAvailabilityCooldown SyncAvailabilityState = "cooldown"
-	SyncNoCredentials        SyncAvailabilityState = "no_credentials"
-	SyncNoActiveSession      SyncAvailabilityState = "no_active_session"
-	SyncReadOnly             SyncAvailabilityState = "read_only"
-	SyncDailyLimitReached    SyncAvailabilityState = "daily_limit_reached"
+	// SyncNoCredentials means no banking credentials are configured yet.
+	SyncNoCredentials SyncAvailabilityState = "no_credentials"
+	// SyncNoActiveSession means the caller has no usable bank connection to sync.
+	SyncNoActiveSession SyncAvailabilityState = "no_active_session"
+	// SyncReadOnly means the caller's credential is read-only and cannot request syncs.
+	SyncReadOnly SyncAvailabilityState = "read_only"
+	// SyncDailyLimitReached means the bank's allowance of unattended syncs for the day is used
+	// up.
+	SyncDailyLimitReached SyncAvailabilityState = "daily_limit_reached"
 )
 
+// GolemEnum registers the GraphQL values of SyncAvailabilityState.
 func (SyncAvailabilityState) GolemEnum() golem.EnumSpec[SyncAvailabilityState] {
 	return golem.DefineEnum(
 		golem.EnumValue(SyncAvailable, golem.GraphQLValue("available")),
@@ -84,6 +118,8 @@ func (SyncAvailabilityState) GolemEnum() golem.EnumSpec[SyncAvailabilityState] {
 	)
 }
 
+// CategoryTotal is the counted spending in one currency filed under one category (nil
+// Category means uncategorised), with the number of events.
 type CategoryTotal struct {
 	Currency string               `golem:"graphql=currency"`
 	Category *golem.Row[Category] `golem:"graphql=category"`
@@ -91,16 +127,22 @@ type CategoryTotal struct {
 	Count    int32                `golem:"graphql=count"`
 }
 
+// MonthlyTotalsResult is the received and spent totals of one calendar month, per
+// currency and direction.
 type MonthlyTotalsResult struct {
 	Year    int32                 `golem:"graphql=year"`
 	Month   int32                 `golem:"graphql=month"`
 	Entries []MonthlySummaryEntry `golem:"graphql=entries"`
 }
 
+// ActivityStart is the first month in which the caller has counted income or spending;
+// Month is nil when there is none.
 type ActivityStart struct {
 	Month *golem.Date `golem:"graphql=month"`
 }
 
+// MonthlySummaryResult is one month's received and spent totals plus the spending
+// broken down by category.
 type MonthlySummaryResult struct {
 	Year       int32                 `golem:"graphql=year"`
 	Month      int32                 `golem:"graphql=month"`
@@ -108,6 +150,10 @@ type MonthlySummaryResult struct {
 	Categories []CategoryTotal       `golem:"graphql=categories"`
 }
 
+// CurrencyHolding is what the caller holds in one currency: the sum of the accounts'
+// current balances, how many accounts that covers, how many of them have no usable
+// balance, the oldest balance date among them, and whether this is the default
+// currency (the largest holding).
 type CurrencyHolding struct {
 	Currency               string        `golem:"graphql=currency"`
 	Total                  golem.Decimal `golem:"graphql=total"`
@@ -117,6 +163,8 @@ type CurrencyHolding struct {
 	IsDefault              bool          `golem:"graphql=isDefault"`
 }
 
+// BillShortfall is an account whose current balance is below the bills due from it
+// within the window.
 type BillShortfall struct {
 	AccountID   golem.UUID    `golem:"graphql=accountId"`
 	AccountName string        `golem:"graphql=accountName"`
@@ -124,6 +172,9 @@ type BillShortfall struct {
 	Due         golem.Decimal `golem:"graphql=due"`
 }
 
+// CurrencyUpcomingBills sums the recurring payments due in one currency within the next
+// WindowDays days, with their count, the accounts that cannot cover them
+// (Shortfalls, capped; OmittedShortfalls counts the ones left out).
 type CurrencyUpcomingBills struct {
 	Currency          string          `golem:"graphql=currency"`
 	Total             golem.Decimal   `golem:"graphql=total"`
@@ -133,27 +184,35 @@ type CurrencyUpcomingBills struct {
 	OmittedShortfalls int32           `golem:"graphql=omittedShortfalls"`
 }
 
+// UpcomingBillsResult is the upcoming bills per currency, capped, with the number of
+// currencies left out.
 type UpcomingBillsResult struct {
 	Currencies        []CurrencyUpcomingBills `golem:"graphql=currencies"`
 	OmittedCurrencies int32                   `golem:"graphql=omittedCurrencies"`
 }
 
+// BalanceTrendPoint is the total balance across accounts at the end of one step.
 type BalanceTrendPoint struct {
 	Date  golem.Date    `golem:"graphql=date"`
 	Total golem.Decimal `golem:"graphql=total"`
 }
 
+// CurrencyBalanceTrend is the balance trend of one currency as one point per step.
 type CurrencyBalanceTrend struct {
 	Currency string              `golem:"graphql=currency"`
 	Points   []BalanceTrendPoint `golem:"graphql=points"`
 }
 
+// PayeeTotal is the total paid to a payee in one currency, with the payment count.
 type PayeeTotal struct {
 	Currency string        `golem:"graphql=currency"`
 	Total    golem.Decimal `golem:"graphql=total"`
 	Count    int32         `golem:"graphql=count"`
 }
 
+// UncategorisedPayee is a payee whose payments have no category: its key (nil for the
+// group of payments that have no payee key), display name, logo,
+// number of payments, totals per currency and the date of the latest booked payment.
 type UncategorisedPayee struct {
 	PayeeKey     *string          `golem:"graphql=payeeKey"`
 	Name         string           `golem:"graphql=name"`
@@ -163,6 +222,8 @@ type UncategorisedPayee struct {
 	LastBookedOn golem.Date       `golem:"graphql=lastBookedOn"`
 }
 
+// SimilarPayee is a payee resembling a given one: key, name, logo, current category (nil
+// when none) and payment count.
 type SimilarPayee struct {
 	PayeeKey     string           `golem:"graphql=payeeKey"`
 	Name         string           `golem:"graphql=name"`
@@ -171,6 +232,10 @@ type SimilarPayee struct {
 	PaymentCount int32            `golem:"graphql=paymentCount"`
 }
 
+// AttentionItem is one thing needing attention. Kind says which, and exactly one of
+// BankSession (consent kinds), SyncRun (sync kinds) or Account (currency and balance
+// gap kinds) identifies the subject; Gap details a balance gap; At is the moment the
+// issue concerns (expiry, sync finish, account update or gap date).
 type AttentionItem struct {
 	Kind        AttentionKind           `golem:"graphql=kind"`
 	BankSession *golem.Row[BankSession] `golem:"graphql=bankSession"`
@@ -180,6 +245,9 @@ type AttentionItem struct {
 	At          time.Time               `golem:"graphql=at"`
 }
 
+// BalanceGapNotice describes the latest stretch where an account's balance changed by
+// more than its booked movements explain: the date it starts, the unexplained
+// amount, the currency and how many other gaps exist.
 type BalanceGapNotice struct {
 	From     golem.Date    `golem:"graphql=from"`
 	Amount   golem.Decimal `golem:"graphql=amount"`
@@ -187,12 +255,18 @@ type BalanceGapNotice struct {
 	Others   int32         `golem:"graphql=others"`
 }
 
+// SyncAvailabilityResult says whether a sync may be requested (State), when it
+// becomes possible if it is cooling down (AvailableAt) and when the last sync
+// finished (LastSyncedAt).
 type SyncAvailabilityResult struct {
 	State        SyncAvailabilityState `golem:"graphql=state"`
 	AvailableAt  *time.Time            `golem:"graphql=availableAt"`
 	LastSyncedAt *time.Time            `golem:"graphql=lastSyncedAt"`
 }
 
+// SetupStatusResult is what a sign-in screen needs before anyone is signed in: whether
+// the first admin must be created, whether mail is configured, the auth mode, and
+// the external sign-in and sign-out URLs and provider name when set.
 type SetupStatusResult struct {
 	NeedsAdmin     bool    `golem:"graphql=needsAdmin"`
 	MailConfigured bool    `golem:"graphql=mailConfigured"`
@@ -202,12 +276,16 @@ type SetupStatusResult struct {
 	ProviderName   *string `golem:"graphql=providerName"`
 }
 
+// PayeeMerge says an event's payee was merged into another payee: the key and name of
+// the payee it was merged under and where the merge came from (AliasSource: none, website or user).
 type PayeeMerge struct {
 	PayeeKey string      `golem:"graphql=payeeKey"`
 	Name     string      `golem:"graphql=name"`
 	Source   AliasSource `golem:"graphql=source"`
 }
 
+// MailSettingsView is the mail server configuration as shown to an administrator. The
+// password is never returned; PasswordSet says whether one is stored.
 type MailSettingsView struct {
 	Host        string       `golem:"graphql=host"`
 	Port        int32        `golem:"graphql=port"`
@@ -218,16 +296,21 @@ type MailSettingsView struct {
 	UpdatedAt   time.Time    `golem:"graphql=updatedAt"`
 }
 
+// MerchantLogoRef points at a stored merchant logo: the URL serving it and the
+// merchant's website domain.
 type MerchantLogoRef struct {
 	URL     string `golem:"graphql=url"`
 	Website string `golem:"graphql=website"`
 }
 
+// AccountRef is an account's id and display name.
 type AccountRef struct {
 	ID   golem.UUID `golem:"graphql=id"`
 	Name string     `golem:"graphql=name"`
 }
 
+// CategoryRef is a category's id, name and colour, and its built-in key when the
+// category is one of the built-ins.
 type CategoryRef struct {
 	ID         golem.UUID    `golem:"graphql=id"`
 	Name       string        `golem:"graphql=name"`
@@ -235,19 +318,26 @@ type CategoryRef struct {
 	BuiltinKey *string       `golem:"graphql=builtinKey"`
 }
 
+// LogoSettingsView says whether a logo provider API key is configured.
 type LogoSettingsView struct {
 	Configured bool `golem:"graphql=configured"`
 }
 
+// DescriptorHealth is the state of the configured descriptor-lookup provider key.
 type DescriptorHealth string
 
 const (
-	DescriptorHealthy       DescriptorHealth = "ok"
-	DescriptorKeyRejected   DescriptorHealth = "key_rejected"
-	DescriptorUnreachable   DescriptorHealth = "unreachable"
+	// DescriptorHealthy means the key works.
+	DescriptorHealthy DescriptorHealth = "ok"
+	// DescriptorKeyRejected means the provider refused the key.
+	DescriptorKeyRejected DescriptorHealth = "key_rejected"
+	// DescriptorUnreachable means the provider could not be reached or timed out.
+	DescriptorUnreachable DescriptorHealth = "unreachable"
+	// DescriptorKeyUnreadable means the stored key could not be unsealed.
 	DescriptorKeyUnreadable DescriptorHealth = "key_unreadable"
 )
 
+// GolemEnum registers the GraphQL values of DescriptorHealth.
 func (DescriptorHealth) GolemEnum() golem.EnumSpec[DescriptorHealth] {
 	return golem.DefineEnum(
 		golem.EnumValue(DescriptorHealthy, golem.GraphQLValue("ok")),
@@ -257,56 +347,74 @@ func (DescriptorHealth) GolemEnum() golem.EnumSpec[DescriptorHealth] {
 	)
 }
 
+// DescriptorSettingsView says whether a descriptor-lookup key is configured, and if so
+// its Health and the lookups the provider says remain.
 type DescriptorSettingsView struct {
 	Configured       bool              `golem:"graphql=configured"`
 	Health           *DescriptorHealth `golem:"graphql=health"`
 	RemainingLookups *int32            `golem:"graphql=remainingLookups"`
 }
 
+// CreateInviteArgs are the invitee's email and an optional lifetime in days.
 type CreateInviteArgs struct {
 	Email         string                  `golem:"graphql=email"`
 	ExpiresInDays golem.InputValue[int32] `golem:"graphql=expiresInDays"`
 }
 
+// RevokeInviteArgs name the invite to revoke.
 type RevokeInviteArgs struct {
 	ID golem.UUID `golem:"graphql=id"`
 }
 
+// CreateApiKeyArgs are the key's name and optional scope (default read) and lifetime in
+// days.
 type CreateApiKeyArgs struct {
 	Name          string                  `golem:"graphql=name"`
 	Scope         golem.InputValue[Scope] `golem:"graphql=scope"`
 	ExpiresInDays golem.InputValue[int32] `golem:"graphql=expiresInDays"`
 }
 
+// RevokeApiKeyArgs name the API key to revoke.
 type RevokeApiKeyArgs struct {
 	ID golem.UUID `golem:"graphql=id"`
 }
 
+// SetBankingCredentialsArgs are the banking provider application id and its PEM
+// encoded RSA private key.
 type SetBankingCredentialsArgs struct {
 	AppID         string `golem:"graphql=appId"`
 	PrivateKeyPEM string `golem:"graphql=privateKeyPem"`
 }
 
+// StartBankConnectionArgs name the bank and its country to connect.
 type StartBankConnectionArgs struct {
 	AspspName string `golem:"graphql=aspspName"`
 	Country   string `golem:"graphql=country"`
 }
 
+// RequestSyncArgs optionally limit a sync to one bank session; without it all of the
+// caller's connections are synced.
 type RequestSyncArgs struct {
 	BankSessionID golem.InputValue[golem.UUID] `golem:"graphql=bankSessionId"`
 }
 
+// RevokeOAuthGrantArgs name the OAuth grant to revoke.
 type RevokeOAuthGrantArgs struct {
 	ID golem.UUID `golem:"graphql=id"`
 }
 
+// BanksArgs select the banks of a country, optionally filtered by a name search.
 type BanksArgs struct {
 	Country string                   `golem:"graphql=country"`
 	Search  golem.InputValue[string] `golem:"graphql=search"`
 }
 
+// BankCountriesArgs is the (empty) argument set of the bankCountries query.
 type BankCountriesArgs struct{}
 
+// FlowTotal is the counted money moved in one direction, optionally within one date
+// bucket. Transfer marks totals of moves between the caller's own accounts, which
+// are only reported when viewing a single account.
 type FlowTotal struct {
 	Bucket    *golem.Date   `golem:"graphql=bucket"`
 	Direction Direction     `golem:"graphql=direction"`
@@ -314,6 +422,8 @@ type FlowTotal struct {
 	Transfer  bool          `golem:"graphql=transfer"`
 }
 
+// MonthTotal is one currency's totals for one month: Spent and Received, each nil
+// when the direction was filtered out.
 type MonthTotal struct {
 	Month    golem.Date     `golem:"graphql=month"`
 	Currency string         `golem:"graphql=currency"`
@@ -321,6 +431,8 @@ type MonthTotal struct {
 	Received *golem.Decimal `golem:"graphql=received"`
 }
 
+// FlowTotalsArgs select the totals: the bucket size, the currency, the inclusive date
+// range and optionally one account.
 type FlowTotalsArgs struct {
 	By       FlowBucket                   `golem:"graphql=by"`
 	Currency string                       `golem:"graphql=currency"`
@@ -329,25 +441,33 @@ type FlowTotalsArgs struct {
 	Account  golem.InputValue[golem.UUID] `golem:"graphql=account"`
 }
 
+// CategoryTotalsArgs select the currency and inclusive date range of the spending
+// breakdown.
 type CategoryTotalsArgs struct {
 	Currency string     `golem:"graphql=currency"`
 	From     golem.Date `golem:"graphql=from"`
 	To       golem.Date `golem:"graphql=to"`
 }
 
+// MonthlySummaryArgs name the calendar month to summarise.
 type MonthlySummaryArgs struct {
 	Year  int32 `golem:"graphql=year"`
 	Month int32 `golem:"graphql=month"`
 }
 
+// MonthlyHistoryArgs optionally set how many months to return (1 to 24, default 12).
 type MonthlyHistoryArgs struct {
 	Months golem.InputValue[int32] `golem:"graphql=months"`
 }
 
+// ActivityStartArgs is the (empty) argument set of the activityStart query.
 type ActivityStartArgs struct{}
 
+// HoldingsArgs is the (empty) argument set of the holdings query.
 type HoldingsArgs struct{}
 
+// BalanceTrendArgs select the trend: the inclusive date range, the step (day, week or
+// month) and optionally one account.
 type BalanceTrendArgs struct {
 	From    golem.Date                   `golem:"graphql=from"`
 	To      golem.Date                   `golem:"graphql=to"`
@@ -355,49 +475,68 @@ type BalanceTrendArgs struct {
 	Account golem.InputValue[golem.UUID] `golem:"graphql=account"`
 }
 
+// AttentionArgs is the (empty) argument set of the attention list.
 type AttentionArgs struct{}
 
+// UpcomingBillsArgs is the (empty) argument set of the upcomingBills query.
 type UpcomingBillsArgs struct{}
 
+// SyncHistoryArgs is the (empty) argument set of the syncHistory list.
 type SyncHistoryArgs struct{}
 
+// SyncAvailabilityArgs optionally limit the check to one bank session.
 type SyncAvailabilityArgs struct {
 	BankSessionID golem.InputValue[golem.UUID] `golem:"graphql=bankSessionId"`
 }
 
+// ViewerArgs is the (empty) argument set of the viewer query.
 type ViewerArgs struct{}
 
+// SetupStatusArgs is the (empty) argument set of the setupStatus query.
 type SetupStatusArgs struct{}
 
+// LogoSettingsArgs is the (empty) argument set of the logoSettings query.
 type LogoSettingsArgs struct{}
 
+// LogoFieldArgs is the (empty) argument set of the computed logo fields.
 type LogoFieldArgs struct{}
 
+// PayeeFieldArgs is the (empty) argument set of the computed payee fields.
 type PayeeFieldArgs struct{}
 
+// DescriptorSettingsArgs is the (empty) argument set of the descriptorSettings query.
 type DescriptorSettingsArgs struct{}
 
+// UpdateDescriptorSettingsArgs carry the new descriptor provider key; null removes it.
 type UpdateDescriptorSettingsArgs struct {
 	APIKey golem.InputValue[string] `golem:"graphql=apiKey"`
 }
 
+// SetMerchantWebsiteArgs name a merchant and its website domain; omitting the domain
+// clears the user's choice.
 type SetMerchantWebsiteArgs struct {
 	MerchantKey string                   `golem:"graphql=merchantKey"`
 	Domain      golem.InputValue[string] `golem:"graphql=domain"`
 }
 
+// UpdateLogoSettingsArgs carry the new logo provider key; null removes it.
 type UpdateLogoSettingsArgs struct {
 	APIKey golem.InputValue[string] `golem:"graphql=apiKey"`
 }
 
+// MailSettingsArgs is the (empty) argument set of the mailSettings query.
 type MailSettingsArgs struct{}
 
+// SendTestEmailArgs is the (empty) argument set of the sendTestEmail mutation.
 type SendTestEmailArgs struct{}
 
+// SetMyEmailArgs carry the caller's new email address.
 type SetMyEmailArgs struct {
 	Email string `golem:"graphql=email"`
 }
 
+// UpdateMailSettingsArgs are the mail server host, port, username, optional password
+// (omitted keeps it, null or empty clears it), from address and connection security.
 type UpdateMailSettingsArgs struct {
 	Host        string                   `golem:"graphql=host"`
 	Port        int32                    `golem:"graphql=port"`
@@ -407,136 +546,185 @@ type UpdateMailSettingsArgs struct {
 	Security    MailSecurity             `golem:"graphql=security"`
 }
 
+// AccountBalanceArgs is the (empty) argument set of the computed account balance
+// fields.
 type AccountBalanceArgs struct{}
 
+// ChangePasswordArgs are the caller's current and new passwords.
 type ChangePasswordArgs struct {
 	CurrentPassword string `golem:"graphql=currentPassword"`
 	NewPassword     string `golem:"graphql=newPassword"`
 }
 
+// CreateCategoryArgs are the new category's name and colour.
 type CreateCategoryArgs struct {
 	Name  string        `golem:"graphql=name"`
 	Color CategoryColor `golem:"graphql=color"`
 }
 
+// UpdateCategoryArgs name the category and the optional new name and colour; a null
+// value is refused.
 type UpdateCategoryArgs struct {
 	ID    golem.UUID                      `golem:"graphql=id"`
 	Name  golem.InputValue[string]        `golem:"graphql=name"`
 	Color golem.InputValue[CategoryColor] `golem:"graphql=color"`
 }
 
+// DeleteCategoryArgs name the category to delete.
 type DeleteCategoryArgs struct {
 	ID golem.UUID `golem:"graphql=id"`
 }
 
+// CategoryScopeInput says what a category change applies to: exactly one of a payee
+// (by key) or a single event.
 type CategoryScopeInput struct {
 	PayeeKey golem.InputValue[string]     `golem:"graphql=payeeKey"`
 	EventID  golem.InputValue[golem.UUID] `golem:"graphql=eventId"`
 }
 
+// AssignCategoryArgs are the scope and the category to assign; for one event, no
+// category leaves the event uncategorised.
 type AssignCategoryArgs struct {
 	Scope      CategoryScopeInput           `golem:"graphql=scope"`
 	CategoryID golem.InputValue[golem.UUID] `golem:"graphql=categoryId"`
 }
 
+// AssignCategoryToPayeesArgs list up to 50 payee keys to file under one category.
 type AssignCategoryToPayeesArgs struct {
 	PayeeKeys  []string                     `golem:"graphql=payeeKeys"`
 	CategoryID golem.InputValue[golem.UUID] `golem:"graphql=categoryId"`
 }
 
+// UncategorisedPayeesArgs is the (empty) argument set of the uncategorisedPayees list.
 type UncategorisedPayeesArgs struct{}
 
+// EventsToCheckArgs is the (empty) argument set of the eventsToCheck list.
 type EventsToCheckArgs struct{}
 
+// SimilarPayeesArgs name a payee and optionally a category; payees already in that
+// category are left out.
 type SimilarPayeesArgs struct {
 	PayeeKey   string                       `golem:"graphql=payeeKey"`
 	CategoryID golem.InputValue[golem.UUID] `golem:"graphql=categoryId"`
 }
 
+// AssignCategoryToSimilarPayeesArgs name a payee and the category to file all of its
+// similar payees under.
 type AssignCategoryToSimilarPayeesArgs struct {
 	PayeeKey   string     `golem:"graphql=payeeKey"`
 	CategoryID golem.UUID `golem:"graphql=categoryId"`
 }
 
+// ResetCategoryArgs give the scope whose category choice is forgotten.
 type ResetCategoryArgs struct {
 	Scope CategoryScopeInput `golem:"graphql=scope"`
 }
 
+// MergeRecordsArgs name two ledger lines to treat as one event.
 type MergeRecordsArgs struct {
 	RecordID      golem.UUID `golem:"graphql=recordId"`
 	OtherRecordID golem.UUID `golem:"graphql=otherRecordId"`
 }
 
+// RecordCorrectionArgs name the ledger line a correction applies to.
 type RecordCorrectionArgs struct {
 	RecordID golem.UUID `golem:"graphql=recordId"`
 }
 
+// MarkMoveArgs name the line to mark as a move between the caller's own accounts,
+// optionally the other account, and whether to remember this payee as an own-account
+// payee so its future lines are treated as moves.
 type MarkMoveArgs struct {
 	RecordID       golem.UUID                   `golem:"graphql=recordId"`
 	AccountID      golem.InputValue[golem.UUID] `golem:"graphql=accountId"`
 	AlwaysForPayee bool                         `golem:"graphql=alwaysForPayee"`
 }
 
+// SamePayeeArgs name a payee and the payee it is the same as.
 type SamePayeeArgs struct {
 	PayeeKey string `golem:"graphql=payeeKey"`
 	SameAs   string `golem:"graphql=sameAs"`
 }
 
+// NotSamePayeeArgs name the payee that must not be merged into another.
 type NotSamePayeeArgs struct {
 	PayeeKey string `golem:"graphql=payeeKey"`
 }
 
+// MarkRecurringArgs name the purchase to mark as recurring, its frequency and
+// optionally its pricing.
 type MarkRecurringArgs struct {
 	EventID   golem.UUID                         `golem:"graphql=eventId"`
 	Frequency RecurringFrequency                 `golem:"graphql=frequency"`
 	Pricing   golem.InputValue[RecurringPricing] `golem:"graphql=pricing"`
 }
 
+// DismissRecurringArgs name the recurring series to dismiss.
 type DismissRecurringArgs struct {
 	SeriesID golem.UUID `golem:"graphql=seriesId"`
 }
 
+// RestoreRecurringArgs name the recurring series to restore.
 type RestoreRecurringArgs struct {
 	SeriesID golem.UUID `golem:"graphql=seriesId"`
 }
 
+// RecurringSeriesFieldArgs is the (empty) argument set of the computed recurring series
+// fields.
 type RecurringSeriesFieldArgs struct{}
 
+// BankSessionFieldArgs is the (empty) argument set of the computed bank session fields.
 type BankSessionFieldArgs struct{}
 
+// AccountFieldArgs is the (empty) argument set of the computed account fields.
 type AccountFieldArgs struct{}
 
+// RecurringListArgs optionally restrict the recurring list to one series or one payee.
 type RecurringListArgs struct {
 	SeriesID golem.InputValue[golem.UUID] `golem:"graphql=seriesId"`
 	PayeeKey golem.InputValue[string]     `golem:"graphql=payeeKey"`
 }
 
+// RecurringPaymentsArgs name the series whose payments are listed.
 type RecurringPaymentsArgs struct {
 	SeriesID golem.UUID `golem:"graphql=seriesId"`
 }
 
+// RecurringSeriesOfEventArgs name the event whose recurring series is looked up.
 type RecurringSeriesOfEventArgs struct {
 	EventID golem.UUID `golem:"graphql=eventId"`
 }
 
+// AlertListArgs is the (empty) argument set of the alert list.
 type AlertListArgs struct{}
 
+// MarkAlertsReadArgs is the (empty) argument set of the markAlertsRead mutation.
 type MarkAlertsReadArgs struct{}
 
+// DismissAlertArgs name the alert to dismiss.
 type DismissAlertArgs struct {
 	AlertID golem.UUID `golem:"graphql=alertId"`
 }
 
+// NotificationPreferencesArgs is the (empty) argument set of the notificationPreferences
+// query.
 type NotificationPreferencesArgs struct{}
 
+// UpdateNotificationPreferencesArgs set whether price alert emails are sent.
 type UpdateNotificationPreferencesArgs struct {
 	PriceAlertEmails bool `golem:"graphql=priceAlertEmails"`
 }
 
+// NotificationPreferencesView is the caller's notification choices.
 type NotificationPreferencesView struct {
 	PriceAlertEmails bool `golem:"graphql=priceAlertEmails"`
 }
 
+// TransactionFeedArgs filter the transaction feed; all given filters apply together.
+// Account: events with a line on the account. Direction: debit or credit. From and To:
+// inclusive date range. Min and Max: amount range. Text: case-insensitive match on
+// the bank's names and remittance text and on payee names. Category: a category id,
+// or none for uncategorised. Payee: a payee key or name. Event: one event id.
 type TransactionFeedArgs struct {
 	Account   golem.InputValue[golem.UUID]    `golem:"graphql=account"`
 	Direction golem.InputValue[Direction]     `golem:"graphql=direction"`
@@ -550,6 +738,9 @@ type TransactionFeedArgs struct {
 	Event     golem.InputValue[golem.UUID]    `golem:"graphql=event"`
 }
 
+// DefineGraphQL registers nabu's GraphQL schema with golem: the output and input
+// types, then every mutation, query and live list with its row limits and the row
+// changes that invalidate it.
 func DefineGraphQL(graphql *golem.GraphQLSchema) {
 	golem.Output[CreatedInvite](graphql, "CreatedInvite")
 	golem.Output[CreatedApiKey](graphql, "CreatedApiKey")
@@ -911,6 +1102,10 @@ func DefineGraphQL(graphql *golem.GraphQLSchema) {
 	golem.Query(graphql, "descriptorSettings", ViewDescriptorSettings)
 }
 
+// DefineGraphQL adds the computed fields of a recurring series: logo, name and
+// category of its payee (loaded in batches), and nextExpected, standing, timing and
+// priceChangeRecent derived from the series' own last-seen date, frequency and price
+// change date.
 func (RecurringSeries) DefineGraphQL(graphql *golem.GraphQLModel[RecurringSeries]) {
 	golem.BatchedComputedField(graphql, "logo", golem.GraphQLOutput[*MerchantLogoRef](), RecurringSerieses.ID, LoadRecurringSeriesLogos, 100,
 		golem.Requires(RecurringSerieses.UserID, RecurringSerieses.PayeeKey, RecurringSerieses.Currency, RecurringSerieses.LastSeen, RecurringSerieses.Frequency))
@@ -928,6 +1123,8 @@ func (RecurringSeries) DefineGraphQL(graphql *golem.GraphQLModel[RecurringSeries
 		golem.Requires(RecurringSerieses.UserID, RecurringSerieses.PayeeKey, RecurringSerieses.Currency, RecurringSerieses.LastSeen, RecurringSerieses.Frequency))
 }
 
+// DefineGraphQL adds the computed name and logo of the recurring payee an alert is about,
+// loaded in batches from the alert's series.
 func (Alert) DefineGraphQL(graphql *golem.GraphQLModel[Alert]) {
 	golem.BatchedComputedField(graphql, "name", golem.GraphQLString().NonNull(), Alerts.ID, LoadAlertNames, 100,
 		golem.Requires(Alerts.SeriesID))
@@ -935,6 +1132,10 @@ func (Alert) DefineGraphQL(graphql *golem.GraphQLModel[Alert]) {
 		golem.Requires(Alerts.SeriesID))
 }
 
+// DefineGraphQL adds the computed fields of an event: payeeName, logo and payeeMerge
+// from the payee's identity, recurringOffer (whether it can be marked recurring),
+// shownDirection (the direction as seen from the viewed account), and accountName and
+// counterAccount for the accounts involved.
 func (Event) DefineGraphQL(graphql *golem.GraphQLModel[Event]) {
 	golem.BatchedComputedField(graphql, "payeeName", golem.GraphQLString().NonNull(), Events.ID, LoadEventPayeeNames, 100,
 		golem.Requires(Events.UserID, Events.PayeeKey, Events.FaceRecordID))
@@ -952,11 +1153,15 @@ func (Event) DefineGraphQL(graphql *golem.GraphQLModel[Event]) {
 		golem.Requires(Events.UserID, Events.CounterAccountID))
 }
 
+// DefineGraphQL adds the computed accountName of a ledger line's account.
 func (Record) DefineGraphQL(graphql *golem.GraphQLModel[Record]) {
 	golem.BatchedComputedField(graphql, "accountName", golem.GraphQLString().NonNull(), Records.ID, LoadRecordAccountNames, 100,
 		golem.Requires(Records.UserID, Records.AccountID))
 }
 
+// DefineGraphQL adds the computed fields of a bank session: its own state, whether it is
+// the current connection of its bank (isCurrent), the id of that current session, and
+// the bank-level state, validity and state-change times of the current connection.
 func (BankSession) DefineGraphQL(graphql *golem.GraphQLModel[BankSession]) {
 	golem.ComputedField(graphql, "state", golem.GraphQLEnum[ConnectionState]().NonNull(), BankSession{}.State,
 		golem.Requires(BankSessions.Status, BankSessions.ValidUntil))
@@ -972,6 +1177,9 @@ func (BankSession) DefineGraphQL(graphql *golem.GraphQLModel[BankSession]) {
 		golem.Requires(BankSessions.UserID, BankSessions.AspspName, BankSessions.AspspCountry, BankSessions.Status, BankSessions.ValidUntil))
 }
 
+// DefineGraphQL adds the computed fields of an account: displayName, ibanTail, the
+// recent balanceHistory, whether the balance is only a filler (balanceIsFiller) and a
+// short balanceTrace for sparklines.
 func (Account) DefineGraphQL(graphql *golem.GraphQLModel[Account]) {
 	golem.BatchedComputedField(graphql, "displayName", golem.GraphQLString().NonNull(), Accounts.ID, LoadAccountDisplayNames, 100,
 		golem.Requires(Accounts.UserID, Accounts.BankSessionID, Accounts.IBAN, Accounts.Currency, Accounts.AccountType))

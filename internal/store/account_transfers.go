@@ -8,14 +8,19 @@ import (
 	"github.com/eleven-am/nabu/internal/banking"
 )
 
+// EventShownDirectionArgs is the argument of the Event shownDirection field:
+// the account whose point of view the direction is shown from.
 type EventShownDirectionArgs struct {
 	Account golem.InputValue[golem.UUID] `golem:"graphql=account"`
 }
 
+// ShownDirection is the value of the Event shownDirection field: the direction
+// an event has when seen from the viewed account.
 type ShownDirection struct {
 	Direction Direction `golem:"graphql=direction"`
 }
 
+// moveRole says which side of a move between two accounts the viewed account is.
 type moveRole int
 
 const (
@@ -23,6 +28,8 @@ const (
 	movedCounter
 )
 
+// seen returns the direction as the viewed account sees it: unchanged for the
+// source side of a move, reversed for the counter side.
 func (role moveRole) seen(direction Direction) Direction {
 	if role == movedCounter {
 		return direction.opposite()
@@ -30,6 +37,9 @@ func (role moveRole) seen(direction Direction) Direction {
 	return direction
 }
 
+// moveRoleOf returns which side of the event the account is on and whether it is
+// on either side. The second result is false when the event does not touch the
+// account.
 func moveRoleOf(row golem.Row[Event], account golem.UUID) (moveRole, bool) {
 	if own, _ := golem.Value(row, Events.AccountID).Get(); own == account {
 		return movedFrom, true
@@ -40,12 +50,18 @@ func moveRoleOf(row golem.Row[Event], account golem.UUID) (moveRole, bool) {
 	return movedFrom, false
 }
 
+// moveSide is one way a move can touch an account, with the events it selects, the
+// amount to total, and the role the account plays there.
 type moveSide struct {
 	of    golem.Predicate[Event]
 	total golem.Measure[Event, golem.ExactDecimal]
 	role  moveRole
 }
 
+// moveSidesOf lists the three ways a move touches an account in a currency: as
+// the source in that currency, as the counter side whose counter currency matches,
+// and as the counter side of a move that carries no counter currency and so uses
+// the event currency.
 func moveSidesOf(account golem.UUID, currency string) []moveSide {
 	countered := Events.CounterAccountID.Eq(account)
 	return []moveSide{
@@ -55,6 +71,11 @@ func moveSidesOf(account golem.UUID, currency string) []moveSide {
 	}
 }
 
+// ShownDirection resolves the Event shownDirection field. A non-move event shows
+// its own direction. A move shows the direction from the viewed account's side,
+// reversed for the counter side. It returns nil when no account is viewed or the
+// move does not touch it, and errIncompleteRow when the kind or direction was not
+// selected.
 func (Event) ShownDirection(_ context.Context, row golem.Row[Event], args EventShownDirectionArgs) (*ShownDirection, error) {
 	kind, hasKind := golem.Value(row, Events.Kind).Get()
 	direction, hasDirection := golem.Value(row, Events.Direction).Get()
@@ -75,6 +96,10 @@ func (Event) ShownDirection(_ context.Context, row golem.Row[Event], args EventS
 	return &ShownDirection{Direction: role.seen(direction)}, nil
 }
 
+// accountTransferSums totals the booked moves of an account in a currency and
+// date range, grouped as args describes, in the direction the account sees them.
+// Moves counted on the source and counter sides are merged into one list of
+// sums marked as transfers.
 func accountTransferSums(ctx context.Context, caller *Caller[Principal], account golem.UUID, args FlowTotalsArgs) ([]flowSum, error) {
 	shape := flowShape{operation: flowTotalsOperation, by: args.By, groups: maxFlowGroups}
 	moved := golem.And(bookedMoves(), eventsOfAccount(account), Events.Date.GTE(args.From), Events.Date.LTE(args.To))
@@ -91,6 +116,8 @@ func accountTransferSums(ctx context.Context, caller *Caller[Principal], account
 	return mergedFlowSums(sums)
 }
 
+// transferSums returns the flow sums of the matching events, each marked as a
+// transfer and given the shown direction.
 func transferSums(ctx context.Context, caller *Caller[Principal], where golem.Predicate[Event], shape flowShape, total golem.Measure[Event, golem.ExactDecimal], direction Direction) ([]flowSum, error) {
 	sums, err := flowSums(ctx, caller, where, shape, total, direction)
 	for i := range sums {
@@ -99,6 +126,9 @@ func transferSums(ctx context.Context, caller *Caller[Principal], where golem.Pr
 	return sums, err
 }
 
+// mergedFlowSums combines sums that share a group key and direction by adding
+// their amounts and counts, marks each result as a transfer and sorts them. It
+// returns the error of the amount addition.
 func mergedFlowSums(sums []flowSum) ([]flowSum, error) {
 	type slot struct {
 		key       flowKey

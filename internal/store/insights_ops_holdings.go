@@ -57,6 +57,11 @@ type holdingAccumulator struct {
 	oldest   *golem.Date
 }
 
+// Holdings returns what the calling user holds per currency: the sum of the current
+// balance of each account in a usable currency, the number of accounts, the number of
+// accounts without a usable balance, and the oldest balance date. Accounts whose balances
+// are only fillers count as without a balance. Currencies are ordered by the size of their
+// total, empty totals last, then by code. It only reads, through the Principal caller.
 func Holdings(ctx context.Context, caller *Caller[Principal], _ HoldingsArgs) ([]CurrencyHolding, error) {
 	accounts, err := ownAccounts(ctx, caller)
 	if err != nil {
@@ -192,6 +197,9 @@ func ownAccountOf(row golem.Row[Account]) (ownAccount, error) {
 	return ownAccount{id: id, bankSessionID: sessionID, accountType: accountType, currency: currency, updatedAt: updatedAt, row: row}, nil
 }
 
+// FillerOnlyAccounts tells, for each account in accountCurrencies (account ID to its
+// currency), whether all of the account's stored balances in that currency are filler
+// values rather than real ones. It only reads, through the Principal caller.
 func FillerOnlyAccounts(ctx context.Context, caller *Caller[Principal], accountCurrencies map[golem.UUID]string) (map[golem.UUID]bool, error) {
 	accounts := make([]balanceAccount, 0, len(accountCurrencies))
 	accountIDs := make([]golem.UUID, 0, len(accountCurrencies))
@@ -363,10 +371,14 @@ func candidatesOf(byID map[golem.UUID]balanceValue) []banking.BalanceCandidate {
 	return candidates
 }
 
+// WatchOwnHoldingAccounts is the live-query scope for Holdings' accounts: all of the
+// actor's accounts. It never fails.
 func WatchOwnHoldingAccounts(_ context.Context, actor Actor, _ HoldingsArgs) (golem.Predicate[Account], error) {
 	return Accounts.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnHoldingBalances is the live-query scope for Holdings' balances: all of the
+// actor's balances. It never fails.
 func WatchOwnHoldingBalances(_ context.Context, actor Actor, _ HoldingsArgs) (golem.Predicate[Balance], error) {
 	return Balances.UserID.Eq(actor.UserID), nil
 }

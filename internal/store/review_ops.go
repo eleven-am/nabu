@@ -43,6 +43,11 @@ func mostPaidFirst(operation string) sliceKeyset[payeeRank, payeeRank] {
 	return sliceKeyset[payeeRank, payeeRank]{operation: operation, keyOf: func(rank payeeRank) payeeRank { return rank }, compare: comparePayeeRanks}
 }
 
+// UncategorisedPayees pages through the calling user's payees that have counted purchases
+// without a category, most paid first (payee key as tie-break, purchases without a payee
+// last as "Other payments"), using keyset paging over request. Each entry carries its
+// payment count, per-currency totals, last booked date, name and logo. It only reads,
+// through the Principal caller, and returns ErrSystemNotBound when no system is bound.
 func UncategorisedPayees(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[UncategorisedPayeesArgs]) (golem.PageBatch[UncategorisedPayee], error) {
 	var failed golem.PageBatch[UncategorisedPayee]
 	ranks, err := uncategorisedRanks(ctx, caller)
@@ -233,6 +238,9 @@ func payeeLooksByKey(ctx context.Context, userID golem.UUID, payeeKeys []string)
 	return looks, nil
 }
 
+// EventsToCheck pages through the calling user's events that are in doubt (any doubt other
+// than none) in transaction feed order, using keyset paging over request. It only reads,
+// through the Principal caller.
 func EventsToCheck(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[EventsToCheckArgs]) (golem.PageBatch[golem.Row[Event]], error) {
 	rows, next, err := TransactionFeedPage(ctx, caller, Events.Doubt.Ne(DoubtNone), request.State(), int(request.Take()))
 	if err != nil {
@@ -241,6 +249,11 @@ func EventsToCheck(ctx context.Context, caller *Caller[Principal], request golem
 	return golem.PageItems(rows, uint32(len(rows)), next), nil
 }
 
+// SimilarPayees pages through the payees similar to request's PayeeKey, most paid first.
+// Similar payees share the source payee's lookup name and have no category filed. When
+// CategoryID is given, payees whose payments are mostly already in that category are left
+// out. An invalid payee key is refused. It only reads, through the Principal caller, and
+// returns ErrSystemNotBound when no system is bound.
 func SimilarPayees(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[SimilarPayeesArgs]) (golem.PageBatch[SimilarPayee], error) {
 	var failed golem.PageBatch[SimilarPayee]
 	args := request.Arguments()
@@ -443,70 +456,104 @@ func categoryRefs(ctx context.Context, caller *Caller[Principal]) (map[golem.UUI
 	return refs, nil
 }
 
+// WatchOwnReviewEvents is the live-query scope for the events behind UncategorisedPayees: all of the
+// actor's events. It never fails.
 func WatchOwnReviewEvents(_ context.Context, actor Actor, _ UncategorisedPayeesArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnReviewPayeeIdentities is the live-query scope for the payee identities behind UncategorisedPayees: all of the
+// actor's payee identities. It never fails.
 func WatchOwnReviewPayeeIdentities(_ context.Context, actor Actor, _ UncategorisedPayeesArgs) (golem.Predicate[PayeeIdentity], error) {
 	return PayeeIdentities.UserID.Eq(actor.UserID), nil
 }
 
+// WatchReviewLogoImages is the live-query scope for the logo images behind UncategorisedPayees: every logo image,
+// since images are shared between users. It never fails.
 func WatchReviewLogoImages(context.Context, Actor, UncategorisedPayeesArgs) (golem.Predicate[LogoImage], error) {
 	return golem.All[LogoImage](), nil
 }
 
+// WatchOwnEventsToCheck is the live-query scope for the events behind EventsToCheck: all of the
+// actor's events. It never fails.
 func WatchOwnEventsToCheck(_ context.Context, actor Actor, _ EventsToCheckArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnRecordsToCheck is the live-query scope for the records behind EventsToCheck: all of the
+// actor's records. It never fails.
 func WatchOwnRecordsToCheck(_ context.Context, actor Actor, _ EventsToCheckArgs) (golem.Predicate[Record], error) {
 	return Records.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnCategoriesToCheck is the live-query scope for the categories behind EventsToCheck: all of the
+// actor's categories. It never fails.
 func WatchOwnCategoriesToCheck(_ context.Context, actor Actor, _ EventsToCheckArgs) (golem.Predicate[Category], error) {
 	return Categories.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnPayeeRulesToCheck is the live-query scope for the payee rules behind EventsToCheck: all of the
+// actor's payee rules. It never fails.
 func WatchOwnPayeeRulesToCheck(_ context.Context, actor Actor, _ EventsToCheckArgs) (golem.Predicate[PayeeRule], error) {
 	return PayeeRules.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnSeriesToCheck is the live-query scope for the recurring series behind EventsToCheck: all of the
+// actor's recurring series. It never fails.
 func WatchOwnSeriesToCheck(_ context.Context, actor Actor, _ EventsToCheckArgs) (golem.Predicate[RecurringSeries], error) {
 	return RecurringSerieses.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnPayeeIdentitiesToCheck is the live-query scope for the payee identities behind EventsToCheck: all of the
+// actor's payee identities. It never fails.
 func WatchOwnPayeeIdentitiesToCheck(_ context.Context, actor Actor, _ EventsToCheckArgs) (golem.Predicate[PayeeIdentity], error) {
 	return PayeeIdentities.UserID.Eq(actor.UserID), nil
 }
 
+// WatchLogoImagesToCheck is the live-query scope for the logo images behind EventsToCheck: every logo image,
+// since images are shared between users. It never fails.
 func WatchLogoImagesToCheck(context.Context, Actor, EventsToCheckArgs) (golem.Predicate[LogoImage], error) {
 	return golem.All[LogoImage](), nil
 }
 
+// WatchOwnAccountsToCheck is the live-query scope for the accounts behind EventsToCheck: all of the
+// actor's accounts. It never fails.
 func WatchOwnAccountsToCheck(_ context.Context, actor Actor, _ EventsToCheckArgs) (golem.Predicate[Account], error) {
 	return Accounts.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnBankSessionsToCheck is the live-query scope for the bank sessions behind EventsToCheck: all of the
+// actor's bank sessions. It never fails.
 func WatchOwnBankSessionsToCheck(_ context.Context, actor Actor, _ EventsToCheckArgs) (golem.Predicate[BankSession], error) {
 	return BankSessions.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnSimilarEvents is the live-query scope for the events behind SimilarPayees: all of the
+// actor's events. It never fails.
 func WatchOwnSimilarEvents(_ context.Context, actor Actor, _ SimilarPayeesArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnSimilarRules is the live-query scope for the payee rules behind SimilarPayees: all of the
+// actor's payee rules. It never fails.
 func WatchOwnSimilarRules(_ context.Context, actor Actor, _ SimilarPayeesArgs) (golem.Predicate[PayeeRule], error) {
 	return PayeeRules.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnSimilarCategories is the live-query scope for the categories behind SimilarPayees: all of the
+// actor's categories. It never fails.
 func WatchOwnSimilarCategories(_ context.Context, actor Actor, _ SimilarPayeesArgs) (golem.Predicate[Category], error) {
 	return Categories.UserID.Eq(actor.UserID), nil
 }
 
+// WatchOwnSimilarPayeeIdentities is the live-query scope for the payee identities behind SimilarPayees: all of the
+// actor's payee identities. It never fails.
 func WatchOwnSimilarPayeeIdentities(_ context.Context, actor Actor, _ SimilarPayeesArgs) (golem.Predicate[PayeeIdentity], error) {
 	return PayeeIdentities.UserID.Eq(actor.UserID), nil
 }
 
+// WatchSimilarLogoImages is the live-query scope for the logo images behind SimilarPayees: every logo image,
+// since images are shared between users. It never fails.
 func WatchSimilarLogoImages(context.Context, Actor, SimilarPayeesArgs) (golem.Predicate[LogoImage], error) {
 	return golem.All[LogoImage](), nil
 }
