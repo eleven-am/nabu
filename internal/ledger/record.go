@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// Direction says whether a record takes money out or puts it in.
 type Direction string
 
 var (
@@ -17,30 +18,43 @@ var (
 )
 
 const (
-	Debit  Direction = "DBIT"
+	// Debit is money leaving the account.
+	Debit Direction = "DBIT"
+	// Credit is money entering the account.
 	Credit Direction = "CRDT"
 )
 
+// RecordStatus is where a record stands with the bank.
 type RecordStatus string
 
 const (
-	Booked    RecordStatus = "booked"
-	Pending   RecordStatus = "pending"
+	// Booked is a record the bank has settled.
+	Booked RecordStatus = "booked"
+	// Pending is a record the bank has announced but not settled.
+	Pending RecordStatus = "pending"
+	// Cancelled is a record the bank withdrew.
 	Cancelled RecordStatus = "cancelled"
 )
 
+// AccountType is the kind of account, using the bank's ISO codes.
 type AccountType string
 
 const (
+	// CurrentAccount is an everyday account.
 	CurrentAccount AccountType = "CACC"
-	CardAccount    AccountType = "CARD"
+	// CardAccount is a card account.
+	CardAccount AccountType = "CARD"
+	// SavingsAccount is a savings account.
 	SavingsAccount AccountType = "SVGS"
 )
 
+// Amount is a money value in thousandths of a currency unit.
 type Amount int64
 
+// AmountScale is the number of decimals an Amount holds.
 const AmountScale = 3
 
+// ParseAmount reads a decimal such as "12.5". It fails when the text is not a decimal or has more than AmountScale decimals.
 func ParseAmount(text string) (Amount, error) {
 	whole, fraction, _ := strings.Cut(strings.TrimSpace(text), ".")
 	if len(fraction) > AmountScale {
@@ -53,11 +67,13 @@ func ParseAmount(text string) (Amount, error) {
 	return Amount(units), nil
 }
 
+// BankCode is the code and sub-code a bank attaches to a record.
 type BankCode struct {
 	Code    string
 	SubCode string
 }
 
+// Record is one line reported by a bank.
 type Record struct {
 	ID                   string
 	AccountID            string
@@ -82,6 +98,7 @@ type Record struct {
 	InstructedCurrency   string
 }
 
+// Account is a bank account the user holds. Accounts with one ConnectionID come from one bank connection.
 type Account struct {
 	ID           string
 	ConnectionID string
@@ -93,17 +110,25 @@ type Account struct {
 	Name         string
 }
 
+// CorrectionKind is what a user correction says about a record.
 type CorrectionKind string
 
 const (
+	// CorrectTogether ties the record to OtherRecordID as one event.
 	CorrectTogether CorrectionKind = "together"
-	CorrectApart    CorrectionKind = "apart"
-	CorrectMove     CorrectionKind = "move"
-	CorrectNotMove  CorrectionKind = "notMove"
-	CorrectRefund   CorrectionKind = "refund"
-	CorrectIncome   CorrectionKind = "income"
+	// CorrectApart keeps the record out of every automatic grouping.
+	CorrectApart CorrectionKind = "apart"
+	// CorrectMove says the record is a move, optionally naming the other account.
+	CorrectMove CorrectionKind = "move"
+	// CorrectNotMove says the record is not a move.
+	CorrectNotMove CorrectionKind = "notMove"
+	// CorrectRefund says the record is a refund.
+	CorrectRefund CorrectionKind = "refund"
+	// CorrectIncome says the record is income.
+	CorrectIncome CorrectionKind = "income"
 )
 
+// Correction is a user decision about one record.
 type Correction struct {
 	RecordID      string
 	Kind          CorrectionKind
@@ -111,6 +136,7 @@ type Correction struct {
 	AccountID     string
 }
 
+// PayeeRule is a user decision about a payee key: that it is the same payee as another, or that it is one of the user's own accounts.
 type PayeeRule struct {
 	PayeeKey   string
 	SameAs     string
@@ -118,6 +144,7 @@ type PayeeRule struct {
 	AccountID  string
 }
 
+// Ledger is everything Group needs: the records, the accounts they belong to, and the user's decisions.
 type Ledger struct {
 	Records       []Record
 	Accounts      []Account
@@ -145,6 +172,7 @@ func (record Record) counterpartyAccounts() []string {
 	return []string{normalizedIBAN(record.CreditorIBAN), strings.TrimSpace(record.CreditorAccountOther)}
 }
 
+// CounterpartyIBAN returns the other party's IBAN, or empty when the record has none that is well formed.
 func (record Record) CounterpartyIBAN() string {
 	if iban := record.counterpartyAccounts()[0]; ibanShape.MatchString(iban) {
 		return iban

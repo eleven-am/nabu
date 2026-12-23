@@ -20,6 +20,10 @@ const (
 	traceAddressKey = "ip="
 )
 
+// DNS returns a Lookup that asks the DNS server at resolverAddress (host:port) for the
+// IPv4 addresses of name and answers with the first public one. The lookup fails when
+// the resolver cannot be reached or answers no public address. Each call is bounded by
+// a five-second timeout.
 func DNS(resolverAddress, name string) Lookup {
 	resolver := &net.Resolver{
 		PreferGo: true,
@@ -44,6 +48,10 @@ func DNS(resolverAddress, name string) Lookup {
 	}
 }
 
+// Trace returns a Lookup that fetches url with client and reads the "ip=" line of the
+// response body, the format of a Cloudflare trace endpoint. The lookup fails when the
+// request fails, the status is not 200 OK, or the body holds no public address. Each
+// call is bounded by a five-second timeout.
 func Trace(client *http.Client, url string) Lookup {
 	return func(ctx context.Context) (netip.Addr, error) {
 		ctx, cancel := context.WithTimeout(ctx, lookupTimeout)

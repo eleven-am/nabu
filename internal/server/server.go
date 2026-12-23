@@ -61,6 +61,8 @@ type process struct {
 	handler  http.Handler
 	healthy  atomic.Bool
 
+	shutdownBudget time.Duration
+
 	networkAddress *publicaddress.Watcher
 }
 
@@ -72,12 +74,18 @@ func Listen(port int) (net.Listener, error) {
 	return listener, nil
 }
 
-func Run(ctx context.Context, cfg config.Config, log *slog.Logger, bundle fs.FS, listener net.Listener) error {
+// Build identifies the release a process was built from.
+type Build struct {
+	Version string
+	Commit  string
+}
+
+func Run(ctx context.Context, cfg config.Config, build Build, log *slog.Logger, bundle fs.FS, listener net.Listener) error {
 	p, err := open(ctx, cfg, log, bundle)
 	if err != nil {
 		return errors.Join(err, listener.Close())
 	}
-	return errors.Join(p.serve(ctx, listener), p.close())
+	return errors.Join(p.serve(ctx, listener, build), p.close())
 }
 
 func open(ctx context.Context, cfg config.Config, log *slog.Logger, bundle fs.FS) (_ *process, err error) {
@@ -108,7 +116,7 @@ func openStore(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *pro
 	if err := applyMigrations(ctx, log, cfg.GolemBin, cfg.DatabasePath, cfg.SQLiteProfile); err != nil {
 		return nil, err
 	}
-	p := &process{cfg: cfg, log: log, networkAddress: networkAddressOf(cfg, log)}
+	p := &process{cfg: cfg, log: log, shutdownBudget: httpShutdownTimeout, networkAddress: networkAddressOf(cfg, log)}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, p.close())
@@ -241,7 +249,7 @@ func oauthRoutes(authorization *oauth.Server) []httpapi.Route {
 	return converted
 }
 
-func (p *process) serve(ctx context.Context, listener net.Listener) error {
+func (p *process) serve(ctx context.Context, listener net.Listener, build Build) error {
 	httpServer := &http.Server{
 		Handler:           p.handler,
 		ReadHeaderTimeout: httpReadHeaderTimeout,
@@ -264,7 +272,7 @@ func (p *process) serve(ctx context.Context, listener net.Listener) error {
 		<-groupCtx.Done()
 		return p.shutdown(httpServer, stopWorker)
 	})
-	p.log.InfoContext(ctx, "nabu serving", "address", listener.Addr().String())
+	p.log.InfoContext(ctx, "nabu serving", "address", listener.Addr().String(), "version", build.Version, "commit", build.Commit)
 	return group.Wait()
 }
 
@@ -282,11 +290,25 @@ func serveHTTP(httpServer *http.Server, listener net.Listener) error {
 }
 
 func (p *process) shutdown(httpServer *http.Server, stopWorker context.CancelFunc) error {
-	ctx, cancel := context.WithTimeout(context.Background(), httpShutdownTimeout)
+	defer stopWorker()
+	return errors.Join(p.drainHTTP(httpServer), p.shutdownGraphQL())
+}
+
+func (p *process) drainHTTP(httpServer *http.Server) error {
+	ctx, cancel := context.WithTimeout(context.Background(), p.shutdownBudget)
 	defer cancel()
-	err := errors.Join(httpServer.Shutdown(ctx), p.graphql.Shutdown(ctx))
-	stopWorker()
-	return err
+	err := httpServer.Shutdown(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	p.log.Warn("http requests still running after the shutdown budget; closing their connections", "budget", p.shutdownBudget)
+	return httpServer.Close()
+}
+
+func (p *process) shutdownGraphQL() error {
+	ctx, cancel := context.WithTimeout(context.Background(), p.shutdownBudget)
+	defer cancel()
+	return p.graphql.Shutdown(ctx)
 }
 
 func (p *process) close() error {

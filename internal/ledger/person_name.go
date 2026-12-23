@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 )
 
+// PersonName is the sorted set of lower-case words of a person's name, without titles.
 type PersonName []string
 
 var (
@@ -16,12 +17,14 @@ var (
 
 const minHolderNameWords = 2
 
+// PersonNameOf reads text as a person's name.
 func PersonNameOf(text string) PersonName {
 	words := slices.DeleteFunc(wordsOf(text), func(word string) bool { return slices.Contains(nameTitles, word) })
 	slices.Sort(words)
 	return slices.Compact(words)
 }
 
+// HolderCandidateOf returns the account holder's name found in an account's name, or nil when fewer than two name words remain.
 func HolderCandidateOf(accountName string) PersonName {
 	name := slices.DeleteFunc(PersonNameOf(accountName), func(word string) bool {
 		return utf8.RuneCountInString(word) == 1 || slices.Contains(accountProductWords, word)
@@ -32,14 +35,17 @@ func HolderCandidateOf(accountName string) PersonName {
 	return name
 }
 
+// Equal reports whether both names have the same words.
 func (name PersonName) Equal(other PersonName) bool {
 	return slices.Equal(name, other)
 }
 
+// Within reports whether every word of name is in other.
 func (name PersonName) Within(other PersonName) bool {
 	return containsEvery(other, name)
 }
 
+// CardProductOf returns the card product named by an account name, without the holder's title and name or a leading card word.
 func CardProductOf(accountName string) string {
 	words := strings.Fields(accountName)
 	for i := len(words) - 2; i >= 0; i-- {
