@@ -15,8 +15,12 @@ import (
 
 const logoQuality = 90
 
+// logoPrints caches payee logos converted for printing, keyed by the stored image
+// bytes, so a logo that appears on many entries is converted once.
 type logoPrints map[string][]byte
 
+// of returns the printable JPEG of logo, or nil when there is no logo or its image
+// cannot be decoded.
 func (prints logoPrints) of(logo *store.LogoContent) []byte {
 	if logo == nil {
 		return nil
@@ -30,6 +34,9 @@ func (prints logoPrints) of(logo *store.LogoContent) []byte {
 	return printed
 }
 
+// jpegOnWhite converts a stored GIF, JPEG, PNG or WebP image to a JPEG with any
+// transparency flattened onto white. It returns nil when the image cannot be decoded
+// or encoded.
 func jpegOnWhite(stored []byte) []byte {
 	decoded, _, err := image.Decode(bytes.NewReader(stored))
 	if err != nil {

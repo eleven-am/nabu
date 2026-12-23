@@ -21,12 +21,16 @@ import (
 
 const crlf = "\r\n"
 
+// Image is an inline image of a received Message.
 type Image struct {
 	ContentID   string
 	ContentType string
 	Data        []byte
 }
 
+// Message is a mail the server accepted, parsed into its envelope sender and
+// recipients, subject, plain-text and HTML bodies, inline images, and the content
+// types of its parts.
 type Message struct {
 	From         string
 	To           []string
@@ -37,21 +41,26 @@ type Message struct {
 	ContentTypes []string
 }
 
+// Credentials are the username and password a server built with RequireAuth accepts.
 type Credentials struct {
 	Username string
 	Password string
 }
 
+// Option configures the Server built by New.
 type Option func(*Server)
 
+// RequireAuth makes the server advertise AUTH PLAIN and accept only credentials.
 func RequireAuth(credentials Credentials) Option {
 	return func(s *Server) { s.credentials = &credentials }
 }
 
+// OnConnect calls hook at the start of every client connection.
 func OnConnect(hook func()) Option {
 	return func(s *Server) { s.onConnect = hook }
 }
 
+// RejectRecipients makes the server answer every recipient with code and text, so no message is accepted.
 func RejectRecipients(code int, text string) Option {
 	return func(s *Server) { s.rejection = &reply{code: code, text: text} }
 }
@@ -61,6 +70,7 @@ type reply struct {
 	text string
 }
 
+// Server is a running fake SMTP server. It is safe for concurrent use.
 type Server struct {
 	listener    net.Listener
 	credentials *Credentials
@@ -72,6 +82,8 @@ type Server struct {
 	attempts int
 }
 
+// New starts a Server on a free loopback port, configured by options. It stops when
+// the test t finishes, and fails t when it cannot listen.
 func New(t *testing.T, options ...Option) *Server {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -87,23 +99,27 @@ func New(t *testing.T, options ...Option) *Server {
 	return server
 }
 
+// Host returns the address the server listens on.
 func (s *Server) Host() string {
 	host, _, _ := net.SplitHostPort(s.listener.Addr().String())
 	return host
 }
 
+// Port returns the port the server listens on.
 func (s *Server) Port() int {
 	_, port, _ := net.SplitHostPort(s.listener.Addr().String())
 	number, _ := strconv.Atoi(port)
 	return number
 }
 
+// Messages returns a copy of the messages accepted so far, in arrival order.
 func (s *Server) Messages() []Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Message(nil), s.messages...)
 }
 
+// Attempts returns how many recipients clients have tried to add, accepted or not.
 func (s *Server) Attempts() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

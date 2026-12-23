@@ -1,5 +1,6 @@
 package categories
 
+// BuiltinCategory is one entry of the built-in catalogue: a stable key, a display name, and the named colour the app draws it in.
 type BuiltinCategory struct {
 	Key   string
 	Name  string
@@ -29,12 +30,15 @@ var builtinCategories = [...]BuiltinCategory{
 	{Key: "loans", Name: "Loans", Color: "cobalt"},
 }
 
+// Categories returns the built-in catalogue. The slice is a copy that callers may modify.
 func Categories() []BuiltinCategory {
 	categories := make([]BuiltinCategory, len(builtinCategories))
 	copy(categories, builtinCategories[:])
 	return categories
 }
 
+// IncomeKey, TransfersKey, FeesKey, PeopleKey and LoansKey are the keys of the built-in
+// categories that rules assign by name.
 const (
 	IncomeKey    = "income"
 	TransfersKey = "transfers"
@@ -43,9 +47,15 @@ const (
 	LoansKey     = "loans"
 )
 
+// Reason names the rule that produced a Decision.
 type Reason string
 
 const (
+	// The Reasons a Decision can carry: a choice made on the payment (ReasonManual), the
+	// person's category for the payee (ReasonMerchantHistory), the bank's wording
+	// (ReasonBankWording), a transfer to a person (ReasonPerson), the merchant lookup's
+	// category (ReasonDescriptorCategory), a card merchant code (ReasonCardCategory), an
+	// income event (ReasonIncome), and no rule (ReasonNone).
 	ReasonManual             Reason = "manual"
 	ReasonMerchantHistory    Reason = "merchant_history"
 	ReasonBankWording        Reason = "bank_wording"
@@ -56,6 +66,7 @@ const (
 	ReasonNone               Reason = "none"
 )
 
+// Match is a built-in category found by a rule, with the Reason it was chosen.
 type Match struct {
 	Key    string
 	Reason Reason

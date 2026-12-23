@@ -6,6 +6,7 @@ import (
 	"github.com/eleven-am/nabu/internal/banking"
 )
 
+// descriptorCategoryKeys maps the merchant lookup's categories to built-in category keys.
 var descriptorCategoryKeys = map[string]string{
 	"food_and_dining":             "dining",
 	"groceries":                   "groceries",
@@ -31,6 +32,8 @@ var descriptorCategoryKeys = map[string]string{
 	"transfers":                   TransfersKey,
 }
 
+// descriptorSubcategoryKeys maps the merchant lookup's subcategories to built-in category keys. A
+// subcategory listed here overrides its category, and an empty key leaves the payment uncategorised.
 var descriptorSubcategoryKeys = map[string]string{
 	"bakeries_and_desserts": "groceries",
 	"courier_and_shipping":  "",
@@ -48,6 +51,8 @@ var descriptorSubcategoryKeys = map[string]string{
 	"atm_withdrawals":       "cash",
 }
 
+// descriptorCategoryKey returns the built-in category key for a lookup category and subcategory. The
+// subcategory is consulted first. It reports false when nothing maps.
 func descriptorCategoryKey(category, subcategory string) (string, bool) {
 	if key, listed := descriptorSubcategoryKeys[subcategory]; listed {
 		return key, key != ""
@@ -61,6 +66,8 @@ type merchantCategoryRange struct {
 	key      string
 }
 
+// merchantCategoryRanges maps ranges of card merchant category codes to built-in category keys. Where
+// ranges overlap, the narrowest wins.
 var merchantCategoryRanges = [...]merchantCategoryRange{
 	{3000, 3299, "travel"}, {3351, 3500, "travel"}, {3501, 3999, "travel"}, {4411, 4411, "travel"}, {4511, 4511, "travel"}, {4582, 4582, "travel"},
 	{4722, 4723, "travel"}, {5309, 5309, "travel"}, {7011, 7012, "travel"}, {7512, 7512, "travel"},
@@ -95,6 +102,8 @@ var merchantCategoryRanges = [...]merchantCategoryRange{
 	{4829, 4829, "transfers"}, {6051, 6051, "transfers"}, {6538, 6538, "transfers"}, {6540, 6540, "transfers"},
 }
 
+// merchantCategoryKey returns the built-in category key for a four-digit card merchant category code.
+// It reports false when the code is malformed or no range covers it.
 func merchantCategoryKey(code string) (string, bool) {
 	code = banking.NormalizeMerchantCategoryCode(code)
 	if code == "" {

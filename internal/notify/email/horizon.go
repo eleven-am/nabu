@@ -26,6 +26,8 @@ type headerCache struct {
 
 var headers = map[horizon.Variant]*headerCache{horizon.Calm: {}, horizon.Rising: {}}
 
+// headerPNG returns the header image for variant as PNG bytes. Each variant is drawn
+// once and the result reused.
 func headerPNG(variant horizon.Variant) ([]byte, error) {
 	cache := headers[variant]
 	cache.once.Do(func() { cache.bytes, cache.err = renderHeader(variant) })
