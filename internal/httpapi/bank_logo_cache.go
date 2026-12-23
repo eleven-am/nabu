@@ -6,17 +6,22 @@ import (
 	"time"
 )
 
+// bankLogoKey identifies a bank's logo by country and lower-cased bank name.
 type bankLogoKey struct {
 	country string
 	name    string
 }
 
+// cachedBankLogo is a cached image with the time until which it is fresh.
 type cachedBankLogo struct {
 	key        bankLogoKey
 	image      servedImage
 	freshUntil time.Time
 }
 
+// bankLogoCache is an in-memory cache of bank logos bounded by total image
+// bytes. When full it discards the least recently used logos; entries also expire
+// after a fixed lifetime. It is safe for concurrent use.
 type bankLogoCache struct {
 	capacityBytes int
 	lifetime      time.Duration
@@ -27,6 +32,7 @@ type bankLogoCache struct {
 	entries   map[bankLogoKey]*list.Element
 }
 
+// newBankLogoCache returns a cache holding at most capacityBytes of images, each fresh for lifetime.
 func newBankLogoCache(capacityBytes int, lifetime time.Duration) *bankLogoCache {
 	return &bankLogoCache{
 		capacityBytes: capacityBytes,
@@ -36,6 +42,8 @@ func newBankLogoCache(capacityBytes int, lifetime time.Duration) *bankLogoCache 
 	}
 }
 
+// get returns the cached logo if present and still fresh at now, marking it most
+// recently used; an expired entry is removed.
 func (c *bankLogoCache) get(key bankLogoKey, now time.Time) (servedImage, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -52,6 +60,8 @@ func (c *bankLogoCache) get(key bankLogoKey, now time.Time) (servedImage, bool) 
 	return cached.image, true
 }
 
+// put stores a logo, replacing any entry for the key and evicting the least
+// recently used logos to make room. An image larger than the whole cache is not stored.
 func (c *bankLogoCache) put(key bankLogoKey, image servedImage, now time.Time) {
 	size := len(image.bytes)
 	if size > c.capacityBytes {
@@ -69,6 +79,7 @@ func (c *bankLogoCache) put(key bankLogoKey, image servedImage, now time.Time) {
 	c.usedBytes += size
 }
 
+// remove deletes an entry and releases its bytes; the caller holds the lock.
 func (c *bankLogoCache) remove(element *list.Element) {
 	cached := c.recency.Remove(element).(cachedBankLogo)
 	delete(c.entries, cached.key)

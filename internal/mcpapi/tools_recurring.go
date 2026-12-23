@@ -9,10 +9,14 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
+// maxRecurringSeries caps how many recurring charges one listing returns.
 const maxRecurringSeries = 500
 
+// errSeriesWithoutID reports a mutation result that lacks the series id.
 var errSeriesWithoutID = errors.New("recurring series result does not carry its id")
 
+// recurringChargeView is a recurring charge: its payee, frequency, current price,
+// last and next expected dates, and standing (due, late or ended).
 type recurringChargeView struct {
 	ID           string `json:"id"`
 	PayeeKey     string `json:"payee_key"`
@@ -28,6 +32,7 @@ type recurringChargeView struct {
 	Status       string `json:"status"`
 }
 
+// recurringChargesInput selects active (default) or dismissed charges.
 type recurringChargesInput struct {
 	Status string `json:"status,omitempty" jsonschema:"active (the default) or dismissed; list dismissed charges to find the id restore_recurring needs"`
 }
@@ -36,12 +41,14 @@ type recurringChargesOutput struct {
 	Charges []recurringChargeView `json:"charges"`
 }
 
+// markRecurringInput names a purchase transaction and the frequency, and optionally the pricing, of its recurring charge.
 type markRecurringInput struct {
 	EventID   string `json:"event_id" jsonschema:"the event_id of a purchase transaction, from list_transactions"`
 	Frequency string `json:"frequency" jsonschema:"monthly, quarterly or yearly"`
 	Pricing   string `json:"pricing,omitempty" jsonschema:"fixed or varying; omit to infer it from the payments"`
 }
 
+// seriesInput identifies a recurring charge by id.
 type seriesInput struct {
 	ID string `json:"id" jsonschema:"id of the recurring charge, from recurring_charges"`
 }
@@ -50,6 +57,8 @@ type recurringChargeOutput struct {
 	Charge recurringChargeView `json:"charge"`
 }
 
+// addRecurringTools registers recurring_charges (read-only) and the write tools
+// mark_recurring, dismiss_recurring and restore_recurring.
 func (s *server) addRecurringTools() {
 	register(s, toolSpec{name: "recurring_charges", description: "Recurring charges: a payee charging on a schedule (monthly, quarterly or yearly) at most once per period, detected from the booked debit history or marked by the user. Detection needs three payments in consecutive periods at the same price (two a year apart for yearly), or four quiet months within 10% of each other; habits and repeat shopping are not recurring. Bills whose amount varies are marked by hand. Ended charges are listed with standing ended. Pass status dismissed to list the charges that were dismissed."}, recurringCharges)
 	register(s, toolSpec{name: "mark_recurring", description: "Mark a purchase transaction as one instalment of a recurring charge with a frequency; the charge is followed from that payment in both directions. Pricing is fixed or varying, inferred when omitted. Marking a payment of an already marked charge updates it. Needs a read_write credential.", write: true}, markRecurring)
@@ -57,6 +66,8 @@ func (s *server) addRecurringTools() {
 	register(s, toolSpec{name: "restore_recurring", description: "Restore a dismissed recurring charge, by the id that recurring_charges shows when called with status dismissed. Needs a read_write credential.", write: true}, restoreRecurring)
 }
 
+// recurringCharges is the recurring_charges tool (read-only). It lists up to 500
+// charges with the requested status (active by default), ordered by payee.
 func recurringCharges(ctx context.Context, caller *store.Caller[store.Principal], input recurringChargesInput) (recurringChargesOutput, error) {
 	status, err := parseRecurringStatus("recurring_charges", input.Status)
 	if err != nil {
@@ -82,6 +93,9 @@ func recurringCharges(ctx context.Context, caller *store.Caller[store.Principal]
 	return recurringChargesOutput{Charges: views}, nil
 }
 
+// markRecurring is the mark_recurring tool (write). It marks a purchase
+// transaction as an instalment of a recurring charge, creating or updating the
+// charge in the store, and returns the stored charge.
 func markRecurring(ctx context.Context, caller *store.Caller[store.Principal], input markRecurringInput) (recurringChargeOutput, error) {
 	eventID, err := parseID("mark_recurring", "event_id", input.EventID)
 	if err != nil {
@@ -102,6 +116,8 @@ func markRecurring(ctx context.Context, caller *store.Caller[store.Principal], i
 	return storedCharge(ctx, caller, marked)
 }
 
+// dismissRecurring is the dismiss_recurring tool (write). It dismisses a charge
+// and returns it in its stored state.
 func dismissRecurring(ctx context.Context, caller *store.Caller[store.Principal], input seriesInput) (recurringChargeOutput, error) {
 	seriesID, err := parseID("dismiss_recurring", "id", input.ID)
 	if err != nil {
@@ -114,6 +130,8 @@ func dismissRecurring(ctx context.Context, caller *store.Caller[store.Principal]
 	return storedCharge(ctx, caller, dismissed)
 }
 
+// restoreRecurring is the restore_recurring tool (write). It restores a
+// dismissed charge and returns it in its stored state.
 func restoreRecurring(ctx context.Context, caller *store.Caller[store.Principal], input seriesInput) (recurringChargeOutput, error) {
 	seriesID, err := parseID("restore_recurring", "id", input.ID)
 	if err != nil {
@@ -126,6 +144,7 @@ func restoreRecurring(ctx context.Context, caller *store.Caller[store.Principal]
 	return storedCharge(ctx, caller, restored)
 }
 
+// storedCharge reloads a charge changed by a mutation and returns it as tool output.
 func storedCharge(ctx context.Context, caller *store.Caller[store.Principal], changed golem.Row[store.RecurringSeries]) (recurringChargeOutput, error) {
 	id, ok := golem.Value(changed, store.RecurringSerieses.ID).Get()
 	if !ok {
@@ -139,6 +158,7 @@ func storedCharge(ctx context.Context, caller *store.Caller[store.Principal], ch
 	return recurringChargeOutput{Charge: view}, err
 }
 
+// parseRecurringStatus accepts active or dismissed; empty means active.
 func parseRecurringStatus(tool, value string) (store.RecurringStatus, error) {
 	switch status := store.RecurringStatus(value); status {
 	case "":
@@ -150,6 +170,7 @@ func parseRecurringStatus(tool, value string) (store.RecurringStatus, error) {
 	}
 }
 
+// parseFrequency accepts monthly, quarterly or yearly.
 func parseFrequency(tool, value string) (store.RecurringFrequency, error) {
 	frequency := store.RecurringFrequency(value)
 	switch frequency {
@@ -160,6 +181,7 @@ func parseFrequency(tool, value string) (store.RecurringFrequency, error) {
 	}
 }
 
+// parsePricing accepts fixed or varying; empty leaves the pricing unset so the store infers it.
 func parsePricing(tool, value string) (golem.InputValue[store.RecurringPricing], error) {
 	switch pricing := store.RecurringPricing(value); pricing {
 	case "":
@@ -171,6 +193,7 @@ func parsePricing(tool, value string) (golem.InputValue[store.RecurringPricing],
 	}
 }
 
+// recurringColumns lists the series columns a recurringChargeView needs.
 func recurringColumns() []golem.Selection[store.RecurringSeries] {
 	return []golem.Selection[store.RecurringSeries]{
 		store.RecurringSerieses.ID, store.RecurringSerieses.PayeeKey, store.RecurringSerieses.Frequency,
@@ -179,6 +202,8 @@ func recurringColumns() []golem.Selection[store.RecurringSeries] {
 	}
 }
 
+// recurringViewOf converts a series row to a view, asking the store for the
+// derived next expected date and standing.
 func recurringViewOf(ctx context.Context, row golem.Row[store.RecurringSeries]) (recurringChargeView, error) {
 	nextExpected, err := store.RecurringSeries{}.NextExpected(ctx, row, store.RecurringSeriesFieldArgs{})
 	if err != nil {

@@ -17,6 +17,9 @@ import (
 )
 
 const (
+	// AllAccountsStatementPath is the route of the statement of all accounts; the
+	// patterns below are the routes of the other PDF documents. All are GET routes
+	// that take from and to (statements) as YYYY-MM-DD query parameters.
 	AllAccountsStatementPath = "/v1/statements/all.pdf"
 
 	accountStatementPattern = "GET /v1/accounts/{id}/statement.pdf"
@@ -28,22 +31,29 @@ const (
 	documentWriteWindow = 10 * time.Minute
 )
 
+// errUnknownDocument reports a document route whose subject does not exist or is not addressable; it is answered 404.
 var errUnknownDocument = errors.New("no such document")
 
+// documentBuilder produces the PDF for a request on behalf of the caller.
 type documentBuilder func(ctx context.Context, caller *store.Caller[store.Principal], r *http.Request) (pdfdocs.File, error)
 
+// AccountStatementPath returns the route of an account's PDF statement.
 func AccountStatementPath(accountID golem.UUID) string {
 	return "/v1/accounts/" + accountID.String() + "/statement.pdf"
 }
 
+// ReceiptPath returns the route of a transaction's PDF receipt.
 func ReceiptPath(eventID golem.UUID) string {
 	return "/v1/transactions/" + eventID.String() + "/receipt.pdf"
 }
 
+// TabDocumentPath returns the route of a tab's PDF.
 func TabDocumentPath(tabID golem.UUID) string {
 	return "/v1/tabs/" + tabID.String() + pdfExtension
 }
 
+// documentRoutes returns the PDF routes: all-accounts statement, account
+// statement, transaction receipt and tab document.
 func (h *host) documentRoutes() []Route {
 	return []Route{
 		{Pattern: "GET " + AllAccountsStatementPath, Handler: h.document(allAccountsStatement)},
@@ -53,11 +63,17 @@ func (h *host) documentRoutes() []Route {
 	}
 }
 
+// document wraps a documentBuilder as a handler open to signed-in users with a
+// JWT or API-key credential; anonymous requests get 401. A timezone query
+// parameter selects the viewer's time zone.
 func (h *host) document(build documentBuilder) http.Handler {
 	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.serveDocument(w, r, build) })
 	return h.assumeOwnOriginForSameOriginFetch(h.authenticated(store.CredentialJWT, store.CredentialAPIKey)(rejectAnonymous(withViewerZoneParam(serve))))
 }
 
+// serveDocument builds the document as the authenticated user and sends it as an
+// attachment with no-store caching. It extends the response write deadline to ten
+// minutes. Failures are answered by refuseDocument or as 500.
 func (h *host) serveDocument(w http.ResponseWriter, r *http.Request, build documentBuilder) {
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(documentWriteWindow)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		h.failDocument(w, r, "extend the document write deadline", err)
@@ -84,6 +100,9 @@ func (h *host) serveDocument(w http.ResponseWriter, r *http.Request, build docum
 	}
 }
 
+// refuseDocument answers a build failure: an unknown document or a subject the
+// user may not see gives 404 (the two are not distinguished), a bad-input refusal
+// 400 with its message, anything else is logged and answered 500.
 func (h *host) refuseDocument(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errUnknownDocument) || store.RefusedAsUnknownDocumentSubject(err) {
 		http.NotFound(w, r)
@@ -97,11 +116,13 @@ func (h *host) refuseDocument(w http.ResponseWriter, r *http.Request, err error)
 	h.failDocument(w, r, "build document", err)
 }
 
+// failDocument logs a document failure and answers 500.
 func (h *host) failDocument(w http.ResponseWriter, r *http.Request, action string, err error) {
 	h.log.ErrorContext(r.Context(), "document failed", "action", action, "error", err)
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
+// allAccountsStatement builds the statement of all accounts for the requested period.
 func allAccountsStatement(ctx context.Context, caller *store.Caller[store.Principal], r *http.Request) (pdfdocs.File, error) {
 	from, to, err := periodOf(r.URL.Query())
 	if err != nil {
@@ -110,6 +131,8 @@ func allAccountsStatement(ctx context.Context, caller *store.Caller[store.Princi
 	return pdfdocs.AllAccountsStatement(ctx, caller, from, to)
 }
 
+// accountStatement builds one account's statement for the requested period; a
+// malformed id is an unknown document.
 func accountStatement(ctx context.Context, caller *store.Caller[store.Principal], r *http.Request) (pdfdocs.File, error) {
 	accountID, err := pathID(r.PathValue("id"))
 	if err != nil {
@@ -122,6 +145,7 @@ func accountStatement(ctx context.Context, caller *store.Caller[store.Principal]
 	return pdfdocs.AccountStatement(ctx, caller, accountID, from, to)
 }
 
+// receipt builds the receipt of a transaction; a malformed id is an unknown document.
 func receipt(ctx context.Context, caller *store.Caller[store.Principal], r *http.Request) (pdfdocs.File, error) {
 	eventID, err := pathID(r.PathValue("id"))
 	if err != nil {
@@ -130,6 +154,8 @@ func receipt(ctx context.Context, caller *store.Caller[store.Principal], r *http
 	return pdfdocs.Receipt(ctx, caller, eventID)
 }
 
+// tabDocument builds the PDF of a tab named {id}.pdf; any other name or a
+// malformed id is an unknown document.
 func tabDocument(ctx context.Context, caller *store.Caller[store.Principal], r *http.Request) (pdfdocs.File, error) {
 	name, isPDF := strings.CutSuffix(r.PathValue("file"), pdfExtension)
 	if !isPDF {
@@ -142,6 +168,7 @@ func tabDocument(ctx context.Context, caller *store.Caller[store.Principal], r *
 	return pdfdocs.Tab(ctx, caller, tabID)
 }
 
+// pathID parses a UUID path segment; a malformed one is an unknown document.
 func pathID(value string) (golem.UUID, error) {
 	id, err := golem.ParseUUID(value)
 	if err != nil {
@@ -150,6 +177,7 @@ func pathID(value string) (golem.UUID, error) {
 	return id, nil
 }
 
+// periodOf reads the from and to query parameters as days.
 func periodOf(query url.Values) (golem.Date, golem.Date, error) {
 	from, err := periodDay(query, "from")
 	if err != nil {
@@ -159,6 +187,7 @@ func periodOf(query url.Values) (golem.Date, golem.Date, error) {
 	return from, to, err
 }
 
+// periodDay parses one required YYYY-MM-DD query parameter, reporting a bad-input error naming it.
 func periodDay(query url.Values, name string) (golem.Date, error) {
 	day, err := golem.ParseDate(query.Get(name))
 	if err != nil {

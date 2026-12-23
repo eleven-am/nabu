@@ -9,10 +9,12 @@ import (
 )
 
 const (
+	// formContentType is the only accepted request encoding; maxFormBytes limits the body.
 	formContentType = "application/x-www-form-urlencoded"
 	maxFormBytes    = 64 << 10
 )
 
+// tokenResponse is the JSON token response: a Bearer access token, its lifetime in seconds, a refresh token and the granted scope.
 type tokenResponse struct {
 	AccessToken  string `json:"access_token"`
 	TokenType    string `json:"token_type"`
@@ -21,6 +23,7 @@ type tokenResponse struct {
 	Scope        string `json:"scope"`
 }
 
+// readForm parses a form-encoded body of at most 64 KiB; it returns false for any other content type or a malformed body.
 func readForm(w http.ResponseWriter, r *http.Request) bool {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != formContentType {
@@ -30,10 +33,14 @@ func readForm(w http.ResponseWriter, r *http.Request) bool {
 	return r.ParseForm() == nil
 }
 
+// presentsClientCredentials reports whether the request tries to authenticate the client, which this server does not support.
 func presentsClientCredentials(r *http.Request) bool {
 	return r.Header.Get("Authorization") != "" || r.PostForm.Has("client_secret")
 }
 
+// token handles POST /oauth/token for public clients. A request carrying client
+// credentials is 401 invalid_client; grant_type authorization_code and
+// refresh_token are handled, others are 400 unsupported_grant_type.
 func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	if !readForm(w, r) {
 		writeError(w, http.StatusBadRequest, errInvalidRequest)
@@ -53,6 +60,9 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// exchangeCode redeems an authorisation code. It requires the code, client id,
+// redirect URI and a well-formed PKCE verifier, and lets the store verify them and
+// issue the tokens.
 func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request) {
 	form := r.PostForm
 	exchange := store.OAuthCodeExchange{
@@ -70,6 +80,9 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request) {
 	s.respondTokens(w, r, tokens, err)
 }
 
+// refreshToken exchanges a refresh token for new tokens. It requires the token and
+// client id, accepts an optional narrower scope and optional resource, and lets
+// the store validate them and issue the tokens.
 func (s *Server) refreshToken(w http.ResponseWriter, r *http.Request) {
 	form := r.PostForm
 	refresh := store.OAuthRefresh{
@@ -93,6 +106,9 @@ func (s *Server) refreshToken(w http.ResponseWriter, r *http.Request) {
 	s.respondTokens(w, r, tokens, err)
 }
 
+// respondTokens answers with the issued tokens, or maps the store's refusal to
+// an OAuth error: invalid grant, invalid target or invalid scope give 400, any
+// other failure is logged and answered 500.
 func (s *Server) respondTokens(w http.ResponseWriter, r *http.Request, tokens store.OAuthTokenSet, err error) {
 	switch {
 	case errors.Is(err, store.ErrOAuthInvalidGrant):

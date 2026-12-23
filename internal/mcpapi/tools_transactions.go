@@ -14,6 +14,7 @@ const (
 	maxTransactionLimit     = 200
 )
 
+// bankLineView is one bank-reported line that a transaction is made of.
 type bankLineView struct {
 	ID          string `json:"id"`
 	AccountID   string `json:"account_id"`
@@ -25,12 +26,15 @@ type bankLineView struct {
 	Remittance  string `json:"remittance_information"`
 }
 
+// recurringLinkView names the recurring charge a transaction belongs to.
 type recurringLinkView struct {
 	ID        string `json:"id" jsonschema:"id of the recurring charge, as in recurring_charges"`
 	Name      string `json:"name"`
 	Frequency string `json:"frequency"`
 }
 
+// transactionView is a transaction (an event) with its payee, category, optional
+// recurring charge and the bank lines it consists of.
 type transactionView struct {
 	EventID            string             `json:"event_id" jsonschema:"the transaction's id"`
 	AccountID          string             `json:"account_id"`
@@ -57,6 +61,7 @@ type transactionView struct {
 	BankLines          []bankLineView     `json:"bank_lines" jsonschema:"the bank lines this transaction is made of; a move between your own accounts has two"`
 }
 
+// listTransactionsInput holds the date range, optional filters and paging of list_transactions.
 type listTransactionsInput struct {
 	AccountID string `json:"account_id,omitempty" jsonschema:"only transactions with a bank line on this account"`
 	From      string `json:"from" jsonschema:"first day, YYYY-MM-DD"`
@@ -75,16 +80,22 @@ type listTransactionsOutput struct {
 	NextCursor   string            `json:"next_cursor,omitempty"`
 }
 
+// transactionQuery is a validated list_transactions request: the store filter,
+// the page size and the decoded paging state.
 type transactionQuery struct {
 	filter golem.Predicate[store.Event]
 	limit  int
 	state  []byte
 }
 
+// addTransactionTools registers the read-only tool list_transactions.
 func (s *server) addTransactionTools() {
 	register(s, toolSpec{name: "list_transactions", description: "List transactions in a date range, newest first: each payment, income, refund or move between your own accounts appears once. Each transaction carries its bank lines; a move between your own accounts has two, one on each account, and names the account on the other side. Each transaction and bank line names its account, and a payment of a recurring charge names that charge. event_id is the transaction's id, used by assign_category, reset_category and mark_recurring. Optional account, direction, amount, payee and category filters and cursor paging."}, listTransactions)
 }
 
+// listTransactions is the list_transactions tool (read-only). It returns one page
+// of transactions in the date range, newest first, with an opaque cursor for the
+// next page.
 func listTransactions(ctx context.Context, caller *store.Caller[store.Principal], input listTransactionsInput) (listTransactionsOutput, error) {
 	query, err := buildTransactionQuery(ctx, caller, input)
 	if err != nil {
@@ -101,6 +112,8 @@ func listTransactions(ctx context.Context, caller *store.Caller[store.Principal]
 	return listTransactionsOutput{Transactions: views, NextCursor: base64.RawURLEncoding.EncodeToString(next)}, nil
 }
 
+// buildTransactionQuery validates the input (date range of at most 366 days,
+// page size, filters, cursor) and builds the store filter and paging state.
 func buildTransactionQuery(ctx context.Context, caller *store.Caller[store.Principal], input listTransactionsInput) (transactionQuery, error) {
 	const tool = "list_transactions"
 	days, err := parseBoundedDayRange(tool, input.From, input.To)
@@ -126,6 +139,8 @@ func buildTransactionQuery(ctx context.Context, caller *store.Caller[store.Princ
 	return transactionQuery{filter: filter, limit: limit, state: state}, nil
 }
 
+// feedArgs converts the optional filter inputs into store feed arguments,
+// setting only those the client supplied.
 func feedArgs(tool string, input listTransactionsInput, days dayRange) (store.TransactionFeedArgs, error) {
 	args := store.TransactionFeedArgs{From: golem.InputValueOf(days.from), To: golem.InputValueOf(days.to)}
 	if input.AccountID != "" {
@@ -169,6 +184,7 @@ func feedArgs(tool string, input listTransactionsInput, days dayRange) (store.Tr
 	return args, nil
 }
 
+// parseDirection accepts CRDT or DBIT.
 func parseDirection(tool, value string) (store.Direction, error) {
 	switch direction := store.Direction(value); direction {
 	case store.DirectionCredit, store.DirectionDebit:
