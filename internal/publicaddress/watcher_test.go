@@ -97,6 +97,13 @@ func TestAFixedAddressNeedsNoLookupAndRunReturnsAtOnce(t *testing.T) {
 	assert.Equal(t, netip.MustParseAddr("1.0.0.1"), watcher.Address())
 }
 
+func TestRefreshingAFixedWatcherKeepsItsAddress(t *testing.T) {
+	watcher := publicaddress.Fixed(netip.MustParseAddr("1.0.0.1"))
+
+	assert.NotPanics(t, func() { watcher.Refresh(context.Background()) })
+	assert.Equal(t, netip.MustParseAddr("1.0.0.1"), watcher.Address())
+}
+
 func TestTheTraceLookupReadsTheAddressLine(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("fl=1\nh=1.1.1.1\nip=149.112.112.112\nts=1\n"))

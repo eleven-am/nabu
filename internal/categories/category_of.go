@@ -6,17 +6,24 @@ import (
 	"github.com/eleven-am/nabu/internal/ledger"
 )
 
+// LookupAnswer is what the merchant lookup reported for one payee: its category and
+// subcategory and its card merchant category code. Empty fields were not reported.
 type LookupAnswer struct {
 	Category             string
 	Subcategory          string
 	MerchantCategoryCode string
 }
 
+// LookupAnswers holds the lookup answer for a payee itself and for the other payees
+// merged into it.
 type LookupAnswers struct {
 	Own     LookupAnswer
 	Members []LookupAnswer
 }
 
+// EventEvidence is what is known about one payment: the meaning read from the bank's
+// wording, whether the payee's name looks like a company, the card merchant category
+// code, and the merchant lookup's answers.
 type EventEvidence struct {
 	Meaning              ledger.LineMeaning
 	CompanyForm          bool
@@ -24,6 +31,10 @@ type EventEvidence struct {
 	Lookup               LookupAnswers
 }
 
+// purchaseCategory returns the category suggested by the payment's signals alone, trying
+// the bank's wording, the card merchant code, the lookup's category and the lookup's
+// card code in that order, and then a transfer to something that is not a business,
+// which is filed under people. It reports false when no signal applies.
 func purchaseCategory(evidence EventEvidence) (Match, bool) {
 	if key, found := bankTableCategory(evidence.Meaning); found {
 		return Match{Key: key, Reason: ReasonBankWording}, true

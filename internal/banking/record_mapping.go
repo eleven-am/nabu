@@ -154,6 +154,13 @@ func MapRecord(entry enablebanking.TransactionEntry) (MappedRecord, error) {
 	}, nil
 }
 
+// MayBePending reports whether entry could still be a pending line: its status is
+// pending, or the status is unrecognised so it cannot be ruled out.
+func MayBePending(entry enablebanking.TransactionEntry) bool {
+	status, err := recordStatusOf(entry)
+	return err != nil || status == RecordPending
+}
+
 // recordStatusOf translates the bank's status code into a RecordStatus. An empty status
 // counts as booked; unknown codes are an error.
 func recordStatusOf(entry enablebanking.TransactionEntry) (RecordStatus, error) {

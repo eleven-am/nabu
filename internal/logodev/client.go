@@ -11,7 +11,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/eleven-am/nabu/internal/netaddr"
 )
 
 const (
@@ -105,14 +108,24 @@ func NewClient(config Config, apiKey string) (*Client, error) {
 	if config.BaseURL == "" {
 		return nil, ErrURLRequired
 	}
-	if config.HTTPClient == nil {
-		config.HTTPClient = &http.Client{Timeout: defaultHTTPTimeout}
-	}
 	return &Client{
 		baseURL:    strings.TrimRight(config.BaseURL, "/"),
 		apiKey:     apiKey,
-		httpClient: config.HTTPClient,
+		httpClient: httpsOnlyClient(config.HTTPClient),
 	}, nil
+}
+
+var sharedPublicClient = sync.OnceValue(func() *http.Client {
+	return &http.Client{Timeout: defaultHTTPTimeout, Transport: netaddr.PublicOnlyTransport(defaultHTTPTimeout)}
+})
+
+func httpsOnlyClient(configured *http.Client) *http.Client {
+	if configured == nil {
+		configured = sharedPublicClient()
+	}
+	client := *configured
+	client.Transport = netaddr.HTTPSOnly(client.Transport)
+	return &client
 }
 
 type searchResponse struct {
@@ -168,6 +181,9 @@ func (c *Client) Download(ctx context.Context, revision Revision) (Image, error)
 	var failure *APIError
 	if errors.As(err, &failure) && failure.KeyRejected() {
 		return Image{}, &NotReadyError{RetryAfter: expiredDownloadRetry}
+	}
+	if errors.Is(err, netaddr.ErrNotHTTPS) {
+		return Image{}, ErrNoLogo
 	}
 	if err != nil {
 		return Image{}, noLogoOn(err, http.StatusNotFound)

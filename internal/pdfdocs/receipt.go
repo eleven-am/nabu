@@ -16,6 +16,10 @@ const (
 	pendingNote     = " The bank has not booked it yet."
 )
 
+// receiptOf lays out a transaction as a receipt document. A transfer between the
+// caller's accounts, a refund and an ordinary payment each get their own heading,
+// sentence and facts; a pending transaction says the bank has not booked it. It
+// returns the first money-formatting error.
 func receiptOf(view store.ReceiptView) (documents.Receipt, error) {
 	m := newPrintContext()
 	row := view.Row

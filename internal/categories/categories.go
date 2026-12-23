@@ -1,5 +1,6 @@
 package categories
 
+// BuiltinCategory is one entry of the built-in catalogue: a stable key, a display name, and the named colour the app draws it in.
 type BuiltinCategory struct {
 	Key   string
 	Name  string
@@ -29,12 +30,15 @@ var builtinCategories = [...]BuiltinCategory{
 	{Key: "loans", Name: "Loans", Color: "cobalt"},
 }
 
+// Categories returns the built-in catalogue. The slice is a copy that callers may modify.
 func Categories() []BuiltinCategory {
 	categories := make([]BuiltinCategory, len(builtinCategories))
 	copy(categories, builtinCategories[:])
 	return categories
 }
 
+// IncomeKey, TransfersKey, FeesKey, PeopleKey and LoansKey are the keys of the built-in
+// categories that rules assign by name.
 const (
 	IncomeKey    = "income"
 	TransfersKey = "transfers"
@@ -43,19 +47,29 @@ const (
 	LoansKey     = "loans"
 )
 
+// Reason names the rule that produced a Decision.
 type Reason string
 
 const (
-	ReasonManual             Reason = "manual"
-	ReasonMerchantHistory    Reason = "merchant_history"
-	ReasonBankWording        Reason = "bank_wording"
-	ReasonPerson             Reason = "person"
+	// ReasonManual is a choice made on the payment.
+	ReasonManual Reason = "manual"
+	// ReasonMerchantHistory is the person's category for the payee.
+	ReasonMerchantHistory Reason = "merchant_history"
+	// ReasonBankWording is the bank's wording of the payment.
+	ReasonBankWording Reason = "bank_wording"
+	// ReasonPerson is a transfer to a person.
+	ReasonPerson Reason = "person"
+	// ReasonDescriptorCategory is the merchant lookup's category.
 	ReasonDescriptorCategory Reason = "descriptor_category"
-	ReasonCardCategory       Reason = "card_category"
-	ReasonIncome             Reason = "income"
-	ReasonNone               Reason = "none"
+	// ReasonCardCategory is a card merchant category code.
+	ReasonCardCategory Reason = "card_category"
+	// ReasonIncome is an income event.
+	ReasonIncome Reason = "income"
+	// ReasonNone means no rule applied.
+	ReasonNone Reason = "none"
 )
 
+// Match is a built-in category found by a rule, with the Reason it was chosen.
 type Match struct {
 	Key    string
 	Reason Reason

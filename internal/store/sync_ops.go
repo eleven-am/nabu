@@ -1093,7 +1093,7 @@ func prepareAccount(ctx context.Context, deps Dependencies, client *enablebankin
 		result, failureErr := failedAccount(ctx, err)
 		return preparedAccount{}, result, false, failureErr
 	}
-	fetchedOn, err := golem.DateFromTime(now.UTC())
+	fetchedOn, err := deps.ApplicationDayOf(now)
 	if err != nil {
 		return preparedAccount{}, accountResult{}, false, err
 	}
@@ -1110,10 +1110,11 @@ func persistPreparedAccount(ctx context.Context, system System[Principal], run s
 		return accountResult{}, err
 	}
 	fetch := RecordFetch{
-		Records:     prepared.mapped.records,
-		Unmapped:    prepared.mapped.unmappedRecords,
-		ObservedAt:  prepared.fetchedAt,
-		WindowStart: golem.Null[golem.Date]{Value: windowStart, Valid: true},
+		Records:         prepared.mapped.records,
+		Unmapped:        prepared.mapped.unmappedRecords,
+		UnmappedPending: prepared.mapped.unmappedPending,
+		ObservedAt:      prepared.fetchedAt,
+		WindowStart:     golem.Null[golem.Date]{Value: windowStart, Valid: true},
 	}
 	ingest, err := IngestRecords(ctx, system, run.userID, prepared.account.id, fetch)
 	if err != nil {
@@ -1193,6 +1194,7 @@ func rangeRejected(err error) bool {
 type mappedAccount struct {
 	records         []banking.MappedRecord
 	unmappedRecords int32
+	unmappedPending int32
 	balances        []banking.MappedBalance
 	skipped         int32
 }
@@ -1203,6 +1205,9 @@ func mapAccountData(fetched fetchedAccount, fetchedOn golem.Date) (mappedAccount
 		record, err := banking.MapRecord(entry)
 		if err != nil {
 			mapped.unmappedRecords++
+			if banking.MayBePending(entry) {
+				mapped.unmappedPending++
+			}
 			mapped.skipped++
 			continue
 		}
