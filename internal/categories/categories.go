@@ -51,19 +51,22 @@ const (
 type Reason string
 
 const (
-	// The Reasons a Decision can carry: a choice made on the payment (ReasonManual), the
-	// person's category for the payee (ReasonMerchantHistory), the bank's wording
-	// (ReasonBankWording), a transfer to a person (ReasonPerson), the merchant lookup's
-	// category (ReasonDescriptorCategory), a card merchant code (ReasonCardCategory), an
-	// income event (ReasonIncome), and no rule (ReasonNone).
-	ReasonManual             Reason = "manual"
-	ReasonMerchantHistory    Reason = "merchant_history"
-	ReasonBankWording        Reason = "bank_wording"
-	ReasonPerson             Reason = "person"
+	// ReasonManual is a choice made on the payment.
+	ReasonManual Reason = "manual"
+	// ReasonMerchantHistory is the person's category for the payee.
+	ReasonMerchantHistory Reason = "merchant_history"
+	// ReasonBankWording is the bank's wording of the payment.
+	ReasonBankWording Reason = "bank_wording"
+	// ReasonPerson is a transfer to a person.
+	ReasonPerson Reason = "person"
+	// ReasonDescriptorCategory is the merchant lookup's category.
 	ReasonDescriptorCategory Reason = "descriptor_category"
-	ReasonCardCategory       Reason = "card_category"
-	ReasonIncome             Reason = "income"
-	ReasonNone               Reason = "none"
+	// ReasonCardCategory is a card merchant category code.
+	ReasonCardCategory Reason = "card_category"
+	// ReasonIncome is an income event.
+	ReasonIncome Reason = "income"
+	// ReasonNone means no rule applied.
+	ReasonNone Reason = "none"
 )
 
 // Match is a built-in category found by a rule, with the Reason it was chosen.

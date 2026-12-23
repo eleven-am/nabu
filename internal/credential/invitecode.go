@@ -95,12 +95,15 @@ func NormalizeInviteCode(input string) (string, bool) {
 	return code, true
 }
 
+// InviteCodeShape describes the format of an invite code: the characters it may use, its
+// length, and the length of the groups it is displayed in.
 type InviteCodeShape struct {
 	Alphabet    string
 	Length      int
 	GroupLength int
 }
 
+// InviteCodeFormat returns the shape of the invite codes nabu issues and accepts.
 func InviteCodeFormat() InviteCodeShape {
 	return InviteCodeShape{Alphabet: inviteAlphabet, Length: inviteCodeLength, GroupLength: inviteGroupLength}
 }

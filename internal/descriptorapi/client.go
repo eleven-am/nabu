@@ -77,6 +77,7 @@ type HTTPError struct {
 	Status int
 }
 
+// Error reports the method, path and status of the response.
 func (e *HTTPError) Error() string {
 	return fmt.Sprintf("DescriptorAPI %s %s returned HTTP %d", e.Method, e.Path, e.Status)
 }
@@ -140,10 +141,11 @@ type usageResponse struct {
 // the caller resubmits the rest. It returns an empty Batch without error when lookups
 // is empty, the allowance is used up, or DescriptorAPI answers 402 Payment Required.
 //
-// A request refused with a 4xx status returns an empty Batch and the error. Any other
-// failure after the request was sent returns a Batch with Submitted set and no
-// results, so the caller knows the lookups may have been billed. A result whose
-// descriptor does not match its lookup is replaced by a zero Result.
+// A request refused with a 3xx or 4xx status (redirects are not followed) returns an
+// empty Batch and the error. Any other failure after the request was sent returns a
+// Batch with Submitted set and no results, so the caller knows the lookups may have
+// been billed. A result whose descriptor does not match its lookup is replaced by a
+// zero Result, except that an item error with a blank descriptor is kept.
 func (c *Client) Enrich(ctx context.Context, lookups []Lookup) (Batch, error) {
 	if len(lookups) == 0 {
 		return Batch{}, nil

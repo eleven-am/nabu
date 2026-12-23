@@ -99,7 +99,7 @@ func New(t *testing.T, options ...Option) *Server {
 	return server
 }
 
-// Host returns the address the server listens on.
+// Host returns the IP address the server listens on, without the port.
 func (s *Server) Host() string {
 	host, _, _ := net.SplitHostPort(s.listener.Addr().String())
 	return host

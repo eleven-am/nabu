@@ -33,7 +33,9 @@ var descriptorCategoryKeys = map[string]string{
 }
 
 // descriptorSubcategoryKeys maps the merchant lookup's subcategories to built-in category keys. A
-// subcategory listed here overrides its category, and an empty key leaves the payment uncategorised.
+// subcategory listed here overrides its category, and an empty key only makes the lookup category
+// signal give no answer: other rules, such as the card code or transfers to people, can still
+// categorise the payment.
 var descriptorSubcategoryKeys = map[string]string{
 	"bakeries_and_desserts": "groceries",
 	"courier_and_shipping":  "",

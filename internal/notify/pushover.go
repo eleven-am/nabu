@@ -40,9 +40,12 @@ func NewPushover(baseURL string, httpClient *http.Client, userKey, apiToken stri
 	}
 }
 
-// Send delivers a notice with the given title and message. It returns nil on a 2xx
-// response. Otherwise it returns a *DeliveryError carrying the status and the start of
-// the response body, or the transport failure when no response arrived.
+// Send delivers a notice with the given title and message. It returns nil when the API
+// answered 2xx and the response body closed cleanly. A failure to build the request
+// returns a plain error. A transport failure returns a *DeliveryError with the cause
+// and no status. A 2xx whose body fails to close returns a *DeliveryError whose
+// Delivered is true. Any other status returns a *DeliveryError carrying the status and
+// the start of the response body, joined with the close error if closing also failed.
 func (p *Pushover) Send(ctx context.Context, title, message string) (err error) {
 	form := url.Values{
 		"token":   {p.apiToken},
@@ -103,6 +106,8 @@ func (e *DeliveryError) Delivered() bool {
 	return e.Status >= firstSuccessStatus && e.Status < firstRedirect
 }
 
+// Error reports the delivery outcome: delivered but not cleanly closed, a failed
+// request, or the HTTP status.
 func (e *DeliveryError) Error() string {
 	if e.Delivered() {
 		return fmt.Sprintf("pushover notice delivered but the response could not be closed: %v", e.Cause)
@@ -113,6 +118,7 @@ func (e *DeliveryError) Error() string {
 	return fmt.Sprintf("pushover rejected request: status %d", e.Status)
 }
 
+// Unwrap returns the underlying failure.
 func (e *DeliveryError) Unwrap() error {
 	return e.Cause
 }

@@ -20,12 +20,12 @@ const (
 type Security string
 
 const (
-	// The supported Security values: STARTTLS upgrade that must succeed
-	// (SecurityStartTLS), TLS from the first byte (SecurityTLS), and no encryption
-	// (SecurityNone), for trusted local servers only.
+	// SecurityStartTLS is a STARTTLS upgrade that must succeed.
 	SecurityStartTLS Security = "starttls"
-	SecurityTLS      Security = "tls"
-	SecurityNone     Security = "none"
+	// SecurityTLS is TLS from the first byte.
+	SecurityTLS Security = "tls"
+	// SecurityNone is no encryption, for trusted local servers only.
+	SecurityNone Security = "none"
 )
 
 // SMTPConfig describes the SMTP server to send through: its address, optional
@@ -168,10 +168,12 @@ func (e *MailError) Permanent() bool {
 	return e.permanent
 }
 
+// Error reports the send failure and its cause.
 func (e *MailError) Error() string {
 	return fmt.Sprintf("send mail: %v", e.Cause)
 }
 
+// Unwrap returns the underlying failure.
 func (e *MailError) Unwrap() error {
 	return e.Cause
 }
