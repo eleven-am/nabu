@@ -18,6 +18,7 @@ type Watcher struct {
 	current atomic.Pointer[netip.Addr]
 }
 
+// Fixed returns a watcher that always reports the configured address and never looks it up.
 func Fixed(address netip.Addr) *Watcher {
 	watcher := &Watcher{}
 	watcher.current.Store(&address)
@@ -35,8 +36,9 @@ func (w *Watcher) Address() netip.Addr {
 	return netip.Addr{}
 }
 
+// Run refreshes the address on every interval until ctx ends. A watcher without lookups returns at once.
 func (w *Watcher) Run(ctx context.Context) error {
-	if len(w.lookups) == 0 {
+	if !w.hasLookups() {
 		return nil
 	}
 	ticker := time.NewTicker(w.every)
@@ -51,7 +53,11 @@ func (w *Watcher) Run(ctx context.Context) error {
 	}
 }
 
+// Refresh learns the address once. On a watcher without lookups it does nothing.
 func (w *Watcher) Refresh(ctx context.Context) {
+	if !w.hasLookups() {
+		return
+	}
 	address, err := w.lookup(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -62,6 +68,10 @@ func (w *Watcher) Refresh(ctx context.Context) {
 	if previous := w.current.Swap(&address); previous == nil || *previous != address {
 		w.log.InfoContext(ctx, "learned the network's public address")
 	}
+}
+
+func (w *Watcher) hasLookups() bool {
+	return len(w.lookups) > 0
 }
 
 func (w *Watcher) lookup(ctx context.Context) (netip.Addr, error) {
