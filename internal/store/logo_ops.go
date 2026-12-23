@@ -14,6 +14,8 @@ import (
 )
 
 const (
+	// LogoPathPrefix is the URL path under which merchant logo images are served; a logo's
+	// URL is this prefix followed by its escaped domain (see LogoPath).
 	LogoPathPrefix = "/v1/logo/"
 
 	bankLogoOperation                 = "bankLogo"
@@ -25,6 +27,8 @@ const (
 )
 
 var (
+	// ErrBankCatalogueUnavailable is returned, wrapping the cause, when the bank catalogue
+	// cannot be fetched.
 	ErrBankCatalogueUnavailable = errors.New("bank catalogue is unavailable")
 
 	logoKeyOwner = []byte("logo-settings")
@@ -33,16 +37,22 @@ var (
 	refuseInvalidLogoAPIKey = refusal{"INVALID_API_KEY", updateLogoSettingsOperation, "apiKey", "apiKey must be 1 to 200 characters, or null to remove the key"}.err
 )
 
+// LogoPath returns the served URL path of the logo image for domain.
 func LogoPath(domain string) string {
 	return LogoPathPrefix + url.PathEscape(domain)
 }
 
+// LogoContent is a stored logo image ready to serve: its bytes, media type and entity tag.
 type LogoContent struct {
 	Bytes       []byte
 	ContentType string
 	ETag        string
 }
 
+// FindLogoContent returns the stored logo image for domain, for the Principal caller. The
+// domain is normalised first. The bool is false, with a nil error, when the domain is not
+// a valid hostname or no image was found for it. It returns errIncompleteRow for a row
+// missing a selected column. It only reads.
 func FindLogoContent(ctx context.Context, caller *Caller[Principal], domain string) (LogoContent, bool, error) {
 	domain, err := merchants.NormalizeDomain(domain)
 	if err != nil {
@@ -64,11 +74,16 @@ func FindLogoContent(ctx context.Context, caller *Caller[Principal], domain stri
 	return LogoContent{Bytes: image, ContentType: contentType, ETag: etag}, true, nil
 }
 
+// BankLogoEntry is a bank of the catalogue with the URL of its logo.
 type BankLogoEntry struct {
 	Name    string
 	LogoURL string
 }
 
+// BankLogoEntries lists the banks of the given country in the bank catalogue with their
+// logo URLs. It needs installed dependencies (ErrDependenciesNotInstalled), a valid country
+// code, and a catalogue client. A catalogue failure is returned wrapping
+// ErrBankCatalogueUnavailable. It writes nothing.
 func BankLogoEntries(ctx context.Context, country string) ([]BankLogoEntry, error) {
 	deps, err := installed()
 	if err != nil {
@@ -93,6 +108,14 @@ func BankLogoEntries(ctx context.Context, country string) ([]BankLogoEntry, erro
 	return logos, nil
 }
 
+// SetMerchantWebsite sets, or clears when args.Domain is null, the website of the merchant
+// args.MerchantKey for the calling user, and returns true. A set website is recorded as
+// chosen by the user and wins over automatically found domains. A key that names no
+// merchant is refused with INVALID_MERCHANT_KEY and a domain that is not a bare hostname
+// with INVALID_DOMAIN. It needs a read_write credential, installed dependencies and a bound
+// system. Rows written: the payee identity and a queued payee identification job, in one
+// transaction; payees are then merged and the ledger regrouped, and a failure of that
+// step after the commit is only reported to the log.
 func SetMerchantWebsite(ctx context.Context, caller *Caller[Principal], args SetMerchantWebsiteArgs) (bool, error) {
 	if err := requireWritable(ctx, setMerchantWebsiteOperation); err != nil {
 		return false, err
@@ -169,6 +192,9 @@ func writePayeeWebsite(ctx context.Context, tx *CallerTx[Principal], userID gole
 	return err
 }
 
+// ViewLogoSettings tells whether a logo provider API key is set. Administrators only (a
+// not-granted error otherwise). The key itself is never returned. It returns errIncompleteRow
+// for a row missing the key column. It writes nothing.
 func ViewLogoSettings(ctx context.Context, caller *Caller[Principal], _ LogoSettingsArgs) (LogoSettingsView, error) {
 	if err := requireAdmin(ctx, logoSettingsQueryOperation); err != nil {
 		return LogoSettingsView{}, err
@@ -184,6 +210,11 @@ func ViewLogoSettings(ctx context.Context, caller *Caller[Principal], _ LogoSett
 	return LogoSettingsView{Configured: len(sealed) > 0}, nil
 }
 
+// UpdateLogoSettings stores args.APIKey, sealed, as the single logo settings row, or removes
+// the key when it is null, and returns whether a key is now set. Administrators on a
+// browser session only (not-granted errors otherwise); an empty or over-long key is
+// refused as INVALID_API_KEY. When a key is saved, a payee identification job is queued
+// for every user in the same transaction as the row.
 func UpdateLogoSettings(ctx context.Context, caller *Caller[Principal], args UpdateLogoSettingsArgs) (LogoSettingsView, error) {
 	if err := requireAdmin(ctx, updateLogoSettingsOperation); err != nil {
 		return LogoSettingsView{}, err

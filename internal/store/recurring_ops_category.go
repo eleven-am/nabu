@@ -13,6 +13,11 @@ type seriesMerchant struct {
 	lastSeen golem.Date
 }
 
+// LoadRecurringSeriesCategories is the batch loader for a recurring series' category: for
+// each series ID it returns the category of the series' most recent payment, or nil when
+// that payment has no category or the category is not the series owner's. Every requested
+// ID has an entry. It reads as the System and returns ErrSystemNotBound when none is bound.
+// The args are unused.
 func LoadRecurringSeriesCategories(ctx context.Context, seriesIDs []golem.UUID, _ RecurringSeriesFieldArgs) (map[golem.UUID]*CategoryRef, error) {
 	categories := make(map[golem.UUID]*CategoryRef, len(seriesIDs))
 	for _, seriesID := range seriesIDs {

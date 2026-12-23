@@ -53,6 +53,9 @@ var alertsNewestFirst = rowKeyset[Alert, golem.Date]{
 	text:      dateText,
 }
 
+// ListAlerts pages through the calling user's alerts that have not been dismissed, newest
+// ChangedOn first with ID ascending as the tie-break, using keyset paging over request.
+// It reads through the Principal caller only and writes nothing.
 func ListAlerts(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[AlertListArgs]) (golem.PageBatch[golem.Row[Alert]], error) {
 	return alertsNewestFirst.page(request.State(), int(request.Take()), func(options ...golem.ReadOption[Alert]) ([]golem.Row[Alert], error) {
 		return caller.Alerts.FindMany(ctx, append(options,
@@ -62,23 +65,35 @@ func ListAlerts(ctx context.Context, caller *Caller[Principal], request golem.Pa
 	})
 }
 
+// WatchOwnAlerts is the live-query scope for ListAlerts: it limits an actor's subscription
+// to alerts owned by that actor. It never fails.
 func WatchOwnAlerts(_ context.Context, actor Actor, _ AlertListArgs) (golem.Predicate[Alert], error) {
 	return Alerts.UserID.Eq(actor.UserID), nil
 }
 
+// AlertUnreadCount returns how many of the calling user's alerts are neither dismissed
+// nor read. The error is whatever the count query returns.
 func AlertUnreadCount(ctx context.Context, caller *Caller[Principal], _ AlertListArgs) (int32, error) {
 	unread, err := caller.Alerts.Count(ctx, Alerts.Where(Alerts.DismissedAt.IsNull().And(Alerts.ReadAt.IsNull())))
 	return int32(unread), err
 }
 
+// WatchAlertPayeeIdentities is the live-query scope for the payee identities shown on
+// alerts; it is the same scope the recurring list uses.
 func WatchAlertPayeeIdentities(ctx context.Context, actor Actor, _ AlertListArgs) (golem.Predicate[PayeeIdentity], error) {
 	return WatchOwnPayeeIdentities(ctx, actor, RecurringListArgs{})
 }
 
+// WatchAlertLogoImages is the live-query scope for the logo images shown on alerts; it is
+// the same scope the recurring list uses.
 func WatchAlertLogoImages(ctx context.Context, actor Actor, _ AlertListArgs) (golem.Predicate[LogoImage], error) {
 	return WatchLogoImages(ctx, actor, RecurringListArgs{})
 }
 
+// MarkAlertsRead stamps every unread alert of the calling user with the current time and
+// returns true on success. It needs a read_write credential (a not-granted error
+// otherwise) and installed store dependencies (ErrDependenciesNotInstalled otherwise).
+// Rows written: ReadAt on each unread alert.
 func MarkAlertsRead(ctx context.Context, caller *Caller[Principal], _ MarkAlertsReadArgs) (bool, error) {
 	if err := requireWritable(ctx, markAlertsReadOperation); err != nil {
 		return false, err
@@ -91,6 +106,11 @@ func MarkAlertsRead(ctx context.Context, caller *Caller[Principal], _ MarkAlerts
 	return err == nil, err
 }
 
+// DismissAlert hides the alert args.AlertID from the calling user's alert list by stamping
+// DismissedAt with the current time, and returns true on success. It needs a read_write
+// credential (a not-granted error otherwise) and installed store dependencies
+// (ErrDependenciesNotInstalled otherwise). The update fails if the alert is not one the
+// caller can see. Rows written: one alert.
 func DismissAlert(ctx context.Context, caller *Caller[Principal], args DismissAlertArgs) (bool, error) {
 	if err := requireWritable(ctx, dismissAlertOperation); err != nil {
 		return false, err
@@ -103,6 +123,9 @@ func DismissAlert(ctx context.Context, caller *Caller[Principal], args DismissAl
 	return err == nil, err
 }
 
+// ViewNotificationPreferences returns the calling user's notification preferences. A
+// user who has never saved preferences gets PriceAlertEmails enabled. It returns
+// errIncompleteRow if the stored row lacks the selected column. It writes nothing.
 func ViewNotificationPreferences(ctx context.Context, caller *Caller[Principal], _ NotificationPreferencesArgs) (NotificationPreferencesView, error) {
 	row, found, err := caller.NotificationPreferences.FindFirst(ctx, NotificationPreferences.Select(NotificationPreferences.PriceAlertEmails))
 	if err != nil || !found {
@@ -115,6 +138,10 @@ func ViewNotificationPreferences(ctx context.Context, caller *Caller[Principal],
 	return NotificationPreferencesView{PriceAlertEmails: emails}, nil
 }
 
+// UpdateNotificationPreferences saves args.PriceAlertEmails as the calling user's
+// preference, creating the row on first use, and returns the saved view. It needs a
+// read_write credential (a not-granted error otherwise). Rows written: one
+// notification preferences row.
 func UpdateNotificationPreferences(ctx context.Context, caller *Caller[Principal], args UpdateNotificationPreferencesArgs) (NotificationPreferencesView, error) {
 	if err := requireWritable(ctx, updatePreferencesOperation); err != nil {
 		return NotificationPreferencesView{}, err

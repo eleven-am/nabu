@@ -18,6 +18,9 @@ type payeeEnqueuer interface {
 	Enqueue(ctx context.Context, pending queue.Pending) (queue.JobID, error)
 }
 
+// EnqueuePayeeIdentification queues one payee identification job for userID on tx, so the
+// job commits or rolls back with the caller's transaction. It returns
+// ErrDependenciesNotInstalled before the store is set up, or the queue error.
 func EnqueuePayeeIdentification(ctx context.Context, tx payeeEnqueuer, userID golem.UUID) error {
 	deps, err := installed()
 	if err != nil {
@@ -35,6 +38,10 @@ func enqueuePayeeIdentification(ctx context.Context, tx payeeEnqueuer, deps Depe
 	return err
 }
 
+// EnqueuePayeeIdentificationForEveryUser queues a payee identification job for every user,
+// each in its own transaction with conflict retries. A failure for one user does not stop
+// the others; all failures are returned joined. It is for the System, for example at
+// start-up.
 func EnqueuePayeeIdentificationForEveryUser(ctx context.Context, system System[Principal], deps Dependencies) error {
 	users, err := allUserIDs(ctx, system)
 	if err != nil {
@@ -72,6 +79,14 @@ func enqueuePayeeIdentifications(ctx context.Context, tx payeeEnqueuer, deps Dep
 	return nil
 }
 
+// RunPayeeIdentification is the queue handler for a payee identification job. For the
+// job's user it records the payees named by bank data, asks the descriptor provider for
+// their identities and the logo provider for their domains and images, and, when anything
+// new was found, merges payees and regroups the ledger. If the providers still have work
+// pending it queues the job again. An invalid user id in the payload is a terminal
+// failure that is not retried. A provider key rejected while work is pending is not
+// reported, so the retry can run after the key is fixed; every other failure is returned
+// joined.
 func RunPayeeIdentification(ctx context.Context, system System[Principal], deps Dependencies, job queue.Job[PayeeIdentifyPayload]) error {
 	userID, err := golem.ParseUUID(job.Payload.UserID)
 	if err != nil {

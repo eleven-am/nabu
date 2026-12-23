@@ -17,10 +17,16 @@ const (
 
 var errEveryAliasFound = errors.New("every alias of the payee has been found")
 
+// PayeeProfileArgs names the payee, by payee key, whose profile is requested.
 type PayeeProfileArgs struct {
 	PayeeKey string `golem:"graphql=payeeKey"`
 }
 
+// PayeeProfileView is the profile of one payee. Aliases lists the other payees merged into
+// it, ordered by name. OwnAccount says the user marked the payee as one of their own
+// accounts. Category is the category filed for the payee, or else the category of its latest
+// non-move payment, and is nil when there is none. Flow is nil when the payee has no
+// counted events.
 type PayeeProfileView struct {
 	Aliases    []PayeeMerge         `golem:"graphql=aliases"`
 	OwnAccount bool                 `golem:"graphql=ownAccount"`
@@ -28,6 +34,9 @@ type PayeeProfileView struct {
 	Flow       *PayeeFlowView       `golem:"graphql=flow"`
 }
 
+// PayeeProfile returns the profile of the payee args.PayeeKey for the calling user: merged
+// aliases, own-account flag, category and money flow. An invalid payee key is refused
+// with a validation error. It only reads, through the Principal caller.
 func PayeeProfile(ctx context.Context, caller *Caller[Principal], args PayeeProfileArgs) (PayeeProfileView, error) {
 	key, err := validatedPayeeKey(payeeProfileOperation, "payeeKey", args.PayeeKey)
 	if err != nil {
@@ -164,18 +173,26 @@ func latestPaymentCategory(ctx context.Context, caller *Caller[Principal], key s
 	return category, fields.err
 }
 
+// WatchProfileEvents is the live-query scope for PayeeProfile's events: the actor's events
+// for args.PayeeKey. It never fails.
 func WatchProfileEvents(_ context.Context, actor Actor, args PayeeProfileArgs) (golem.Predicate[Event], error) {
 	return Events.UserID.Eq(actor.UserID).And(Events.PayeeKey.Eq(args.PayeeKey)), nil
 }
 
+// WatchProfileRules is the live-query scope for PayeeProfile's payee rules: all of the
+// actor's rules. It never fails.
 func WatchProfileRules(_ context.Context, actor Actor, _ PayeeProfileArgs) (golem.Predicate[PayeeRule], error) {
 	return PayeeRules.UserID.Eq(actor.UserID), nil
 }
 
+// WatchProfileCategories is the live-query scope for PayeeProfile's category: all of the
+// actor's categories. It never fails.
 func WatchProfileCategories(_ context.Context, actor Actor, _ PayeeProfileArgs) (golem.Predicate[Category], error) {
 	return Categories.UserID.Eq(actor.UserID), nil
 }
 
+// WatchProfilePayeeIdentities is the live-query scope for PayeeProfile's aliases: all of
+// the actor's payee identities. It never fails.
 func WatchProfilePayeeIdentities(_ context.Context, actor Actor, _ PayeeProfileArgs) (golem.Predicate[PayeeIdentity], error) {
 	return PayeeIdentities.UserID.Eq(actor.UserID), nil
 }
