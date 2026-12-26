@@ -13,6 +13,9 @@ import (
 
 const payeePageSize = 500
 
+// businessPayee is a payee that is a business: its key, the bank's name for it, the statement text
+// sent to the descriptor provider, whether that text can be looked up, the account its latest payment
+// was on and, once loaded, its stored identity.
 type businessPayee struct {
 	key         string
 	bankName    string
@@ -22,8 +25,12 @@ type businessPayee struct {
 	identity    payeeIdentity
 }
 
+// businessPayees is a list of business payees.
 type businessPayees []businessPayee
 
+// payeeIdentity is what is stored about a payee: its display name and who chose it, its website and
+// who set it, and the descriptor provider's answer with the times it and the logo search were last
+// tried.
 type payeeIdentity struct {
 	name                           string
 	nameSource                     PayeeNameSource
@@ -43,10 +50,16 @@ type payeeIdentity struct {
 	descriptorMerchantCategoryCode golem.Null[string]
 }
 
+// payeeIdentityReader is the read access to payee identities, satisfied by a transaction or a table.
 type payeeIdentityReader interface {
 	FindMany(ctx context.Context, options ...golem.ReadOption[PayeeIdentity]) ([]golem.Row[PayeeIdentity], error)
 }
 
+// recordBankPayees brings the user's stored payee identities in line with the bank's names. In one
+// transaction retried on payee conflicts, it settles the name of the payee behind each payee key's
+// latest face (settleBankName) and, for the keys that only ever appear as a bank service, forgets what
+// providers claimed about them (forgetProviderClaims). It returns the payees whose latest face names a
+// merchant, sorted by key, and whether any identity changed.
 func recordBankPayees(ctx context.Context, system System[Principal], userID golem.UUID) (businessPayees, bool, error) {
 	faces, err := payeeFacesOf(ctx, system, userID)
 	if err != nil {
@@ -82,6 +95,9 @@ func recordBankPayees(ctx context.Context, system System[Principal], userID gole
 	return businessesAmong(latest), changed, nil
 }
 
+// forgetProviderClaims undoes what the providers decided for a payee that is really a bank service. A
+// name chosen by the descriptor provider reverts to the bank's name, and a website found by search or
+// by the descriptor is cleared. It returns whether either happened.
 func forgetProviderClaims(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, key, bankName string, identity payeeIdentity) (bool, error) {
 	named := identity.nameSource == PayeeNamedByDescriptor
 	guessed := identity.domainSource == PayeeDomainSearch || identity.domainSource == PayeeDomainDescriptor
@@ -98,6 +114,11 @@ func forgetProviderClaims(ctx context.Context, tx *SystemTx[Principal], userID g
 	return named || guessed, nil
 }
 
+// settleBankName makes the stored identity of the payee key agree with the bank's name. An identity
+// named by the descriptor provider is kept while the stored claim still holds for the bank's name and
+// descriptor and otherwise reverts to the bank's name. An identity with the same name needs nothing;
+// any other identity gets the bank's name, and a missing one is created. It returns whether anything
+// changed.
 func settleBankName(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, key string, face payeeFace, identities map[string]payeeIdentity) (bool, error) {
 	name := face.bankName()
 	identity, known := identities[key]
@@ -113,13 +134,18 @@ func settleBankName(ctx context.Context, tx *SystemTx[Principal], userID golem.U
 	return true, saveBankName(ctx, tx, userID, key, name)
 }
 
+// payeeFace is an event face with how its payee is classified: whether it names a merchant or is a
+// bank service.
 type payeeFace struct {
 	eventFace
 	line ledger.PayeeLine
 }
 
+// payeeFaces is a list of payee faces.
 type payeeFaces []payeeFace
 
+// payeeFacesOf reads the user's events that have a payee key, in pages, with their face records, and
+// classifies each with the user's accounts.
 func payeeFacesOf(ctx context.Context, system System[Principal], userID golem.UUID) (payeeFaces, error) {
 	accounts, err := ledgerAccountsByID(ctx, system, userID)
 	if err != nil {
@@ -147,6 +173,8 @@ func payeeFacesOf(ctx context.Context, system System[Principal], userID golem.UU
 	return classified, nil
 }
 
+// latest returns, for each payee key, the face that best represents it: one that names a merchant over
+// one that does not, then the later date, then the greater event ID.
 func (faces payeeFaces) latest() map[string]payeeFace {
 	latest := make(map[string]payeeFace)
 	for _, face := range faces {
@@ -157,6 +185,8 @@ func (faces payeeFaces) latest() map[string]payeeFace {
 	return latest
 }
 
+// bankServicesByOwnKey returns a bank-service face for each payee key taken from the record's own
+// text, leaving out the keys that any face names as a merchant.
 func (faces payeeFaces) bankServicesByOwnKey() map[string]payeeFace {
 	merchant, services := make(map[string]bool), make(map[string]payeeFace)
 	for _, face := range faces {
@@ -177,6 +207,8 @@ func (faces payeeFaces) bankServicesByOwnKey() map[string]payeeFace {
 	return services
 }
 
+// ledgerAccountsByID reads the user's ledger accounts, in one transaction, indexed by ID. It fails
+// when an account ID cannot be parsed.
 func ledgerAccountsByID(ctx context.Context, system System[Principal], userID golem.UUID) (map[golem.UUID]ledger.Account, error) {
 	var accounts []ledger.Account
 	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
@@ -198,6 +230,8 @@ func ledgerAccountsByID(ctx context.Context, system System[Principal], userID go
 	return byID, nil
 }
 
+// represents reports whether face should replace current as its payee's representative: a face that
+// names a merchant wins over one that does not, then the later date, then the greater event ID.
 func (face payeeFace) represents(current payeeFace) bool {
 	if face.line.NamesMerchant != current.line.NamesMerchant {
 		return face.line.NamesMerchant
@@ -208,6 +242,7 @@ func (face payeeFace) represents(current payeeFace) bool {
 	return face.eventID.String() > current.eventID.String()
 }
 
+// businessesAmong returns the faces that name a merchant as business payees, sorted by key.
 func businessesAmong(latest map[string]payeeFace) businessPayees {
 	var businesses businessPayees
 	for key, face := range latest {
@@ -219,6 +254,8 @@ func businessesAmong(latest map[string]payeeFace) businessPayees {
 	return businesses
 }
 
+// identified returns the payees that have a stored identity, with the identity attached, and drops the
+// others.
 func (payees businessPayees) identified(ctx context.Context, system System[Principal], userID golem.UUID) (businessPayees, error) {
 	if len(payees) == 0 {
 		return nil, nil
@@ -241,6 +278,8 @@ func (payees businessPayees) identified(ctx context.Context, system System[Princ
 	return identified, nil
 }
 
+// saveBankName creates the payee's identity named by the bank, without a website, or, when one exists,
+// sets only its display name; its name source is left as it is.
 func saveBankName(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID, key, name string) error {
 	_, err := tx.PayeeIdentities.Upsert(ctx, PayeeIdentities.UserID_PayeeKey.Value(userID, key),
 		PayeeIdentities.Create(
@@ -255,6 +294,8 @@ func saveBankName(ctx context.Context, tx *SystemTx[Principal], userID golem.UUI
 	return err
 }
 
+// payeeIdentitiesOf reads the user's payee identities, or only those of keys, indexed by payee key. It
+// reads in pages and fails on a storage error or a missing column.
 func payeeIdentitiesOf(ctx context.Context, reader payeeIdentityReader, userID golem.UUID, keys []string) (map[string]payeeIdentity, error) {
 	predicate := PayeeIdentities.UserID.Eq(userID)
 	if keys != nil {
@@ -295,6 +336,8 @@ func payeeIdentitiesOf(ctx context.Context, reader payeeIdentityReader, userID g
 	return identities, nil
 }
 
+// payeeIdentityOf reads an identity row selected with the identity columns, returning its ID, payee
+// key and identity. Any missing column is errIncompleteRow.
 func payeeIdentityOf(row golem.Row[PayeeIdentity]) (golem.UUID, string, payeeIdentity, error) {
 	fields := rowFields[PayeeIdentity]{row: row}
 	id, key := required(&fields, PayeeIdentities.ID), required(&fields, PayeeIdentities.PayeeKey)
@@ -322,6 +365,8 @@ func payeeIdentityOf(row golem.Row[PayeeIdentity]) (golem.UUID, string, payeeIde
 	return id, key, identity, nil
 }
 
+// checkDue reports whether a check made at checkedAt is due again at now after delay. A check never
+// made is always due.
 func checkDue(checkedAt golem.Null[time.Time], now time.Time, delay time.Duration) bool {
 	return !checkedAt.Valid || !checkedAt.Value.Add(delay).After(now)
 }

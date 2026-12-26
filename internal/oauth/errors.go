@@ -5,6 +5,7 @@ import (
 	"net/http"
 )
 
+// errorCode is an OAuth error code as sent to clients.
 type errorCode string
 
 const (
@@ -22,6 +23,7 @@ const (
 	errInvalidClientMetadata   errorCode = "invalid_client_metadata"
 )
 
+// errorDescriptions gives the fixed description sent with each error code.
 var errorDescriptions = map[errorCode]string{
 	errInvalidRequest:          "The request is missing a parameter or has an invalid parameter.",
 	errInvalidClient:           "Client authentication is not supported.",
@@ -37,11 +39,13 @@ var errorDescriptions = map[errorCode]string{
 	errInvalidClientMetadata:   "The client metadata is not acceptable.",
 }
 
+// errorBody is the JSON error response.
 type errorBody struct {
 	Error       errorCode `json:"error"`
 	Description string    `json:"error_description"`
 }
 
+// writeJSON writes body as JSON with the given status, marked not to be cached.
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -50,6 +54,7 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// writeError writes an OAuth error response with the code's standard description.
 func writeError(w http.ResponseWriter, status int, code errorCode) {
 	writeJSON(w, status, errorBody{Error: code, Description: errorDescriptions[code]})
 }

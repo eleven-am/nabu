@@ -17,16 +17,23 @@ import (
 const mcpBearerPlaceholder = "asserted-by-proxy"
 
 var (
+	// The err values classify why a proxy assertion could not be used: absent,
+	// presented from another origin, not from a trusted proxy, or unverifiable.
 	errNoAssertion           = errors.New("no proxy assertion presented")
 	errForeignOrigin         = errors.New("proxy assertion presented from a foreign origin")
 	errAssertionPeer         = fmt.Errorf("%w: the assertion did not arrive from a trusted proxy", store.ErrCredentialRejected)
 	errAssertionsUnavailable = errors.New("proxy assertion verification is unavailable")
 )
 
+// RequestVerifier checks the identity assertion a trusted reverse proxy attaches
+// to a request and returns the external identity it carries. Implementations
+// report identity.ErrUnavailable when they cannot verify at the moment.
 type RequestVerifier interface {
 	Verify(r *http.Request) (store.ExternalIdentity, error)
 }
 
+// isisAuthenticated binds the browser request through Golem and passes the
+// resolved Nabu principal and present-user headers to the protected handler.
 func (h *host) isisAuthenticated(next http.Handler) http.Handler {
 	if h.gateBinding == nil {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -44,6 +51,9 @@ func (h *host) isisAuthenticated(next http.Handler) http.Handler {
 	}))
 }
 
+// assertionAuthenticated resolves the standard proxy assertion to a principal.
+// A trusted caller without an assertion is handled as anonymous. Rejected
+// credentials and denied access use the HTTP or WebSocket refusal path.
 func (h *host) assertionAuthenticated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, credential, err := h.assertedPrincipal(r, store.SurfaceAPI)
@@ -65,6 +75,8 @@ func (h *host) assertionAuthenticated(next http.Handler) http.Handler {
 	})
 }
 
+// refuseAccess answers an identity that is valid but not allowed in: 403, except
+// on a WebSocket upgrade, which is treated like a rejected credential.
 func (h *host) refuseAccess(w http.ResponseWriter, r *http.Request, next http.Handler) {
 	if isLiveUpgrade(r) {
 		h.refuseCredential(w, r, next)
@@ -73,6 +85,9 @@ func (h *host) refuseAccess(w http.ResponseWriter, r *http.Request, next http.Ha
 	http.Error(w, "forbidden", http.StatusForbidden)
 }
 
+// assertedPrincipal verifies the gateway assertion and signs the identity into
+// the requested Nabu surface. The credential expires with the assertion or,
+// for a WebSocket on this path, after the configured socket lifetime.
 func (h *host) assertedPrincipal(r *http.Request, surface store.ExternalSurface) (store.Principal, store.Credential, error) {
 	if h.assertions == nil {
 		return store.Principal{}, store.Credential{}, errAssertionsUnavailable
@@ -92,6 +107,8 @@ func (h *host) assertedPrincipal(r *http.Request, surface store.ExternalSurface)
 	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: expiresAt}, nil
 }
 
+// verifiedIdentity uses the gateway verifier and maps missing assertions,
+// untrusted peers, foreign origins, and verifier outages to their HTTP-layer errors.
 func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error) {
 	verified, err := h.assertions.Verify(r)
 	switch {
@@ -109,6 +126,8 @@ func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error)
 	return verified, nil
 }
 
+// assertedMCPVerifier returns the MCP token verifier of proxy mode: it ignores
+// the bearer value and authenticates the proxy assertion for the MCP surface.
 func (h *host) assertedMCPVerifier() auth.TokenVerifier {
 	return func(_ context.Context, _ string, r *http.Request) (*auth.TokenInfo, error) {
 		principal, credential, err := h.assertedPrincipal(r, store.SurfaceMCP)
@@ -119,6 +138,10 @@ func (h *host) assertedMCPVerifier() auth.TokenVerifier {
 	}
 }
 
+// mcpRefusal translates a failure of the MCP assertion into the error returned
+// to the bearer middleware: an unknown external identity is passed through, a
+// missing, foreign, rejected or denied assertion is an invalid token, and anything
+// else is logged and reported as unavailable.
 func (h *host) mcpRefusal(r *http.Request, err error) error {
 	switch {
 	case errors.Is(err, store.ErrExternalIdentityUnknown):
@@ -132,6 +155,9 @@ func (h *host) mcpRefusal(r *http.Request, err error) error {
 	}
 }
 
+// withBearerShape ensures the request has a well-formed Authorization bearer
+// header, adding the placeholder when it has none, so the bearer middleware
+// reaches the verifier that reads the proxy assertion.
 func withBearerShape(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := bearerValue(r.Header.Get("Authorization")); !ok {

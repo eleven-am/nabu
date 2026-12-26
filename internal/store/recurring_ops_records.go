@@ -12,8 +12,10 @@ import (
 
 const recurringPageSize = 500
 
+// errIncompleteSeriesRow is returned when a recurring series row lacks a selected field.
 var errIncompleteSeriesRow = errors.New("recurring series row is missing a selected field")
 
+// seriesRecord is a stored recurring series in the form the recurring package works with.
 type seriesRecord struct {
 	id          golem.UUID
 	payeeKey    string
@@ -30,6 +32,9 @@ type seriesRecord struct {
 	createdAt   time.Time
 }
 
+// seriesRecordOf reads a series row selected with seriesRecordFields. The price change is set only
+// when both the previous amount and the change date are stored. It fails with errIncompleteSeriesRow
+// on a missing column.
 func seriesRecordOf(row golem.Row[RecurringSeries]) (seriesRecord, error) {
 	fields := rowFields[RecurringSeries]{row: row}
 	record := seriesRecord{
@@ -57,6 +62,7 @@ func seriesRecordOf(row golem.Row[RecurringSeries]) (seriesRecord, error) {
 	return record, nil
 }
 
+// seriesRecordFields selects the columns seriesRecordOf reads.
 func seriesRecordFields() golem.Projection[RecurringSeries] {
 	return RecurringSerieses.Select(
 		RecurringSerieses.ID, RecurringSerieses.PayeeKey, RecurringSerieses.Currency, RecurringSerieses.Amount, RecurringSerieses.Frequency,
@@ -66,10 +72,13 @@ func seriesRecordFields() golem.Projection[RecurringSeries] {
 	)
 }
 
+// tracked returns the fields that identify what the series tracks.
 func (r seriesRecord) tracked() recurring.Tracked {
 	return recurring.Tracked{PayeeKey: r.payeeKey, Currency: r.currency, Frequency: r.frequency, Pricing: r.pricing, Anchor: r.anchor}
 }
 
+// known returns the series as the recurring package knows it. It is marked when the user created it
+// and dismissed when its status is dismissed.
 func (r seriesRecord) known() recurring.Known {
 	return recurring.Known{
 		ID:        r.id,
@@ -81,6 +90,7 @@ func (r seriesRecord) known() recurring.Known {
 	}
 }
 
+// knownOf converts every record with known.
 func knownOf(records []seriesRecord) []recurring.Known {
 	known := make([]recurring.Known, len(records))
 	for i, record := range records {
@@ -89,14 +99,17 @@ func knownOf(records []seriesRecord) []recurring.Known {
 	return known
 }
 
+// seriesIdentity selects only the series ID.
 func seriesIdentity() golem.Projection[RecurringSeries] {
 	return RecurringSerieses.Select(RecurringSerieses.ID)
 }
 
+// seriesFinder is the read access to recurring series, satisfied by a transaction or a table.
 type seriesFinder interface {
 	FindMany(ctx context.Context, options ...golem.ReadOption[RecurringSeries]) ([]golem.Row[RecurringSeries], error)
 }
 
+// loadSeriesRecords reads every series matching scope, in pages ordered by ID.
 func loadSeriesRecords(ctx context.Context, finder seriesFinder, scope golem.Predicate[RecurringSeries]) ([]seriesRecord, error) {
 	return readAllPages(
 		recurringPageSize,
@@ -125,14 +138,17 @@ func loadSeriesRecords(ctx context.Context, finder seriesFinder, scope golem.Pre
 	)
 }
 
+// eventFinder is the read access to events, satisfied by a transaction or a table.
 type eventFinder interface {
 	FindMany(ctx context.Context, options ...golem.ReadOption[Event]) ([]golem.Row[Event], error)
 }
 
+// bookedPurchases matches purchase events that are booked.
 func bookedPurchases() golem.Predicate[Event] {
 	return Events.Kind.Eq(EventPurchase).And(Events.Status.Eq(RecordBooked))
 }
 
+// loadPurchaseCharges reads the booked purchases matching scope as recurring charges.
 func loadPurchaseCharges(ctx context.Context, finder eventFinder, scope golem.Predicate[Event]) ([]recurring.Charge, error) {
 	purchases, err := loadPurchases(ctx, finder, scope)
 	if err != nil {
@@ -141,6 +157,7 @@ func loadPurchaseCharges(ctx context.Context, finder eventFinder, scope golem.Pr
 	return chargesOfPurchases(purchases), nil
 }
 
+// chargesOfPurchases returns the charge of each purchase, in order.
 func chargesOfPurchases(purchases []purchaseCharge) []recurring.Charge {
 	charges := make([]recurring.Charge, len(purchases))
 	for i, purchase := range purchases {
@@ -149,6 +166,8 @@ func chargesOfPurchases(purchases []purchaseCharge) []recurring.Charge {
 	return charges
 }
 
+// loadPurchases reads every booked purchase event matching scope, in pages ordered by ID, with its
+// event ID and charge.
 func loadPurchases(ctx context.Context, finder eventFinder, scope golem.Predicate[Event]) ([]purchaseCharge, error) {
 	return readAllPages(
 		recurringPageSize,
@@ -177,11 +196,15 @@ func loadPurchases(ctx context.Context, finder eventFinder, scope golem.Predicat
 	)
 }
 
+// purchaseCharge is a booked purchase event with the charge the recurring package sees: payee key,
+// normalised currency, booking date and amount.
 type purchaseCharge struct {
 	eventID golem.UUID
 	charge  recurring.Charge
 }
 
+// purchaseChargeOf reads an event row selected with its ID, payee key, currency, date and amount,
+// failing on a missing column.
 func purchaseChargeOf(row golem.Row[Event]) (purchaseCharge, error) {
 	fields := rowFields[Event]{row: row}
 	charge := purchaseCharge{

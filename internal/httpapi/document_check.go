@@ -9,6 +9,9 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
+// DocumentCheckProfile returns, as JSON, the profile of the generated GraphQL
+// document checker (schema bundle, limits and introspection settings of the
+// GraphQL configuration), so a client can check documents against it offline.
 func DocumentCheckProfile() ([]byte, error) {
 	config := GraphQLConfig(slog.Default())
 	checker, err := golemgraphql.NewGeneratedDocumentChecker(golemgraphql.GeneratedDocumentCheckConfig{

@@ -12,15 +12,22 @@ import (
 )
 
 const (
+	// maxRequestBytes limits a registration body; authMethodNone is the only token endpoint authentication method.
 	maxRequestBytes = 64 << 10
 	authMethodNone  = "none"
 )
 
 var (
+	// The grant and response types a registering client may ask for.
 	supportedGrantTypes    = []string{"authorization_code", "refresh_token"}
 	supportedResponseTypes = []string{"code"}
 )
 
+// register handles POST /oauth/register (dynamic client registration). It reads
+// the client metadata (at most 64 KiB), refuses unacceptable metadata with 400,
+// registers a public client through the store and answers 201 with the client id
+// and the metadata as registered. The store's registration limit gives 503, any
+// other failure 500.
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	var metadata oauthex.ClientRegistrationMetadata
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
@@ -49,6 +56,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// refuseRegistration checks registration metadata and returns the error code of
+// the first problem: unacceptable redirect URIs, an over-long name, an
+// authentication method other than none, or unsupported grant or response types.
 func refuseRegistration(metadata oauthex.ClientRegistrationMetadata) (errorCode, bool) {
 	switch {
 	case !validRedirectURIs(metadata.RedirectURIs):
@@ -63,6 +73,7 @@ func refuseRegistration(metadata oauthex.ClientRegistrationMetadata) (errorCode,
 	return "", false
 }
 
+// subsetOf reports whether every requested value is supported.
 func subsetOf(requested, supported []string) bool {
 	for _, value := range requested {
 		if !slices.Contains(supported, value) {
@@ -72,6 +83,8 @@ func subsetOf(requested, supported []string) bool {
 	return true
 }
 
+// registeredMetadata is the metadata returned to a newly registered client; grant
+// types default to authorization_code and no client secret is issued.
 func registeredMetadata(requested oauthex.ClientRegistrationMetadata, client store.OAuthClientInfo) oauthex.ClientRegistrationMetadata {
 	grantTypes := requested.GrantTypes
 	if len(grantTypes) == 0 {
