@@ -224,7 +224,7 @@ func (p *process) externalAuthentication(ctx context.Context) (httpapi.RequestVe
 	client := &http.Client{Timeout: issuerHTTPTimeout}
 	switch p.cfg.Auth.Mode {
 	case config.AuthProxy:
-		gate, err := identity.OpenGate(ctx, p.cfg.Auth.Profile, p.cfg.Proxy, client, p.deps.Now)
+		gate, err := identity.OpenGate(ctx, p.cfg, client, p.deps.Now)
 		if err != nil {
 			return nil, nil, fmt.Errorf("prepare proxy authentication: %w", err)
 		}

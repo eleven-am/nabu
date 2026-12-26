@@ -233,11 +233,11 @@ nabu sits behind a gateway that authenticates people and adds a signed JWT to ev
 | `NABU_PROXY_GROUPS_CLAIM` | `standard` profile only: claim listing their groups, as a dot-separated path. It holds a list of names, or a single name. | `groups` |
 | `NABU_PROXY_SIGN_OUT_URL` | Where **Sign out** sends people, normally the gateway's logout address. | none: back to the front page |
 | `NABU_PROXY_AUTHORIZATION_SERVER` | The authorization server AI assistants should get their tokens from. Leave it unset when the gateway serves the protected-resource metadata itself, as an isis-style gateway does. | none |
-| `NABU_PROXY_SOCKET_LIFETIME` | How long a live-updates connection stays open before the gateway session is checked again (minimum `1m`). | `10m` |
+| `NABU_PROXY_SOCKET_LIFETIME` | Maximum time a live-updates connection stays open before the gateway session is checked again (minimum `1m`). An isis credential can expire sooner. | `10m` |
 
 If the gateway session ends while nabu is open, nabu reloads the page once so the gateway can send you to sign in. If you are still signed out after that, it stops and shows a **Reload** button instead of looping.
 
-**Example: an isis gateway.** The default profile needs no header, type or claim settings:
+**Example: an isis gateway.** Use isis v0.0.28 or later. Each forwarded request must carry a fresh assertion bound to its HTTP method and public URL. The default profile needs no header, type or claim settings:
 
 ```
 NABU_AUTH_MODE=proxy

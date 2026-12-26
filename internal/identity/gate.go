@@ -2,52 +2,83 @@ package identity
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
-	isis "github.com/eleven-am/isis-sdk/go"
+	golemisis "github.com/eleven-am/golem/go/identity/isis"
+	sdk "github.com/eleven-am/isis-sdk/go"
 
 	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/store"
 )
 
-// Gate authenticates requests that a trusted reverse proxy has already authenticated,
-// by verifying the signed assertion the proxy attaches.
+// Gate verifies a signed assertion and accepts the configured header of a standard proxy.
 type Gate struct {
-	gate   *isis.Gate
-	source tokenSource
+	authenticator *golemisis.Authenticator
+	header        string
 }
 
-// OpenGate discovers the identity provider named by settings.Issuer, loads its signing
-// keys, and returns a Gate that accepts assertions issued for settings.Audience.
-// profile selects how assertions are interpreted. It performs network requests with
-// client and fails when the issuer is unreachable or its keys cannot be loaded.
-func OpenGate(ctx context.Context, profile config.AuthProfile, settings config.Proxy, client *http.Client, now func() time.Time) (*Gate, error) {
-	verification, err := profileOf(profile, isis.StandardProfile{
+// OpenGate discovers the configured proxy issuer and loads its signing keys. It fails
+// if the proxy configuration is invalid or the issuer or signing keys are unavailable.
+func OpenGate(ctx context.Context, cfg config.Config, client *http.Client, now func() time.Time) (*Gate, error) {
+	settings := cfg.Proxy
+	verification, err := profileOf(cfg.Auth.Profile, sdk.StandardProfile{
 		AssertionType:   settings.TokenType,
-		AssertionHeader: settings.AssertionHeader,
+		AssertionHeader: config.IsisAssertionHeader,
 		GroupsClaim:     settings.GroupsClaim,
 	})
 	if err != nil {
 		return nil, err
 	}
-	issuer, err := discover(ctx, settings.Issuer, verification, client, now)
+	gateConfig := golemisis.Config{
+		Mode:                golemisis.ModeGate,
+		Issuer:              settings.Issuer,
+		Audience:            settings.Audience,
+		Origin:              cfg.Endpoints.Origin,
+		TrustedProxies:      cfg.TrustedProxies,
+		Profile:             &verification,
+		Leeway:              leeway,
+		SocketLifetime:      settings.SocketLifetime,
+		HTTPClient:          client,
+		Clock:               now,
+		AllowInsecureIssuer: strings.HasPrefix(strings.ToLower(settings.Issuer), insecureScheme),
+	}
+	if cfg.Auth.Profile == config.ProfileStandard {
+		gateConfig.MachineSubjectSuffix = machineSubjectEnd
+	} else {
+		gateConfig.PublicPathPrefix = strings.TrimPrefix(cfg.Endpoints.Issuer, cfg.Endpoints.Origin)
+	}
+	gate, err := golemisis.Open(ctx, gateConfig)
 	if err != nil {
 		return nil, err
 	}
-	gate, err := issuer.Gate(settings.Audience)
-	if err != nil {
-		return nil, err
-	}
-	return &Gate{gate: gate, source: tokenSource{issuer: settings.Issuer, profile: profile}}, nil
+	return &Gate{authenticator: gate, header: settings.AssertionHeader}, nil
 }
 
 // Verify checks the proxy assertion on r and returns the identity it establishes. It
 // returns an error when the assertion is missing, invalid, or expired.
 func (g *Gate) Verify(r *http.Request) (store.ExternalIdentity, error) {
-	caller, err := g.gate.Verify(r)
+	if !strings.EqualFold(g.header, config.IsisAssertionHeader) {
+		assertion := r.Header.Get(g.header)
+		if assertion == "" {
+			return store.ExternalIdentity{}, golemisis.ErrNoCredential
+		}
+		r = r.Clone(r.Context())
+		r.Header.Set(config.IsisAssertionHeader, assertion)
+	}
+	verified, err := g.authenticator.Authenticate(r)
+	if errors.Is(err, golemisis.ErrUnavailable) {
+		return store.ExternalIdentity{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
 	if err != nil {
 		return store.ExternalIdentity{}, err
 	}
-	return g.source.externalIdentity(caller), nil
+	identity := externalIdentity(verified.Issuer, verified.Caller, verified.Session, verified.Machine)
+	if expires := verified.Caller.CredentialExpires; !expires.IsZero() {
+		identity.CredentialValidUntil = expires.Add(leeway)
+	}
+	return identity, nil
 }

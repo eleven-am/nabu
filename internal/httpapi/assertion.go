@@ -74,11 +74,19 @@ func (h *host) assertedPrincipal(r *http.Request, surface store.ExternalSurface)
 	if err != nil {
 		return store.Principal{}, store.Credential{}, err
 	}
+	expiresAt := verified.ValidUntil
+	if isLiveUpgrade(r) {
+		now := h.deps.Now()
+		expiresAt = h.liveAssertionExpiry(now, verified.CredentialValidUntil)
+		if !expiresAt.After(now) {
+			return store.Principal{}, store.Credential{}, store.ErrCredentialRejected
+		}
+	}
 	principal, err := store.SignInExternal(r.Context(), h.system, h.deps, verified, surface)
 	if err != nil {
 		return store.Principal{}, store.Credential{}, err
 	}
-	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: h.assertionExpiry(r, verified)}, nil
+	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: expiresAt}, nil
 }
 
 func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error) {
@@ -92,11 +100,12 @@ func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error)
 	return verified, nil
 }
 
-func (h *host) assertionExpiry(r *http.Request, verified store.ExternalIdentity) time.Time {
-	if isLiveUpgrade(r) {
-		return h.deps.Now().Add(h.proxy.SocketLifetime)
+func (h *host) liveAssertionExpiry(now, credentialExpiry time.Time) time.Time {
+	socketLimit := now.Add(h.proxy.SocketLifetime)
+	if !credentialExpiry.IsZero() && credentialExpiry.Before(socketLimit) {
+		return credentialExpiry
 	}
-	return verified.ValidUntil
+	return socketLimit
 }
 
 func (h *host) assertedMCPVerifier() auth.TokenVerifier {

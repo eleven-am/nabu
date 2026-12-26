@@ -37,6 +37,9 @@ var authProfiles = []string{string(ProfileIsis), string(ProfileStandard)}
 
 var removedProxyKeys = []string{"NABU_PROXY_EMAIL_CLAIM", "NABU_PROXY_NAME_CLAIM", "NABU_PROXY_SCOPE_CLAIM"}
 
+// IsisAssertionHeader carries the signed assertion issued by the isis gateway.
+const IsisAssertionHeader = "X-Isis-Assertion"
+
 const (
 	defaultReadScope    = "nabu:read"
 	defaultWriteScope   = "nabu:write"
@@ -45,7 +48,6 @@ const (
 	defaultGroupsClaim  = "groups"
 	groupsPathSeparator = "."
 	defaultTokenType    = "JWT"
-	isisAssertionHeader = "X-Isis-Assertion"
 	isisAssertionType   = "isis-assertion+jwt"
 	authProfileKey      = "NABU_AUTH_PROFILE"
 	trustedProxiesKey   = "NABU_TRUSTED_PROXIES"
@@ -135,7 +137,7 @@ func (r *reader) proxy(profile AuthProfile, origin string, trusted []netip.Prefi
 		SocketLifetime: r.duration(proxySocketLifeKey, defaultSocketLife, minSocketLife),
 	}
 	if profile == ProfileIsis {
-		proxy.AssertionHeader = r.fixedByIsis(proxyAssertionKey, isisAssertionHeader)
+		proxy.AssertionHeader = r.fixedByIsis(proxyAssertionKey, IsisAssertionHeader)
 		proxy.TokenType = r.fixedByIsis(proxyTokenTypeKey, isisAssertionType)
 	} else {
 		proxy.AssertionHeader, _ = r.required(proxyAssertionKey)

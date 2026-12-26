@@ -48,9 +48,9 @@ var (
 // ExternalIdentity is the verified assertion about a person or service from the
 // external identity provider: who they are (Issuer and Subject), their email and
 // whether it is verified, display name, group memberships (GroupsStated says whether
-// the assertion listed groups at all), granted scopes (Unscoped marks an assertion
-// that carries no scopes), whether it is a Machine identity, and when it stops being
-// valid.
+// the assertion listed groups at all), granted scopes, and whether it is a Machine
+// identity. Unscoped permits the browser API's fallback for a session without a
+// recognized scope. ValidUntil is the expiry of the assertion or token itself.
 type ExternalIdentity struct {
 	Issuer        string
 	Subject       string
@@ -63,6 +63,9 @@ type ExternalIdentity struct {
 	Unscoped      bool
 	Machine       bool
 	ValidUntil    time.Time
+	// CredentialValidUntil is the gate credential's expiry including clock leeway.
+	// Zero means the gate supplied no expiry for the underlying credential.
+	CredentialValidUntil time.Time
 }
 
 // denyExternal builds an ErrExternalAccessDenied with a formatted reason.
