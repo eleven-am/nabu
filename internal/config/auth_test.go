@@ -38,7 +38,11 @@ func TestLoadReadsTheProxySettings(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	assert.Equal(t, Auth{Mode: AuthProxy, Profile: ProfileIsis, AdminGroup: "nabu-admins", RequiredGroup: "nabu-users", ReadScope: "nabu:read", WriteScope: "nabu:write", SignOutURL: "https://idp.example.com/sign-out?next=/"}, cfg.Auth)
+	assert.Equal(t, Auth{
+		Mode: AuthProxy, Profile: ProfileIsis, AdminGroup: "nabu-admins", RequiredGroup: "nabu-users",
+		ReadScope: "nabu:read", WriteScope: "nabu:write", BrowserReadScope: "nabu:browser.read", BrowserWriteScope: "nabu:browser.write",
+		SignOutURL: "https://idp.example.com/sign-out?next=/",
+	}, cfg.Auth)
 	assert.Equal(t, Proxy{
 		AssertionHeader:     "X-Isis-Assertion",
 		Issuer:              "https://idp.example.com/application/o/nabu/",
@@ -49,6 +53,18 @@ func TestLoadReadsTheProxySettings(t *testing.T) {
 		SocketLifetime:      10 * time.Minute,
 	}, cfg.Proxy)
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, cfg.TrustedProxies)
+}
+
+func TestLoadReadsIsisBrowserScopesSeparatelyFromMCPScopes(t *testing.T) {
+	cfg, err := load(proxyEnv(map[string]string{
+		"NABU_BROWSER_READ_SCOPE":  "ledger:view",
+		"NABU_BROWSER_WRITE_SCOPE": "ledger:edit",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "ledger:view", cfg.Auth.BrowserReadScope)
+	assert.Equal(t, "ledger:edit", cfg.Auth.BrowserWriteScope)
+	assert.Equal(t, "nabu:read", cfg.Auth.ReadScope)
+	assert.Equal(t, "nabu:write", cfg.Auth.WriteScope)
 }
 
 func standardEnv(overrides map[string]string) map[string]string {

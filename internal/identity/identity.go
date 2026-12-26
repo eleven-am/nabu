@@ -23,14 +23,18 @@ type tokenSource struct {
 }
 
 func (s tokenSource) externalIdentity(caller isis.Caller) store.ExternalIdentity {
+	return externalIdentity(s.issuer, caller, caller.Credential == isis.CredentialSession, s.isMachine(caller))
+}
+
+func externalIdentity(issuer string, caller isis.Caller, session, machine bool) store.ExternalIdentity {
 	identity := store.ExternalIdentity{
-		Issuer:       s.issuer,
+		Issuer:       issuer,
 		Subject:      caller.Subject,
 		Groups:       caller.Groups,
 		GroupsStated: caller.GroupsStated,
 		Scopes:       caller.Scopes,
-		Unscoped:     caller.Credential == isis.CredentialSession,
-		Machine:      s.isMachine(caller),
+		Unscoped:     session,
+		Machine:      machine,
 	}
 	if caller.Person != nil {
 		identity.Email = caller.Person.Email

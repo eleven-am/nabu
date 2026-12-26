@@ -224,7 +224,8 @@ func notSamePayeeChange(ctx context.Context, args NotSamePayeeArgs) (ledgerChang
 // ledger at once. It needs a read_write credential. A failure of the immediate
 // regroup is logged, not returned, because the queued job finishes it.
 func correctLedger(ctx context.Context, caller *Caller[Principal], operation string, change ledgerChange) (bool, error) {
-	if err := requireWritable(ctx, operation); err != nil {
+	userID, err := writableLedgerUser(ctx, operation)
+	if err != nil {
 		return false, err
 	}
 	deps, err := installed()
@@ -235,19 +236,30 @@ func correctLedger(ctx context.Context, caller *Caller[Principal], operation str
 	if err != nil {
 		return false, err
 	}
-	userID := golem.ActorFrom[Actor](ctx).UserID
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
-		if err := change(tx, userID); err != nil {
-			return err
-		}
-		return enqueueRegroup(ctx, tx, userID)
-	}, golem.RetryConflicts(categoryConflictRetries))
-	if err != nil {
+	if err = commitLedgerChange(ctx, caller, userID, change); err != nil {
 		return false, err
 	}
 	_, err = RegroupLedger(ctx, system, userID)
 	reportCommittedRecountFailure(ctx, deps, operation, userID, err)
 	return true, nil
+}
+
+func writableLedgerUser(ctx context.Context, operation string) (golem.UUID, error) {
+	if err := requireWritable(ctx, operation); err != nil {
+		return golem.UUID{}, err
+	}
+	return golem.ActorFrom[Actor](ctx).UserID, nil
+}
+
+func commitLedgerChange(ctx context.Context, caller *Caller[Principal], userID golem.UUID, change ledgerChange) error {
+	return ledgerStateOf(userID).commitCorrection(func() error {
+		return caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+			if err := change(tx, userID); err != nil {
+				return err
+			}
+			return enqueueRegroup(ctx, tx, userID)
+		}, golem.RetryConflicts(categoryConflictRetries))
+	})
 }
 
 // markRecordAs marks one of the caller's bank lines with the correction kind and

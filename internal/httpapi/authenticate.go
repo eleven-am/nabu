@@ -40,6 +40,9 @@ func (h *host) permittedKinds(requested []store.CredentialKind) []store.Credenti
 
 func (h *host) authenticated(requested ...store.CredentialKind) func(http.Handler) http.Handler {
 	if h.deps.Auth.Mode == config.AuthProxy {
+		if h.deps.Auth.Profile == config.ProfileIsis {
+			return h.isisAuthenticated
+		}
 		return h.assertionAuthenticated
 	}
 	allowed := h.permittedKinds(requested)
@@ -50,9 +53,7 @@ func (h *host) authenticated(requested ...store.CredentialKind) func(http.Handle
 				return
 			}
 			if presented.anonymous() {
-				if h.anonymous.admit(w, r) {
-					next.ServeHTTP(w, asAnonymous(r))
-				}
+				h.serveAnonymous(w, r, next)
 				return
 			}
 			principal, credential, err := h.resolve(r.Context(), presented)
@@ -66,6 +67,12 @@ func (h *host) authenticated(requested ...store.CredentialKind) func(http.Handle
 				h.serveAuthenticated(w, r, next, presented, principal, credential)
 			}
 		})
+	}
+}
+
+func (h *host) serveAnonymous(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	if h.anonymous.admit(w, r) {
+		next.ServeHTTP(w, asAnonymous(r))
 	}
 }
 

@@ -40,6 +40,22 @@ func Undecided[ID comparable]() Decision[ID] {
 	return Decision[ID]{Reason: ReasonNone}
 }
 
+// DecideUserChoice applies the rules that can settle an event without automatic
+// evidence. The second result reports whether the category is settled, including
+// when an own-account move or an explicit choice leaves the event uncategorised.
+func DecideUserChoice[ID comparable](kind ledger.EventKind, payment, payee Choice[ID]) (Decision[ID], bool) {
+	switch {
+	case kind == ledger.Move:
+		return Undecided[ID](), true
+	case payment.Made:
+		return Decision[ID]{Reason: ReasonManual, Chosen: payment.Category}, true
+	case payee.Made:
+		return Decision[ID]{Reason: ReasonMerchantHistory, Chosen: payee.Category}, true
+	default:
+		return Decision[ID]{}, false
+	}
+}
+
 // Decide returns the category of an event by the first rule that applies: moves
 // between a person's own accounts are never categorised; then the person's choice for
 // the payment, their category for the payee, a refund's purchase's decision, income,
@@ -47,13 +63,10 @@ func Undecided[ID comparable]() Decision[ID] {
 // merchant code, the lookup's category, the lookup's card code, and a transfer to a
 // person. It returns Undecided when no rule applies.
 func Decide[ID comparable](evidence Evidence[ID]) Decision[ID] {
+	if decided, settled := DecideUserChoice(evidence.Kind, evidence.PaymentChoice, evidence.PayeeChoice); settled {
+		return decided
+	}
 	switch {
-	case evidence.Kind == ledger.Move:
-		return Undecided[ID]()
-	case evidence.PaymentChoice.Made:
-		return Decision[ID]{Reason: ReasonManual, Chosen: evidence.PaymentChoice.Category}
-	case evidence.PayeeChoice.Made:
-		return Decision[ID]{Reason: ReasonMerchantHistory, Chosen: evidence.PayeeChoice.Category}
 	case evidence.Kind == ledger.Refund:
 		return evidence.Refunded
 	case evidence.Kind == ledger.Income:

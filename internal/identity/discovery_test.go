@@ -39,7 +39,7 @@ func provider(t *testing.T, issuerPath, keysPath string) (*httptest.Server, stri
 func openBoth(t *testing.T, server *httptest.Server, issuer string) (gate, party error) {
 	t.Helper()
 	proxy := isisProxyAt(issuer)
-	_, gate = identity.OpenGate(t.Context(), config.ProfileIsis, proxy, server.Client(), clock)
+	_, gate = identity.OpenGate(t.Context(), gateConfig(config.ProfileIsis, proxy), server.Client(), clock)
 	sealer, err := secrets.NewSealer(make([]byte, 32))
 	require.NoError(t, err)
 	settings := config.OIDC{Issuer: issuer, ClientID: clientID, ClientSecret: "secret", Scopes: []string{"openid"}, GroupsClaim: []string{"groups"}, RedirectURL: redirectURL}

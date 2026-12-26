@@ -8,13 +8,14 @@ import (
 	"strings"
 	"time"
 
+	golemisis "github.com/eleven-am/golem/go/identity/isis"
 	isis "github.com/eleven-am/isis-sdk/go"
 
 	"github.com/eleven-am/nabu/internal/config"
 )
 
 const (
-	leeway         = 30 * time.Second
+	leeway         = golemisis.DefaultLeeway
 	insecureScheme = "http://"
 )
 

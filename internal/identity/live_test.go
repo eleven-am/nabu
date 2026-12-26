@@ -22,9 +22,9 @@ const liveTimeout = 15 * time.Second
 func TestTheGateDiscoversALiveIssuer(t *testing.T) {
 	issuer := os.Getenv("NABU_LIVE_ISSUER")
 	require.NotEmpty(t, issuer, "set NABU_LIVE_ISSUER to the issuer URL to check")
-	settings := config.Proxy{Issuer: issuer, Audience: "https://nabu.invalid"}
+	settings := config.Proxy{Issuer: issuer, Audience: "https://nabu.invalid", AssertionHeader: config.IsisAssertionHeader}
 
-	_, err := identity.OpenGate(t.Context(), config.ProfileIsis, settings, &http.Client{Timeout: liveTimeout}, time.Now)
+	_, err := identity.OpenGate(t.Context(), gateConfig(config.ProfileIsis, settings), &http.Client{Timeout: liveTimeout}, time.Now)
 
 	require.NoError(t, err)
 }

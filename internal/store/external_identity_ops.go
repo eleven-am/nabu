@@ -48,9 +48,9 @@ var (
 // ExternalIdentity is the verified assertion about a person or service from the
 // external identity provider: who they are (Issuer and Subject), their email and
 // whether it is verified, display name, group memberships (GroupsStated says whether
-// the assertion listed groups at all), granted scopes (Unscoped marks an assertion
-// that carries no scopes), whether it is a Machine identity, and when it stops being
-// valid.
+// the assertion listed groups at all), granted scopes, and whether it is a Machine
+// identity. Unscoped permits the browser API's fallback for a session without a
+// recognized scope. ValidUntil is the expiry of the assertion or token itself.
 type ExternalIdentity struct {
 	Issuer        string
 	Subject       string
@@ -103,7 +103,23 @@ func SignInExternal(ctx context.Context, system System[Principal], deps Dependen
 	if err != nil {
 		return Principal{}, err
 	}
-	email, err := NormalizeEmail(identity.Email)
+	return signInExternal(ctx, system, admission)
+}
+
+// SignInAdmittedExternal links or creates the user for an externally admitted identity
+// and gives its principal the scope already granted by the caller's admission policy.
+func SignInAdmittedExternal(ctx context.Context, system System[Principal], auth config.Auth, identity ExternalIdentity, scope Scope) (Principal, error) {
+	if err := requireEligible(identity); err != nil {
+		return Principal{}, err
+	}
+	if scope != ScopeRead && scope != ScopeReadWrite {
+		return Principal{}, denyExternal("invalid admitted scope %q", scope)
+	}
+	return signInExternal(ctx, system, externalAdmissionFor(auth, identity, scope))
+}
+
+func signInExternal(ctx context.Context, system System[Principal], admission externalAdmission) (Principal, error) {
+	email, err := NormalizeEmail(admission.identity.Email)
 	if err != nil {
 		return Principal{}, denyExternal("the identity carries no usable email: %v", err)
 	}
@@ -163,8 +179,12 @@ func admitExternal(auth config.Auth, identity ExternalIdentity, surface External
 	if err = requireRequiredGroup(auth, identity); err != nil {
 		return externalAdmission{}, err
 	}
+	return externalAdmissionFor(auth, identity, scope), nil
+}
+
+func externalAdmissionFor(auth config.Auth, identity ExternalIdentity, scope Scope) externalAdmission {
 	role, roleConfigured := assignedRole(auth, identity)
-	return externalAdmission{identity: identity, scope: scope, role: role, roleConfigured: roleConfigured}, nil
+	return externalAdmission{identity: identity, scope: scope, role: role, roleConfigured: roleConfigured}
 }
 
 // principal builds the external-credential Principal for a user under the admitted scope.

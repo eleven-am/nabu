@@ -5,8 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
+	golemisis "github.com/eleven-am/golem/go/identity/isis"
+	sdk "github.com/eleven-am/isis-sdk/go"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
 	"github.com/eleven-am/nabu/internal/identity"
@@ -26,14 +27,29 @@ type RequestVerifier interface {
 	Verify(r *http.Request) (store.ExternalIdentity, error)
 }
 
+func (h *host) isisAuthenticated(next http.Handler) http.Handler {
+	if h.gateBinding == nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "gateway authentication unavailable", http.StatusServiceUnavailable)
+		})
+	}
+	return h.gateBinding.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		principal, _ := h.gateBinding.PrincipalFromContext(r.Context())
+		if !principal.Authenticated {
+			h.serveAnonymous(w, r, next)
+			return
+		}
+		ctx := store.WithPresentUser(withPrincipal(r.Context(), principal), h.presentUser(r))
+		next.ServeHTTP(w, r.WithContext(ctx))
+	}))
+}
+
 func (h *host) assertionAuthenticated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, credential, err := h.assertedPrincipal(r, store.SurfaceAPI)
 		switch {
 		case errors.Is(err, errNoAssertion):
-			if h.anonymous.admit(w, r) {
-				next.ServeHTTP(w, asAnonymous(r))
-			}
+			h.serveAnonymous(w, r, next)
 		case errors.Is(err, errForeignOrigin):
 			rejectOrigin(w)
 		case errors.Is(err, store.ErrCredentialRejected):
@@ -58,15 +74,6 @@ func (h *host) refuseAccess(w http.ResponseWriter, r *http.Request, next http.Ha
 }
 
 func (h *host) assertedPrincipal(r *http.Request, surface store.ExternalSurface) (store.Principal, store.Credential, error) {
-	if r.Header.Get(h.proxy.AssertionHeader) == "" {
-		return store.Principal{}, store.Credential{}, errNoAssertion
-	}
-	if origin := r.Header.Get("Origin"); origin != "" && origin != h.deps.Endpoints.Origin {
-		return store.Principal{}, store.Credential{}, errForeignOrigin
-	}
-	if !h.clients.fromTrustedPeer(r) {
-		return store.Principal{}, store.Credential{}, errAssertionPeer
-	}
 	if h.assertions == nil {
 		return store.Principal{}, store.Credential{}, errAssertionsUnavailable
 	}
@@ -74,11 +81,15 @@ func (h *host) assertedPrincipal(r *http.Request, surface store.ExternalSurface)
 	if err != nil {
 		return store.Principal{}, store.Credential{}, err
 	}
+	expiresAt := verified.ValidUntil
+	if isLiveUpgrade(r) {
+		expiresAt = h.deps.Now().Add(h.proxy.SocketLifetime)
+	}
 	principal, err := store.SignInExternal(r.Context(), h.system, h.deps, verified, surface)
 	if err != nil {
 		return store.Principal{}, store.Credential{}, err
 	}
-	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: h.assertionExpiry(r, verified)}, nil
+	return principal, store.Credential{Kind: store.CredentialExternal, ExpiresAt: expiresAt}, nil
 }
 
 func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error) {
@@ -86,17 +97,16 @@ func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error)
 	switch {
 	case errors.Is(err, identity.ErrUnavailable):
 		return store.ExternalIdentity{}, fmt.Errorf("%w: %w", errAssertionsUnavailable, err)
+	case errors.Is(err, golemisis.ErrNoCredential), errors.Is(err, sdk.ErrNoCredential):
+		return store.ExternalIdentity{}, errNoAssertion
+	case errors.Is(err, sdk.ErrUntrustedSource):
+		return store.ExternalIdentity{}, errAssertionPeer
+	case errors.Is(err, sdk.ErrCrossOrigin):
+		return store.ExternalIdentity{}, errForeignOrigin
 	case err != nil:
 		return store.ExternalIdentity{}, fmt.Errorf("%w: %w", store.ErrCredentialRejected, err)
 	}
 	return verified, nil
-}
-
-func (h *host) assertionExpiry(r *http.Request, verified store.ExternalIdentity) time.Time {
-	if isLiveUpgrade(r) {
-		return h.deps.Now().Add(h.proxy.SocketLifetime)
-	}
-	return verified.ValidUntil
 }
 
 func (h *host) assertedMCPVerifier() auth.TokenVerifier {

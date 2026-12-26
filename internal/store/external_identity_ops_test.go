@@ -63,6 +63,19 @@ func userCount(t *testing.T, env *storetest.Env) int64 {
 	return count
 }
 
+func TestAnAdmittedMachineCannotBeLinkedToANabuUser(t *testing.T) {
+	auth := externalAuth()
+	env := externalEnv(t, auth)
+	identity := externalPerson("fixture-service", "service@example.test")
+	identity.Machine = true
+
+	principal, err := store.SignInAdmittedExternal(t.Context(), env.System, auth, identity, store.ScopeReadWrite)
+
+	require.ErrorIs(t, err, store.ErrExternalAccessDenied)
+	require.Empty(t, principal)
+	require.Zero(t, userCount(t, env))
+}
+
 func TestANewExternalPersonCreatesAUserAndLaterSignInsReuseIt(t *testing.T) {
 	env := externalEnv(t, externalAuth())
 

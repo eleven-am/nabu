@@ -240,23 +240,22 @@ type recordLink struct {
 	eventID  golem.Null[golem.UUID]
 }
 
-func (plan regroupPlan) write(ctx context.Context, system System[Principal]) (LedgerRegroup, error) {
-	result := LedgerRegroup{Removed: int32(len(plan.assignment.removed))}
-	err := inLedgerBatches(ctx, system, plan.assignment.removed, ledgerDeleteBatch, func(tx *SystemTx[Principal], removed []golem.UUID) error {
+func (plan regroupPlan) write(ctx context.Context, writer regroupWriter) (LedgerRegroup, error) {
+	removed, err := inLedgerBatches(ctx, writer, plan.assignment.removed, ledgerDeleteBatch, func(tx *SystemTx[Principal], removed []golem.UUID) error {
 		_, err := tx.Events.DeleteMany(ctx, Events.ID.In(removed...))
 		return err
 	})
+	result := LedgerRegroup{Removed: removed}
 	if err != nil {
-		return LedgerRegroup{}, err
+		return result, err
 	}
-	current, inserted, err := plan.insertNewEvents(ctx, system)
-	if err != nil {
-		return LedgerRegroup{}, err
-	}
+	current, inserted, err := plan.insertNewEvents(ctx, writer)
 	result.Inserted = inserted
+	if err != nil {
+		return result, err
+	}
 	changed := plan.changedEvents(current)
-	result.Updated = int32(len(changed))
-	err = inLedgerBatches(ctx, system, changed, ledgerWriteBatch, func(tx *SystemTx[Principal], batch []storedEvent) error {
+	result.Updated, err = inLedgerBatches(ctx, writer, changed, ledgerWriteBatch, func(tx *SystemTx[Principal], batch []storedEvent) error {
 		for _, event := range batch {
 			if err := updateEvent(ctx, tx, event.id, event.row); err != nil {
 				return err
@@ -265,14 +264,14 @@ func (plan regroupPlan) write(ctx context.Context, system System[Principal]) (Le
 		return nil
 	})
 	if err != nil {
-		return LedgerRegroup{}, err
+		return result, err
 	}
 	relinks := plan.relinks(current)
-	result.Relinked = int32(len(relinks))
-	return result, inLedgerBatches(ctx, system, relinks, ledgerWriteBatch, relinkRecords(ctx))
+	result.Relinked, err = inLedgerBatches(ctx, writer, relinks, ledgerWriteBatch, relinkRecords(ctx))
+	return result, err
 }
 
-func (plan regroupPlan) insertNewEvents(ctx context.Context, system System[Principal]) ([]storedEvent, int32, error) {
+func (plan regroupPlan) insertNewEvents(ctx context.Context, writer regroupWriter) ([]storedEvent, int32, error) {
 	current := make([]storedEvent, len(plan.planned))
 	var fresh []int
 	for i, kept := range plan.assignment.kept {
@@ -282,7 +281,7 @@ func (plan regroupPlan) insertNewEvents(ctx context.Context, system System[Princ
 		}
 		fresh = append(fresh, i)
 	}
-	err := inLedgerBatches(ctx, system, fresh, ledgerWriteBatch, func(tx *SystemTx[Principal], batch []int) error {
+	inserted, err := inLedgerBatches(ctx, writer, fresh, ledgerWriteBatch, func(tx *SystemTx[Principal], batch []int) error {
 		for _, i := range batch {
 			row := plan.planned[i].row
 			row.refundOfEventID = golem.Null[golem.UUID]{}
@@ -294,7 +293,7 @@ func (plan regroupPlan) insertNewEvents(ctx context.Context, system System[Princ
 		}
 		return nil
 	})
-	return current, int32(len(fresh)), err
+	return current, inserted, err
 }
 
 func (plan regroupPlan) changedEvents(current []storedEvent) []storedEvent {
@@ -333,16 +332,18 @@ func (plan regroupPlan) relinks(current []storedEvent) []recordLink {
 	return relinks
 }
 
-func inLedgerBatches[T any](ctx context.Context, system System[Principal], items []T, size int, write func(tx *SystemTx[Principal], batch []T) error) error {
+func inLedgerBatches[T any](ctx context.Context, writer regroupWriter, items []T, size int, write func(tx *SystemTx[Principal], batch []T) error) (int32, error) {
+	var committed int32
 	for batch := range slices.Chunk(items, size) {
-		err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
+		err := writer.transaction(ctx, func(tx *SystemTx[Principal]) error {
 			return write(tx, batch)
-		}, golem.RetryConflicts(syncConflictRetries))
+		})
 		if err != nil {
-			return err
+			return committed, err
 		}
+		committed += int32(len(batch))
 	}
-	return nil
+	return committed, nil
 }
 
 func eventColumnsOf(row eventRow) (modelColumns[Event], error) {

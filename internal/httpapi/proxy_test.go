@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/eleven-am/isis-sdk/go"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
@@ -34,7 +35,11 @@ const (
 type stubAssertions map[string]store.ExternalIdentity
 
 func (s stubAssertions) Verify(r *http.Request) (store.ExternalIdentity, error) {
-	identity, ok := s[r.Header.Get(assertionHeader)]
+	token := r.Header.Get(assertionHeader)
+	if token == "" {
+		return store.ExternalIdentity{}, sdk.ErrNoCredential
+	}
+	identity, ok := s[token]
 	if !ok {
 		return store.ExternalIdentity{}, errors.New("unknown assertion")
 	}
@@ -98,13 +103,18 @@ func personIdentity(subject, email string) store.ExternalIdentity {
 }
 
 func TestAnAssertionFromAnUntrustedPeerIsRefused(t *testing.T) {
-	f := newProxyFixture(t, proxyAuth(), []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, 10*time.Minute)
-	f.assert("good", personIdentity("sub-1", "ada@example.test"))
+	auth := proxyAuth()
+	f, issuer := newIsisProxyFixture(t, auth)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/graphql", strings.NewReader(f.graphQLBody(viewerQuery)))
+	request.RemoteAddr = "198.51.100.1:1234"
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(config.IsisAssertionHeader, isisGraphQLAssertion(issuer, sdk.CredentialSession, auth.ReadScope))
+	response := httptest.NewRecorder()
 
-	response := f.graphQLAs("good", viewerQuery)
+	f.handler.ServeHTTP(response, request)
 
 	require.Equal(t, http.StatusUnauthorized, response.Code)
-	require.EqualValues(t, 0, countUsers(t, f.fixture))
+	require.Zero(t, countUsers(t, f))
 }
 
 func TestATrustedPeerAssertionIsAnswered(t *testing.T) {
@@ -160,8 +170,9 @@ func (f proxyFixture) apiKeyForInternal(user storetest.TestUser) (string, golem.
 }
 
 func TestAForeignOriginCannotRideTheAssertion(t *testing.T) {
-	f := newProxyFixture(t, proxyAuth(), trustedLoopback(), 10*time.Minute)
-	f.assert("good", personIdentity("sub-1", "ada@example.test"))
+	f := newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithAuth(proxyAuth())}, func(c *httpapi.Config) {
+		c.Assertions = assertionFailure{cause: sdk.ErrCrossOrigin}
+	})
 
 	response := f.send(http.MethodPost, "/graphql", map[string]string{assertionHeader: "good", "Origin": foreignOrigin}, f.graphQLBody(viewerQuery))
 
@@ -350,15 +361,15 @@ func TestMCPTakesItsPrincipalAndScopeFromTheAssertion(t *testing.T) {
 	require.False(t, strings.Contains(err.Error(), "panic"))
 }
 
-type unavailableAssertions struct{}
+type assertionFailure struct{ cause error }
 
-func (unavailableAssertions) Verify(*http.Request) (store.ExternalIdentity, error) {
-	return store.ExternalIdentity{}, identity.ErrUnavailable
+func (failure assertionFailure) Verify(*http.Request) (store.ExternalIdentity, error) {
+	return store.ExternalIdentity{}, failure.cause
 }
 
 func TestUnavailableSigningKeysAreAServerFailureAndNotARejectedCredential(t *testing.T) {
 	f := newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithAuth(proxyAuth())}, func(c *httpapi.Config) {
-		c.Assertions = unavailableAssertions{}
+		c.Assertions = assertionFailure{cause: identity.ErrUnavailable}
 		c.Proxy = config.Proxy{AssertionHeader: assertionHeader, SocketLifetime: time.Minute}
 		c.TrustedProxies = trustedLoopback()
 	})

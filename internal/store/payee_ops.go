@@ -101,7 +101,7 @@ func RunPayeeIdentification(ctx context.Context, system System[Principal], deps 
 	pending := descriptor.pending || logos.pending
 	var failures []error
 	if settled || descriptor.identified || logos.identified {
-		_, err = mergePayeesAndRegroup(ctx, system, userID, leavePayeeKeyChanges)
+		_, err = mergePayeesAndRegroup(ctx, system, userID, prepareRegroup)
 		failures = append(failures, err)
 	}
 	if pending {

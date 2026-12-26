@@ -4,9 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"time"
 
+	sdk "github.com/eleven-am/isis-sdk/go"
 	"github.com/eleven-am/isis-sdk/go/isistest"
 	"github.com/stretchr/testify/require"
 
@@ -17,6 +19,7 @@ import (
 
 const (
 	audience       = "https://nabu.test"
+	graphQLPath    = "/graphql"
 	isisHeader     = "X-Isis-Assertion"
 	standardHeader = "X-Assertion"
 )
@@ -30,6 +33,14 @@ func clock() time.Time {
 func newIssuer(t *testing.T) *isistest.Server {
 	t.Helper()
 	return isistest.NewServer(t, isistest.WithClock(clock))
+}
+
+func assertionClaims(issuer *isistest.Server, extra map[string]any) map[string]any {
+	claims := map[string]any{"htm": http.MethodGet, "htu": audience + graphQLPath}
+	for name, value := range extra {
+		claims[name] = value
+	}
+	return claimsOf(issuer, claims)
 }
 
 func claimsOf(issuer *isistest.Server, extra map[string]any) map[string]any {
@@ -64,13 +75,22 @@ func standardProxy(issuer *isistest.Server) config.Proxy {
 
 func openGate(t *testing.T, issuer *isistest.Server, profile config.AuthProfile, settings config.Proxy) *identity.Gate {
 	t.Helper()
-	gate, err := identity.OpenGate(t.Context(), profile, settings, issuer.HTTPClient(), clock)
+	gate, err := identity.OpenGate(t.Context(), gateConfig(profile, settings), issuer.HTTPClient(), clock)
 	require.NoError(t, err)
 	return gate
 }
 
+func gateConfig(profile config.AuthProfile, settings config.Proxy) config.Config {
+	return config.Config{
+		Auth:           config.Auth{Profile: profile},
+		Proxy:          settings,
+		Endpoints:      config.Endpoints{Origin: audience},
+		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+	}
+}
+
 func verify(gate *identity.Gate, header, assertion string) (store.ExternalIdentity, error) {
-	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/graphql", nil)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, graphQLPath, nil)
 	request.Header.Set(header, assertion)
 	return gate.Verify(request)
 }
@@ -78,7 +98,7 @@ func verify(gate *identity.Gate, header, assertion string) (store.ExternalIdenti
 func TestAGoodAssertionBecomesAnExternalIdentity(t *testing.T) {
 	issuer := newIssuer(t)
 	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
-	claims := claimsOf(issuer, map[string]any{"groups": []string{"staff", "nabu-admins"}, "scope": "nabu:read nabu:write", "email_verified": true})
+	claims := assertionClaims(issuer, map[string]any{"groups": []string{"staff", "nabu-admins"}, "scope": "nabu:read nabu:write", "email_verified": true})
 
 	verified, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, claims))
 
@@ -102,7 +122,7 @@ func TestOnlyABrowserSessionIsUnscoped(t *testing.T) {
 
 	for credential, unscoped := range map[string]bool{"session": true, "oauth": false, "user_key": false} {
 		t.Run(credential, func(t *testing.T) {
-			verified, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, claimsOf(issuer, map[string]any{"credential": credential})))
+			verified, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, map[string]any{"credential": credential})))
 
 			require.NoError(t, err)
 			require.Equal(t, unscoped, verified.Unscoped)
@@ -115,9 +135,9 @@ func TestAnAbsentGroupsClaimIsNotStatedButAnEmptyOneIs(t *testing.T) {
 	issuer := newIssuer(t)
 	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
 
-	absent, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, claimsOf(issuer, nil)))
+	absent, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, nil)))
 	require.NoError(t, err)
-	empty, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, claimsOf(issuer, map[string]any{"groups": []string{}})))
+	empty, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, map[string]any{"groups": []string{}})))
 	require.NoError(t, err)
 
 	require.False(t, absent.GroupsStated)
@@ -129,7 +149,7 @@ func TestARejectedAssertionIsRefused(t *testing.T) {
 	issuer := newIssuer(t)
 	other := newIssuer(t)
 	sign := func(extra map[string]any) string {
-		return issuer.Sign(isistest.TypeAssertion, claimsOf(issuer, extra))
+		return issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, extra))
 	}
 	cases := map[string]string{
 		"a wrong audience":         sign(map[string]any{"aud": "https://elsewhere.test"}),
@@ -141,9 +161,15 @@ func TestARejectedAssertionIsRefused(t *testing.T) {
 		"no subject":               sign(map[string]any{"sub": nil}),
 		"no subject type":          sign(map[string]any{"subject_type": nil}),
 		"no credential":            sign(map[string]any{"credential": nil}),
+		"no assertion ID":          sign(map[string]any{"jti": nil}),
+		"no request method":        sign(map[string]any{"htm": nil}),
+		"no request URL":           sign(map[string]any{"htu": nil}),
+		"neither method nor URL":   sign(map[string]any{"htm": nil, "htu": nil}),
+		"another request method":   sign(map[string]any{"htm": http.MethodPost}),
+		"another request URL":      sign(map[string]any{"htu": audience + "/mcp"}),
 		"groups that are text":     sign(map[string]any{"groups": "staff nabu-admins"}),
-		"a bad signature":          other.Sign(isistest.TypeAssertion, claimsOf(issuer, nil)),
-		"an access token":          issuer.Sign(isistest.TypeAccessToken, claimsOf(issuer, nil)),
+		"a bad signature":          other.Sign(isistest.TypeAssertion, assertionClaims(issuer, nil)),
+		"an access token":          issuer.Sign(isistest.TypeAccessToken, assertionClaims(issuer, nil)),
 		"not a token":              "garbage",
 	}
 	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
@@ -158,11 +184,62 @@ func TestARejectedAssertionIsRefused(t *testing.T) {
 	}
 }
 
+func TestAnAssertionFromAnUntrustedPeerDoesNotEstablishAnIdentity(t *testing.T) {
+	issuer := newIssuer(t)
+	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, graphQLPath, nil)
+	request.RemoteAddr = "198.51.100.1:1234"
+	request.Header.Set(isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, nil)))
+
+	verified, err := gate.Verify(request)
+
+	require.ErrorIs(t, err, sdk.ErrUntrustedSource)
+	require.Empty(t, verified)
+}
+
+func TestAnAssertionCanBeUsedOnlyOnce(t *testing.T) {
+	issuer := newIssuer(t)
+	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
+	assertion := issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, nil))
+
+	_, err := verify(gate, isisHeader, assertion)
+	require.NoError(t, err)
+	verified, err := verify(gate, isisHeader, assertion)
+	require.Error(t, err)
+	require.Empty(t, verified)
+}
+
+func TestAnAssertionUsesThePublicPathPrefixStrippedByTheProxy(t *testing.T) {
+	const publicPrefix = "/finance"
+	issuer := newIssuer(t)
+	cfg := gateConfig(config.ProfileIsis, isisProxy(issuer))
+	cfg.Endpoints = config.NewEndpoints(audience + publicPrefix)
+	gate, err := identity.OpenGate(t.Context(), cfg, issuer.HTTPClient(), clock)
+	require.NoError(t, err)
+	claims := assertionClaims(issuer, map[string]any{"htu": audience + publicPrefix + graphQLPath})
+
+	verified, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, claims))
+
+	require.NoError(t, err)
+	require.Equal(t, "user-1", verified.Subject)
+}
+
+func TestTheGateRefusesAnUnnormalizedPublicPathWithATrailingSlash(t *testing.T) {
+	issuer := newIssuer(t)
+	cfg := gateConfig(config.ProfileIsis, isisProxy(issuer))
+	cfg.Endpoints = config.NewEndpoints(audience + "/finance/")
+
+	gate, err := identity.OpenGate(t.Context(), cfg, issuer.HTTPClient(), clock)
+
+	require.ErrorContains(t, err, "empty or dot segment in public path prefix")
+	require.Nil(t, gate)
+}
+
 func TestClockLeewayAcceptsAnAssertionThatJustExpired(t *testing.T) {
 	issuer := newIssuer(t)
 	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
 	expiring := func(ago time.Duration) string {
-		return issuer.Sign(isistest.TypeAssertion, claimsOf(issuer, map[string]any{"exp": epoch.Add(-ago).Unix()}))
+		return issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, map[string]any{"exp": epoch.Add(-ago).Unix()}))
 	}
 
 	_, err := verify(gate, isisHeader, expiring(20*time.Second))
@@ -176,9 +253,9 @@ func TestAServiceAssertionIsAMachine(t *testing.T) {
 	issuer := newIssuer(t)
 	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
 
-	service, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, claimsOf(issuer, map[string]any{"subject_type": "service"})))
+	service, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, map[string]any{"subject_type": "service"})))
 	require.NoError(t, err)
-	person, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, claimsOf(issuer, map[string]any{"sub": "abc@clients"})))
+	person, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, map[string]any{"sub": "abc@clients"})))
 	require.NoError(t, err)
 
 	require.True(t, service.Machine)
@@ -200,6 +277,29 @@ func TestAStandardClientSubjectIsAMachine(t *testing.T) {
 			require.True(t, verified.Machine)
 		})
 	}
+}
+
+func TestAStandardGateReadsOnlyTheConfiguredAssertionHeader(t *testing.T) {
+	issuer := newIssuer(t)
+	gate := openGate(t, issuer, config.ProfileStandard, standardProxy(issuer))
+	assertion := issuer.Sign("JWT", claimsOf(issuer, nil))
+
+	verified, err := verify(gate, isisHeader, assertion)
+
+	require.ErrorIs(t, err, sdk.ErrNoCredential)
+	require.Empty(t, verified)
+}
+
+func TestAStandardGateRejectsAnUntrustedPeerWithoutAnAssertion(t *testing.T) {
+	issuer := newIssuer(t)
+	gate := openGate(t, issuer, config.ProfileStandard, standardProxy(issuer))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, graphQLPath, nil)
+	request.RemoteAddr = "198.51.100.1:1234"
+
+	verified, err := gate.Verify(request)
+
+	require.ErrorIs(t, err, sdk.ErrUntrustedSource)
+	require.Empty(t, verified)
 }
 
 func TestAnAuthentikOutpostShapedAssertionIsABrowserSession(t *testing.T) {
@@ -305,7 +405,7 @@ func TestEmailIsVerifiedOnlyWhenTheTokenSaysSo(t *testing.T) {
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			verified, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, claimsOf(issuer, map[string]any{"email_verified": c.claim})))
+			verified, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, map[string]any{"email_verified": c.claim})))
 
 			require.NoError(t, err)
 			require.Equal(t, c.want, verified.EmailVerified)
@@ -325,7 +425,7 @@ func TestAnUndiscoverableIssuerFailsToStart(t *testing.T) {
 			settings := isisProxy(issuer)
 			settings.Issuer = address
 
-			_, err := identity.OpenGate(t.Context(), config.ProfileIsis, settings, issuer.HTTPClient(), clock)
+			_, err := identity.OpenGate(t.Context(), gateConfig(config.ProfileIsis, settings), issuer.HTTPClient(), clock)
 
 			require.Error(t, err)
 		})

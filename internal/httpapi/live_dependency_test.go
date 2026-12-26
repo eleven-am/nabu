@@ -77,14 +77,6 @@ func (l *liveLedger) book(event *golem.UUID) golem.UUID {
 	return id
 }
 
-func (l *liveLedger) awaitPublished(server liveServer) {
-	l.t.Helper()
-	canaryEvent := l.newEvent()
-	canary := server.subscribe(l.t, l.user, eventRecordsQuery(canaryEvent))
-	l.book(&canaryEvent)
-	canary.requireInvalidated("the canary record that proves the earlier writes were published")
-}
-
 func (l *liveLedger) move(record, to golem.UUID) {
 	l.t.Helper()
 	_, err := l.f.env.System.Records.UpdateMany(context.Background(), store.Records.ID.In(record), store.Records.UpdateMany(store.Records.EventID.Set(to)))
@@ -103,7 +95,7 @@ func TestAStreamOnOneEventStaysOpenWhenARecordMovesBetweenOtherEvents(t *testing
 	record := ledger.book(&eventB)
 	later := ledger.book(nil)
 	server := startLiveServer(t, f)
-	ledger.awaitPublished(server)
+	storetest.AwaitPublishedEvents(t, f.env)
 	pinnedToA := server.subscribe(t, user, eventRecordsQuery(eventA))
 	watchingC := server.subscribe(t, user, eventRecordsQuery(eventC))
 
@@ -122,6 +114,7 @@ func TestAStreamOnOneEventResyncsWhenARecordMovesIntoIt(t *testing.T) {
 	eventA, eventB := ledger.newEvent(), ledger.newEvent()
 	record := ledger.book(&eventB)
 	server := startLiveServer(t, f)
+	storetest.AwaitPublishedEvents(t, f.env)
 	pinnedToA := server.subscribe(t, user, eventRecordsQuery(eventA))
 
 	ledger.move(record, eventA)
@@ -136,6 +129,7 @@ func TestAStreamOnOneEventResyncsWhenARecordMovesOutOfIt(t *testing.T) {
 	eventA, eventC := ledger.newEvent(), ledger.newEvent()
 	record := ledger.book(&eventA)
 	server := startLiveServer(t, f)
+	storetest.AwaitPublishedEvents(t, f.env)
 	pinnedToA := server.subscribe(t, user, eventRecordsQuery(eventA))
 
 	ledger.move(record, eventC)
@@ -149,6 +143,9 @@ func TestAWriteCommittedWhilePublicationIsPausedStillInvalidatesTheOpenStreamOnc
 	ledger := newLiveLedger(t, f, user)
 	eventA := ledger.newEvent()
 	server := newLiveServer(t, f)
+	stopPublisher := server.runPublisher(t)
+	storetest.AwaitPublishedEvents(t, f.env)
+	stopPublisher()
 	stream := server.subscribe(t, user, eventRecordsQuery(eventA))
 
 	ledger.book(&eventA)

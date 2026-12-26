@@ -221,6 +221,13 @@ func TestLoadDerivesURLsFromPublicURL(t *testing.T) {
 	}, cfg.Endpoints)
 }
 
+func TestLoadRemovesTheTrailingSlashFromAPublicPath(t *testing.T) {
+	cfg, err := load(withEnv(map[string]string{"NABU_PUBLIC_URL": "https://nabu.example.com/finance/"}))
+	require.NoError(t, err)
+	assert.Equal(t, "https://nabu.example.com/finance", cfg.Endpoints.Issuer)
+	assert.Equal(t, "https://nabu.example.com", cfg.Endpoints.Origin)
+}
+
 func TestLoadReportsAllErrorsTogether(t *testing.T) {
 	_, err := load(map[string]string{
 		"NABU_PORT":         "0",

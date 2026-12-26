@@ -125,6 +125,8 @@ func WithDescriptorAPI(config descriptorapi.Config) Option {
 	return func(s *settings) { s.descriptor = config }
 }
 
+// New opens an isolated SQLite app and fake banking server. The test publisher
+// acknowledges one delivery at a time to match SQLite's single writer.
 func New(t *testing.T, options ...Option) *Env {
 	t.Helper()
 	cfg := settings{auth: BuiltinAuth(), clockStart: epoch, zone: time.UTC, inviteCodes: credential.NewInviteCode, policy: store.SyncPolicy{
@@ -266,7 +268,7 @@ func New(t *testing.T, options ...Option) *Env {
 		EventTransport:      transport,
 		Observer:            cfg.observer,
 		ReportEventOperator: func(context.Context, events.OperatorAuditRecord) {},
-		EventLimits:         events.Limits{RevalidateEvery: cfg.signInRecheck},
+		EventLimits:         events.Limits{PublisherConcurrency: 1, RevalidateEvery: cfg.signInRecheck},
 		QueueFailed: []golemruntime.JobFailed[store.Principal, store.Actor]{
 			store.OnJobFailed(syncJob, store.MarkSyncFailed),
 			store.OnJobFailed(bankSyncJob, store.MarkSyncFailed),

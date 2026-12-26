@@ -175,12 +175,16 @@ With `oidc` or `proxy`, nabu's password sign-in, sign-up, invites, API keys and 
 | --- | --- | --- |
 | `NABU_AUTH_ADMIN_GROUP` | Members of this provider group are nabu admins. | none: the first person to sign in becomes the admin |
 | `NABU_AUTH_REQUIRED_GROUP` | Only members of this group may use nabu. | none: anyone your provider signs in |
-| `NABU_MCP_READ_SCOPE` | Scope an AI assistant's token needs to read. | `nabu:read` |
-| `NABU_MCP_WRITE_SCOPE` | Scope it needs to change things (categorise, tabs). | `nabu:write` |
+| `NABU_MCP_READ_SCOPE` | Read scope for MCP credentials. Accepted on the isis gateway browser API as well. | `nabu:read` |
+| `NABU_MCP_WRITE_SCOPE` | Read and write scope for MCP credentials. Accepted on the isis gateway browser API as well. | `nabu:write` |
+| `NABU_BROWSER_READ_SCOPE` | Read entitlement from an isis gateway resource serving the browser API. | `nabu:browser.read` |
+| `NABU_BROWSER_WRITE_SCOPE` | Read and write entitlement from an isis gateway resource serving the browser API. | `nabu:browser.write` |
 
 The first time someone signs in, nabu matches them to an existing account by their verified email address; otherwise it creates one. An email only counts as verified when the provider's token says `email_verified: true`; a token without that claim is treated as unverified. Accounts from before you switched keep their banks and history.
 
 Each account is linked to the issuer it signed in through (`NABU_OIDC_ISSUER` or `NABU_PROXY_ISSUER`). If you change the issuer address, people linked to the old one can no longer sign in, so treat it as fixed.
+
+Use HTTPS for issuer URLs in production. Reserve HTTP issuer URLs for local development.
 
 ### OpenID Connect (`oidc`)
 
@@ -233,11 +237,11 @@ nabu sits behind a gateway that authenticates people and adds a signed JWT to ev
 | `NABU_PROXY_GROUPS_CLAIM` | `standard` profile only: claim listing their groups, as a dot-separated path. It holds a list of names, or a single name. | `groups` |
 | `NABU_PROXY_SIGN_OUT_URL` | Where **Sign out** sends people, normally the gateway's logout address. | none: back to the front page |
 | `NABU_PROXY_AUTHORIZATION_SERVER` | The authorization server AI assistants should get their tokens from. Leave it unset when the gateway serves the protected-resource metadata itself, as an isis-style gateway does. | none |
-| `NABU_PROXY_SOCKET_LIFETIME` | How long a live-updates connection stays open before the gateway session is checked again (minimum `1m`). | `10m` |
+| `NABU_PROXY_SOCKET_LIFETIME` | Maximum time a live-updates connection stays open before the gateway session is checked again (minimum `1m`). An isis credential can expire sooner. | `10m` |
 
 If the gateway session ends while nabu is open, nabu reloads the page once so the gateway can send you to sign in. If you are still signed out after that, it stops and shows a **Reload** button instead of looping.
 
-**Example: an isis gateway.** The default profile needs no header, type or claim settings:
+**Example: an isis gateway.** Use isis v0.0.28 or later. Each forwarded request must carry a fresh assertion bound to its HTTP method and public URL. The default profile needs no header, type or claim settings:
 
 ```
 NABU_AUTH_MODE=proxy
@@ -245,7 +249,9 @@ NABU_TRUSTED_PROXIES=10.0.0.0/8
 NABU_PROXY_ISSUER=https://isis.example
 ```
 
-The issuer is the gateway's origin (scheme and host, no path). A browser session gets full access (or what its `nabu:read` / `nabu:write` scopes say, if it carries them). Every other credential, such as an OAuth token used by an AI assistant, gets only what its scopes grant.
+The issuer is the gateway's origin (scheme and host). Before rolling out this version, configure the gateway to include a Nabu entitlement scope in browser assertions for the paths they use, including `/graphql`. A resource at the application's origin can grant `nabu:browser.read` for read access and `nabu:browser.write` for read and write access. This keeps the browser scope names distinct from the `/mcp` resource. Limit each scope to the group that should have that access. Use one Nabu replica with the isis gateway because assertion replay protection uses a per-process cache.
+
+If `NABU_PUBLIC_URL` includes a path such as `https://nabu.example.com/finance`, configure the trusted proxy to strip `/finance` before forwarding requests to nabu. Nabu removes trailing slashes from `NABU_PUBLIC_URL` when loading the setting, so the verifier receives the prefix `/finance`.
 
 **Example: Authentik proxy provider.** Create a proxy provider and application for nabu, choose a signing key (RS256), then:
 
@@ -264,7 +270,7 @@ Under `standard` everyone your gateway admits (and who is in `NABU_AUTH_REQUIRED
 
 - Set `NABU_AUTH_PROFILE=standard` unless your provider is isis.
 - Delete `NABU_PROXY_EMAIL_CLAIM`, `NABU_PROXY_NAME_CLAIM` and `NABU_PROXY_SCOPE_CLAIM`. nabu refuses to start while any of them is set, even when empty. Email, name and scope are read from the standard `email`, `name`, `scope` (or `scp`) claims.
-- A browser session no longer needs a scope claim to get access.
+- A browser session from a `standard` proxy can get access without a scope claim. An `isis` proxy must include a Nabu entitlement scope.
 - With `isis`, remove `NABU_PROXY_ASSERTION_HEADER` and `NABU_PROXY_TOKEN_TYPE`, or leave them at exactly the fixed values above.
 - With `standard`, a `NABU_PROXY_TOKEN_TYPE` you never set now defaults to `JWT`.
 - Tokens must carry `iat` as well as `exp`.

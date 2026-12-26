@@ -2,13 +2,11 @@ package store_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eleven-am/golem/go/events"
 	"github.com/eleven-am/golem/go/golem"
 
 	"github.com/eleven-am/nabu/internal/store"
@@ -37,66 +35,7 @@ func publishEvents(t *testing.T, env *storetest.Env) {
 			t.Errorf("event publisher: %v", err)
 		}
 	})
-	awaitRecordedEventsDelivered(t, env)
-}
-
-func awaitRecordedEventsDelivered(t *testing.T, env *storetest.Env) {
-	t.Helper()
-	operator := env.App.EventOperator()
-	deadline := time.Now().Add(invalidationDeadline)
-	for _, causation := range recordedCausations(t, env.DatabasePath) {
-		awaitDelivered(t, operator, causation, deadline)
-	}
-}
-
-func awaitDelivered(t *testing.T, operator events.Operator, causation golem.CausationID, deadline time.Time) {
-	t.Helper()
-	for {
-		delivery, err := operator.Inspect(context.Background(), causation)
-		if err != nil {
-			t.Fatalf("inspect event delivery: %v", err)
-		}
-		switch delivery.Status() {
-		case events.DeliveryDelivered:
-			return
-		case events.DeliveryBlocked, events.DeliveryRetired:
-			t.Fatalf("event delivery stopped as %s (%s)", delivery.Status(), delivery.FailureCode())
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("event still %s after %v", delivery.Status(), invalidationDeadline)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-func recordedCausations(t *testing.T, databasePath string) []golem.CausationID {
-	t.Helper()
-	raw, err := sql.Open("sqlite3", "file:"+databasePath+"?mode=ro")
-	if err != nil {
-		t.Fatalf("open raw database: %v", err)
-	}
-	defer func() { _ = raw.Close() }()
-	rows, err := raw.Query(`SELECT DISTINCT "causation_id" FROM "_golem_outbox"`)
-	if err != nil {
-		t.Fatalf("list recorded events: %v", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var causations []golem.CausationID
-	for rows.Next() {
-		var text string
-		if err := rows.Scan(&text); err != nil {
-			t.Fatalf("read recorded event: %v", err)
-		}
-		id, err := golem.ParseUUID(text)
-		if err != nil {
-			t.Fatalf("parse causation %q: %v", text, err)
-		}
-		causations = append(causations, golem.CausationID(id))
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("list recorded events: %v", err)
-	}
-	return causations
+	storetest.AwaitPublishedEvents(t, env)
 }
 
 func openRecurringList(t *testing.T, env *storetest.Env, user storetest.TestUser) golem.InvalidationStream {
