@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, useRouter } from '@tanstack/react-router'
 import { useNabuEveryPage, useNabuPages, useNabuQuery, viewOf } from '@/lib/data/hooks'
 import type { ViewState } from '@/ui/StateView'
 import { allAccountsStatementUrl } from '@/lib/download/documentLinks'
 import { FEED_PAGE_SIZE } from '@/lib/data/limits'
-import { replacingSearch } from '@/lib/routing/search'
 import { useNow } from '@/lib/clock/clock'
 import { localDayIso } from '@/lib/dates/format'
 import { categoryOptionsOf } from '@/features/categories/catalogue'
@@ -19,6 +18,7 @@ const ANY_FILTER_STANDS_IN = { standsInWhileUnchanged: [] }
 export function useTransactionsViewModel() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
+  const { history } = useRouter()
   const filter = useMemo(() => filterOf(search), [search])
   const feed = useNabuPages('transactions', { filter, take: FEED_PAGE_SIZE }, ANY_FILTER_STANDS_IN)
   const totals = useNabuQuery('monthTotals', { filter })
@@ -46,21 +46,30 @@ export function useTransactionsViewModel() {
   const payeeName = search.payee ? (feed.items.data?.[0]?.payeeName ?? null) : null
   const chips = useMemo(() => filterChipsOf(search, accounts, categoryOptions, payeeName), [search, accounts, categoryOptions, payeeName])
 
+  const updateFilters = useCallback((update: (previous: TransactionSearch) => TransactionSearch) => navigate({ search: update, resetScroll: false }), [navigate])
   const setFilter = useCallback(
-    <K extends keyof TransactionSearch>(key: K, value: TransactionSearch[K] | '') => navigate(replacingSearch<TransactionSearch>((previous) => ({ ...previous, [key]: value === '' ? undefined : value }))),
-    [navigate],
+    <K extends keyof TransactionSearch>(key: K, value: TransactionSearch[K] | '') => updateFilters((previous) => ({ ...previous, [key]: value === '' ? undefined : value })),
+    [updateFilters],
   )
 
   const writeQuery = useCallback((text: string) => setFilter('q', text), [setFilter])
   const setQuery = useCallback((text: string) => type(text, writeQuery), [type, writeQuery])
-  useEffect(() => discard, [discard])
+  useEffect(() => {
+    const unsubscribe = history.subscribe(({ action }) => {
+      if (action.type === 'BACK' || action.type === 'FORWARD' || action.type === 'GO') discard()
+    })
+    return () => {
+      unsubscribe()
+      discard()
+    }
+  }, [discard, history])
 
   const removeFilter = useCallback(
-    (keys: (keyof TransactionSearch)[]) => void navigate(replacingSearch<TransactionSearch>((previous) => ({ ...previous, ...Object.fromEntries(keys.map((key) => [key, undefined])) }))),
-    [navigate],
+    (keys: (keyof TransactionSearch)[]) => void updateFilters((previous) => ({ ...previous, ...Object.fromEntries(keys.map((key) => [key, undefined])) })),
+    [updateFilters],
   )
 
-  const clearFilters = useCallback(() => void navigate(replacingSearch<TransactionSearch>((previous) => ({ q: previous.q }))), [navigate])
+  const clearFilters = useCallback(() => void updateFilters((previous) => ({ q: previous.q })), [updateFilters])
 
   const statementUrl = useMemo(() => allAccountsStatementUrl(statementPeriodOf(filter, today)), [filter, today])
 

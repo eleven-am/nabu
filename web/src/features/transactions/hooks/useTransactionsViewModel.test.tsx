@@ -6,7 +6,10 @@ import { useTransactionsViewModel } from './useTransactionsViewModel'
 
 const reads = vi.hoisted(() => ({ feed: undefined as unknown, feedOptions: undefined as unknown, navigate: vi.fn() }))
 
-vi.mock('@tanstack/react-router', () => ({ getRouteApi: () => ({ useSearch: () => ({}), useNavigate: () => reads.navigate }) }))
+vi.mock('@tanstack/react-router', () => {
+  const history = { subscribe: () => () => undefined }
+  return { getRouteApi: () => ({ useSearch: () => ({}), useNavigate: () => reads.navigate }), useRouter: () => ({ history }) }
+})
 vi.mock('@eleven-am/golem-react', () => ({ useGolemClient: () => ({}) }))
 vi.mock('@/lib/data/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/data/hooks')>()),
