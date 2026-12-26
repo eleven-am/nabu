@@ -109,6 +109,9 @@ func SignInExternal(ctx context.Context, system System[Principal], deps Dependen
 // SignInAdmittedExternal links or creates the user for an externally admitted identity
 // and gives its principal the scope already granted by the caller's admission policy.
 func SignInAdmittedExternal(ctx context.Context, system System[Principal], auth config.Auth, identity ExternalIdentity, scope Scope) (Principal, error) {
+	if err := requireEligible(identity); err != nil {
+		return Principal{}, err
+	}
 	if scope != ScopeRead && scope != ScopeReadWrite {
 		return Principal{}, denyExternal("invalid admitted scope %q", scope)
 	}
@@ -200,15 +203,15 @@ func (a externalAdmission) roleChanges(current Role) []golem.UpdateValue[User] {
 }
 
 // externalScope maps the assertion's scopes to an access scope: the write scope gives
-// read-write, the read scope gives read, and providers permitting unscoped browser
-// API access may give those sessions read-write.
+// read-write, the read scope gives read, and an unscoped assertion on the API surface
+// gives read-write. Anything else is denied.
 func externalScope(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (Scope, error) {
 	switch {
 	case slices.Contains(identity.Scopes, auth.WriteScope):
 		return ScopeReadWrite, nil
 	case slices.Contains(identity.Scopes, auth.ReadScope):
 		return ScopeRead, nil
-	case identity.Unscoped && surface == SurfaceAPI && (auth.Mode != config.AuthProxy || auth.Profile != config.ProfileIsis):
+	case identity.Unscoped && surface == SurfaceAPI:
 		return ScopeReadWrite, nil
 	default:
 		return "", denyExternal("the assertion grants neither %q nor %q", auth.ReadScope, auth.WriteScope)

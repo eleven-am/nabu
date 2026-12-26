@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
+	"time"
 
 	golemisis "github.com/eleven-am/golem/go/identity/isis"
 	"github.com/eleven-am/golem/go/identity/isis/capability"
@@ -32,11 +34,24 @@ func (g *Gate) Bind(system store.System[store.Principal], auth config.Auth, log 
 }
 
 func gateAdmission(auth config.Auth) golemisis.Admission {
-	var grants []golemisis.ScopeGrant
-	if auth.ReadScope != auth.WriteScope {
-		grants = append(grants, golemisis.ScopeGrant{Scope: auth.ReadScope, Capabilities: gateRead})
+	configured := []golemisis.ScopeGrant{
+		{Scope: auth.BrowserReadScope, Capabilities: gateRead},
+		{Scope: auth.ReadScope, Capabilities: gateRead},
+		{Scope: auth.BrowserWriteScope, Capabilities: gateRead | gateWrite},
+		{Scope: auth.WriteScope, Capabilities: gateRead | gateWrite},
 	}
-	grants = append(grants, golemisis.ScopeGrant{Scope: auth.WriteScope, Capabilities: gateRead | gateWrite})
+	grants := make([]golemisis.ScopeGrant, 0, len(configured))
+	for _, grant := range configured {
+		if grant.Scope == "" {
+			continue
+		}
+		index := slices.IndexFunc(grants, func(existing golemisis.ScopeGrant) bool { return existing.Scope == grant.Scope })
+		if index >= 0 {
+			grants[index].Capabilities |= grant.Capabilities
+			continue
+		}
+		grants = append(grants, grant)
+	}
 	return golemisis.Admission{RequiredGroup: auth.RequiredGroup, Session: gateRead | gateWrite, Scopes: grants}
 }
 
@@ -49,8 +64,8 @@ func (r gatePrincipalResolver) resolve(ctx context.Context, decision golemisis.D
 	if !decision.Authenticated {
 		return store.Principal{}, nil
 	}
-	if err := ctx.Err(); err != nil {
-		return store.Principal{}, gateResolutionError(err)
+	if !decision.Deadline.After(time.Now()) {
+		return store.Principal{}, golemisis.ErrDenied
 	}
 	var scope store.Scope
 	switch {
@@ -64,12 +79,8 @@ func (r gatePrincipalResolver) resolve(ctx context.Context, decision golemisis.D
 	verified := decision.Identity
 	identity := externalIdentity(verified.Issuer, verified.Caller, false, verified.Machine)
 	principal, err := store.SignInAdmittedExternal(ctx, r.system, r.auth, identity, scope)
-	return principal, gateResolutionError(err)
-}
-
-func gateResolutionError(err error) error {
-	if errors.Is(err, store.ErrExternalAccessDenied) || errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%w: %w", golemisis.ErrDenied, err)
+	if errors.Is(err, store.ErrExternalAccessDenied) {
+		return store.Principal{}, fmt.Errorf("%w: %w", golemisis.ErrDenied, err)
 	}
-	return err
+	return principal, err
 }

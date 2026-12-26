@@ -19,6 +19,8 @@ import (
 func newIsisProxyFixture(t *testing.T, auth config.Auth) (*fixture, *isistest.Server) {
 	t.Helper()
 	auth.Profile = config.ProfileIsis
+	auth.BrowserReadScope = "nabu:browser.read"
+	auth.BrowserWriteScope = "nabu:browser.write"
 	start := time.Now()
 	issuer := isistest.NewServer(t)
 	f := newFixtureWithStoreOptions(t, []storetest.Option{
@@ -108,13 +110,43 @@ func TestIsisGateEnforcesTheBrowserEntitlementScope(t *testing.T) {
 	auth := proxyAuth()
 	f, issuer := newIsisProxyFixture(t, auth)
 	body := f.graphQLBody(createCategory)
-	read := isisGraphQLAssertion(issuer, sdk.CredentialSession, auth.ReadScope)
-	write := isisGraphQLAssertion(issuer, sdk.CredentialSession, auth.WriteScope)
+	read := isisGraphQLAssertion(issuer, sdk.CredentialSession, "nabu:browser.read")
+	readAgain := isisGraphQLAssertion(issuer, sdk.CredentialSession, "nabu:browser.read")
+	write := isisGraphQLAssertion(issuer, sdk.CredentialSession, "nabu:browser.write")
 
-	requireNotAnswered(t, f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: read}, body))
+	requireAnswered(t, f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: read}, f.graphQLBody(viewerQuery)))
+	requireNotAnswered(t, f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: readAgain}, body))
 	require.Zero(t, categoryCount(t, f))
 	requireAnswered(t, f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: write}, body))
 	require.EqualValues(t, 1, categoryCount(t, f))
+}
+
+func TestIsisGateRefusesABrowserOnlyOAuthGrantOnMCP(t *testing.T) {
+	const path = "/mcp"
+	f, issuer := newIsisProxyFixture(t, proxyAuth())
+	assertion := issuer.AssertionBoundTo(publicURL, sdk.Caller{
+		Subject: "isis-user-1", Kind: sdk.SubjectUser, Credential: sdk.CredentialOAuth,
+		Scopes: []string{"nabu:browser.write"}, Person: &sdk.Person{Email: "ada@example.test", EmailVerified: true},
+	}, http.MethodPost, publicURL+path)
+
+	response := f.send(http.MethodPost, path, map[string]string{config.IsisAssertionHeader: assertion}, "{}")
+
+	require.Equal(t, http.StatusUnauthorized, response.Code, bodyOf(t, response))
+	require.Zero(t, countUsers(t, f))
+}
+
+func TestIsisGateRefusesAServiceAssertionWithWriteScope(t *testing.T) {
+	auth := proxyAuth()
+	f, issuer := newIsisProxyFixture(t, auth)
+	assertion := issuer.AssertionBoundTo(publicURL, sdk.Caller{
+		Subject: "fixture-service", Kind: sdk.SubjectService, Credential: sdk.CredentialOAuth,
+		Scopes: []string{auth.WriteScope}, Service: &sdk.Service{Name: "Fixture service"},
+	}, http.MethodPost, publicURL+"/graphql")
+
+	response := f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: assertion}, f.graphQLBody(createCategory))
+
+	require.Equal(t, http.StatusForbidden, response.Code, bodyOf(t, response))
+	require.Zero(t, countUsers(t, f))
 }
 
 func TestIsisGateClosesALiveConnectionAtTheCredentialDeadline(t *testing.T) {

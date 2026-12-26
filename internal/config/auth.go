@@ -41,6 +41,11 @@ var removedProxyKeys = []string{"NABU_PROXY_EMAIL_CLAIM", "NABU_PROXY_NAME_CLAIM
 const IsisAssertionHeader = "X-Isis-Assertion"
 
 const (
+	defaultBrowserReadScope  = "nabu:browser.read"
+	defaultBrowserWriteScope = "nabu:browser.write"
+)
+
+const (
 	defaultReadScope    = "nabu:read"
 	defaultWriteScope   = "nabu:write"
 	defaultSocketLife   = 10 * time.Minute
@@ -78,20 +83,22 @@ const (
 )
 
 // Auth holds the authentication settings: the mode and profile, the groups that grant
-// access and administration, and the scopes required for read and write access. The
-// remaining fields depend on the mode: SignInURL is set only for AuthOIDC, SignOutURL
-// only for the proxy mode and AuthOIDC, ProviderName only for AuthOIDC, and
-// ExternalIssuer and SessionMaxAge only for AuthOIDC.
+// access and administration, and the scopes required for read and write access.
+// BrowserReadScope and BrowserWriteScope configure the additional entitlements for
+// an isis proxy. SignOutURL is set in proxy and OIDC modes. SignInURL, ProviderName,
+// ExternalIssuer and SessionMaxAge are specific to OIDC mode.
 type Auth struct {
-	Mode          AuthMode
-	Profile       AuthProfile
-	AdminGroup    string
-	RequiredGroup string
-	ReadScope     string
-	WriteScope    string
-	SignInURL     string
-	SignOutURL    string
-	ProviderName  string
+	Mode              AuthMode
+	Profile           AuthProfile
+	AdminGroup        string
+	RequiredGroup     string
+	ReadScope         string
+	WriteScope        string
+	BrowserReadScope  string
+	BrowserWriteScope string
+	SignInURL         string
+	SignOutURL        string
+	ProviderName      string
 
 	ExternalIssuer string
 	SessionMaxAge  time.Duration
@@ -117,7 +124,7 @@ type Proxy struct {
 }
 
 func (r *reader) auth() Auth {
-	return Auth{
+	auth := Auth{
 		Mode:          AuthMode(r.oneOf("NABU_AUTH_MODE", string(AuthBuiltin), authModes)),
 		Profile:       AuthProfile(r.oneOf(authProfileKey, string(ProfileIsis), authProfiles)),
 		AdminGroup:    strings.TrimSpace(r.text("NABU_AUTH_ADMIN_GROUP", "")),
@@ -125,6 +132,11 @@ func (r *reader) auth() Auth {
 		ReadScope:     r.text("NABU_MCP_READ_SCOPE", defaultReadScope),
 		WriteScope:    r.text("NABU_MCP_WRITE_SCOPE", defaultWriteScope),
 	}
+	if auth.Mode == AuthProxy && auth.Profile == ProfileIsis {
+		auth.BrowserReadScope = r.text("NABU_BROWSER_READ_SCOPE", defaultBrowserReadScope)
+		auth.BrowserWriteScope = r.text("NABU_BROWSER_WRITE_SCOPE", defaultBrowserWriteScope)
+	}
+	return auth
 }
 
 func (r *reader) proxy(profile AuthProfile, origin string, trusted []netip.Prefix) Proxy {
