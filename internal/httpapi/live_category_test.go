@@ -35,7 +35,7 @@ func TestFilingAnUncategorisedPayeeRefreshesTheFeedInBothTabs(t *testing.T) {
 	categoryID, ok := golem.Value(category, store.Categories.ID).Get()
 	require.True(t, ok)
 	server := startLiveServer(t, f)
-	ledger.awaitPublished(server)
+	storetest.AwaitPublishedEvents(t, f.env)
 	const subscription = `subscription { transactionFeedChanges(category: "none") }`
 	firstTab := server.subscribe(t, user, subscription)
 	secondTab := server.subscribe(t, user, subscription)

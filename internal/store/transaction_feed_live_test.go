@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleven-am/nabu/internal/store"
+	"github.com/eleven-am/nabu/internal/store/storetest"
 )
 
 type liveFeed struct {
@@ -130,7 +131,7 @@ func TestTransactionFeedIgnoresAnotherUsersChanges(t *testing.T) {
 	_, err := live.fixture.env.System.Accounts.Update(context.Background(), store.Accounts.ByID.Value(bob.accountID),
 		store.Accounts.Update(store.Accounts.Name.Set("Bob joint")), store.Accounts.Select(store.Accounts.ID))
 	require.NoError(t, err)
-	awaitRecordedEventsDelivered(t, live.fixture.env)
+	storetest.AwaitPublishedEvents(t, live.fixture.env)
 
 	assert.False(t, invalidatedWithin(live.stream, quietPeriod), "transactionFeed was invalidated by another user's changes")
 }

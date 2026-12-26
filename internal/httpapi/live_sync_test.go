@@ -83,17 +83,19 @@ func newLiveServer(t *testing.T, f *fixture) liveServer {
 	return liveServer{f: f, url: "ws" + strings.TrimPrefix(server.URL, "http") + "/graphql"}
 }
 
-func (s liveServer) runPublisher(t *testing.T) {
+func (s liveServer) runPublisher(t *testing.T) func() {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	published := make(chan error, 1)
 	go func() { published <- s.f.env.App.RunEventPublisher(ctx) }()
-	t.Cleanup(func() {
+	stop := sync.OnceFunc(func() {
 		cancel()
 		if err := <-published; err != nil && !errors.Is(err, context.Canceled) {
 			t.Errorf("event publisher: %v", err)
 		}
 	})
+	t.Cleanup(stop)
+	return stop
 }
 
 func (s liveServer) subscribe(t *testing.T, user storetest.TestUser, query string) *liveSubscription {
