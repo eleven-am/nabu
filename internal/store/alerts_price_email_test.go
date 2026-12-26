@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eleven-am/golem/go/queue"
+
 	"github.com/eleven-am/nabu/internal/notify/smtpfake"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
@@ -14,9 +16,23 @@ import (
 func raisePriceFor(t *testing.T, world reminderWorld) *recurringLedger {
 	t.Helper()
 	namedPayee(t, world.env, world.ana, "spotify", "Spotify")
-	ledger := newRecurringLedger(t, world.env, world.ana)
+	ledger := newPriceReminderLedger(t, world)
 	bookRaisedPrice(t, ledger, "spotify", earlierCharges, raisedRecently)
 	ledger.reconcile(t)
+	return ledger
+}
+
+// newPriceReminderLedger keeps consent expiry outside the reminder scan so the
+// fixture queues only work for the price alert it sets up.
+func newPriceReminderLedger(t *testing.T, world reminderWorld) *recurringLedger {
+	t.Helper()
+	ledger := newRecurringLedger(t, world.env, world.ana)
+	validUntil := world.env.Clock.Now().Add(world.env.Deps.Policy.ConsentWarnWindow + 24*time.Hour)
+	updated, err := world.env.System.BankSessions.UpdateMany(t.Context(), store.BankSessions.UserID.Eq(world.ana.ID),
+		store.BankSessions.UpdateMany(store.BankSessions.ValidUntil.Set(validUntil)))
+	if err != nil || updated != 1 {
+		t.Fatalf("extend the price fixture's bank consent: %d sessions updated, error %v", updated, err)
+	}
 	return ledger
 }
 
@@ -30,23 +46,58 @@ func priceEmails(world reminderWorld) []smtpfake.Message {
 	return emails
 }
 
-func awaitPriceEmails(t *testing.T, world reminderWorld, want int) []smtpfake.Message {
+func sendPriceEmail(t *testing.T, world reminderWorld) smtpfake.Message {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if emails := priceEmails(world); len(emails) >= want {
-			return emails
-		}
-		time.Sleep(50 * time.Millisecond)
+	world.scan(t)
+	if counts := priceReminderJobStates(t, t.Context(), world); counts.Pending != 1 {
+		t.Fatalf("price scan queued %d reminder jobs, want one", counts.Pending)
 	}
-	t.Fatalf("%d price emails, want %d", len(priceEmails(world)), want)
-	return nil
+	world.env.StartWorker(t)
+	awaitPriceReminderJobs(t, world)
+	emails := priceEmails(world)
+	if len(emails) != 1 {
+		t.Fatalf("delivered %d price emails, want one", len(emails))
+	}
+	return emails[0]
+}
+
+func priceReminderJobStates(t *testing.T, ctx context.Context, world reminderWorld) queue.StateCounts {
+	t.Helper()
+	counts, err := world.env.App.QueueOperator().CountByState(ctx, queue.CountQuery{Types: []string{"reminder.send"}})
+	if err != nil {
+		t.Fatalf("inspect reminder jobs: %v", err)
+	}
+	return counts
+}
+
+// awaitPriceReminderJobs waits for the queue to settle, including recording the
+// reminder delivery after SMTP accepts it.
+func awaitPriceReminderJobs(t *testing.T, world reminderWorld) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), store.ReminderJobTimeout)
+	defer cancel()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		counts := priceReminderJobStates(t, ctx, world)
+		if counts.Failed != 0 || counts.Canceled != 0 {
+			t.Fatalf("reminder jobs did not succeed: %+v", counts)
+		}
+		if counts.Pending == 0 && counts.Leased == 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("reminder jobs still unsettled after %s: %+v", store.ReminderJobTimeout, counts)
+		case <-ticker.C:
+		}
+	}
 }
 
 func expectNoPriceEmail(t *testing.T, world reminderWorld) {
 	t.Helper()
 	world.env.StartWorker(t)
-	time.Sleep(mailQuietSpan)
+	awaitPriceReminderJobs(t, world)
 	if emails := priceEmails(world); len(emails) != 0 {
 		t.Fatalf("price emails = %+v, want none", emails)
 	}
@@ -54,12 +105,9 @@ func expectNoPriceEmail(t *testing.T, world reminderWorld) {
 
 func TestAPriceIncreaseIsEmailedOnceToAUserWhoHasNotOptedOut(t *testing.T) {
 	world := newReminderWorld(t)
-	world.env.StartWorker(t)
 	raisePriceFor(t, world)
 
-	world.scan(t)
-
-	message := awaitPriceEmails(t, world, 1)[0]
+	message := sendPriceEmail(t, world)
 	wantBody := "PRICE CHANGE\nSpotify costs more now.\n\n€10.99\n\n" +
 		"a month, up from €9.99 since 5 November. That’s €1.00 more a month, €12.00 over a year.\n\n" +
 		"Last three payments\n- Spotify · 3 December · new price · −€10.99\n- Spotify · 5 November · new price · −€10.99\n- Spotify · 5 October · −€9.99\n\n" +
@@ -77,7 +125,7 @@ func TestAPriceIncreaseIsEmailedOnceToAUserWhoHasNotOptedOut(t *testing.T) {
 		t.Fatalf("images = %+v, want the header only because the payee has no logo", message.Images)
 	}
 	world.scan(t)
-	time.Sleep(mailQuietSpan)
+	awaitPriceReminderJobs(t, world)
 	if delivered := len(priceEmails(world)); delivered != 1 {
 		t.Fatalf("%d price emails after a second scan, want 1", delivered)
 	}
@@ -85,7 +133,6 @@ func TestAPriceIncreaseIsEmailedOnceToAUserWhoHasNotOptedOut(t *testing.T) {
 
 func TestThePriceEmailListsOnlyThePaymentsOfTheSeriesWhosePriceRose(t *testing.T) {
 	world := newReminderWorld(t)
-	world.env.StartWorker(t)
 	ledger := raisePriceFor(t, world)
 	ledger.book(t, monthly("spotify", "39.00", "2026-09-28", "2026-10-28", "2026-11-28")...)
 	ledger.reconcile(t)
@@ -93,9 +140,7 @@ func TestThePriceEmailListsOnlyThePaymentsOfTheSeriesWhosePriceRose(t *testing.T
 		t.Fatalf("series = %+v, want the raised one and another of the same payee", series)
 	}
 
-	world.scan(t)
-
-	message := awaitPriceEmails(t, world, 1)[0]
+	message := sendPriceEmail(t, world)
 	want := "Last three payments\n- Spotify · 3 December · new price · −€10.99\n- Spotify · 5 November · new price · −€10.99\n- Spotify · 5 October · −€9.99\n\n"
 	if !strings.Contains(plainBody(message), want) {
 		t.Fatalf("body = %q\nwant the rows %q", plainBody(message), want)
@@ -135,21 +180,14 @@ func bookIncreaseOf(t *testing.T, ledger *recurringLedger, payee string) {
 
 func TestSeveralIncreasesOfOneScanAreOneEmail(t *testing.T) {
 	world := newReminderWorld(t)
-	world.env.StartWorker(t)
 	namedPayee(t, world.env, world.ana, "spotify", "Spotify")
 	namedPayee(t, world.env, world.ana, "netflix", "Netflix")
-	ledger := newRecurringLedger(t, world.env, world.ana)
+	ledger := newPriceReminderLedger(t, world)
 	bookIncreaseOf(t, ledger, "SPOTIFY AB")
 	bookIncreaseOf(t, ledger, "NETFLIX")
 	ledger.reconcile(t)
 
-	world.scan(t)
-
-	message := awaitPriceEmails(t, world, 1)[0]
-	time.Sleep(mailQuietSpan)
-	if delivered := len(priceEmails(world)); delivered != 1 {
-		t.Fatalf("%d price emails, want one for both increases", delivered)
-	}
+	message := sendPriceEmail(t, world)
 	want := "PRICE CHANGE\n2 bills cost more now.\n\nTogether that’s €2.00 more a month, €24.00 over a year.\n\n" +
 		"What changed\n- Netflix · €9.99 → since 5 November · €10.99\n- Spotify · €9.99 → since 5 November · €10.99\n\n" +
 		"Open Recurring: https://nabu.test/recurring\n\n" +
@@ -161,14 +199,11 @@ func TestSeveralIncreasesOfOneScanAreOneEmail(t *testing.T) {
 
 func TestPayeeNamesInAPriceEmailAreEscapedInTheHTML(t *testing.T) {
 	world := newReminderWorld(t)
-	world.env.StartWorker(t)
-	ledger := newRecurringLedger(t, world.env, world.ana)
+	ledger := newPriceReminderLedger(t, world)
 	bookIncreaseOf(t, ledger, "AT&T <b>shop</b>")
 	ledger.reconcile(t)
 
-	world.scan(t)
-
-	message := awaitPriceEmails(t, world, 1)[0]
+	message := sendPriceEmail(t, world)
 	if strings.Contains(message.HTML, "<B>Shop") || !strings.Contains(message.HTML, "At&amp;T &lt;B&gt;Shop&lt;/B&gt; costs more now.") {
 		t.Fatalf("payee name is not escaped in the html: %s", message.HTML)
 	}
@@ -195,13 +230,11 @@ func storedLogo(t *testing.T, env *storetest.Env, domain, contentType string, im
 
 func priceEmailForNetflix(t *testing.T, world reminderWorld) smtpfake.Message {
 	t.Helper()
-	world.env.StartWorker(t)
-	ledger := newRecurringLedger(t, world.env, world.ana)
+	ledger := newPriceReminderLedger(t, world)
 	bookIncreaseOf(t, ledger, "NETFLIX")
 	ledger.reconcile(t)
 	payeeNamed(t, ledger, "Netflix")
-	world.scan(t)
-	return awaitPriceEmails(t, world, 1)[0]
+	return sendPriceEmail(t, world)
 }
 
 func TestAPriceEmailInlinesTheStoredPayeeLogo(t *testing.T) {

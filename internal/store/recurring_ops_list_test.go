@@ -40,63 +40,66 @@ func publishEvents(t *testing.T, env *storetest.Env) {
 	awaitRecordedEventsDelivered(t, env)
 }
 
+// awaitRecordedEventsDelivered waits for the fixture's outbox using one
+// read-only query per poll without borrowing publisher connections. The
+// deadline leaves time for an expired publisher lease to be reclaimed.
 func awaitRecordedEventsDelivered(t *testing.T, env *storetest.Env) {
 	t.Helper()
-	operator := env.App.EventOperator()
-	deadline := time.Now().Add(invalidationDeadline)
-	for _, causation := range recordedCausations(t, env.DatabasePath) {
-		awaitDelivered(t, operator, causation, deadline)
-	}
-}
-
-func awaitDelivered(t *testing.T, operator events.Operator, causation golem.CausationID, deadline time.Time) {
-	t.Helper()
-	for {
-		delivery, err := operator.Inspect(context.Background(), causation)
-		if err != nil {
-			t.Fatalf("inspect event delivery: %v", err)
-		}
-		switch delivery.Status() {
-		case events.DeliveryDelivered:
-			return
-		case events.DeliveryBlocked, events.DeliveryRetired:
-			t.Fatalf("event delivery stopped as %s (%s)", delivery.Status(), delivery.FailureCode())
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("event still %s after %v", delivery.Status(), invalidationDeadline)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-func recordedCausations(t *testing.T, databasePath string) []golem.CausationID {
-	t.Helper()
-	raw, err := sql.Open("sqlite3", "file:"+databasePath+"?mode=ro")
+	raw, err := sql.Open("sqlite3", "file:"+env.DatabasePath+"?mode=ro")
 	if err != nil {
 		t.Fatalf("open raw database: %v", err)
 	}
 	defer func() { _ = raw.Close() }()
-	rows, err := raw.Query(`SELECT DISTINCT "causation_id" FROM "_golem_outbox"`)
+	limit := 2 * env.App.EventLimits().LeaseDuration
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	defer cancel()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		states := undeliveredOutboxStates(t, ctx, raw)
+		if len(states) == 0 {
+			return
+		}
+		for _, state := range states {
+			if state.status == events.DeliveryBlocked || state.status == events.DeliveryRetired {
+				t.Fatalf("fixture outbox cannot drain: %+v", states)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("fixture outbox still has undelivered events after %s: %+v", limit, states)
+		case <-ticker.C:
+		}
+	}
+}
+
+type outboxState struct {
+	status     events.DeliveryStatus
+	failure    events.DeliveryFailureCode
+	causations int
+}
+
+func undeliveredOutboxStates(t *testing.T, ctx context.Context, raw *sql.DB) []outboxState {
+	t.Helper()
+	rows, err := raw.QueryContext(ctx, `SELECT COALESCE(d.status, 'pending'), COALESCE(d.last_failure_code, ''), COUNT(DISTINCT o.causation_id)
+		FROM _golem_outbox AS o LEFT JOIN _golem_outbox_delivery AS d ON d.causation_id = o.causation_id
+		WHERE COALESCE(d.status, 'pending') <> 'delivered' GROUP BY 1, 2 ORDER BY 1, 2`)
 	if err != nil {
-		t.Fatalf("list recorded events: %v", err)
+		t.Fatalf("read fixture outbox delivery states: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var causations []golem.CausationID
+	var states []outboxState
 	for rows.Next() {
-		var text string
-		if err := rows.Scan(&text); err != nil {
-			t.Fatalf("read recorded event: %v", err)
+		var state outboxState
+		if err := rows.Scan(&state.status, &state.failure, &state.causations); err != nil {
+			t.Fatalf("read fixture outbox delivery state: %v", err)
 		}
-		id, err := golem.ParseUUID(text)
-		if err != nil {
-			t.Fatalf("parse causation %q: %v", text, err)
-		}
-		causations = append(causations, golem.CausationID(id))
+		states = append(states, state)
 	}
 	if err := rows.Err(); err != nil {
-		t.Fatalf("list recorded events: %v", err)
+		t.Fatalf("list fixture outbox delivery states: %v", err)
 	}
-	return causations
+	return states
 }
 
 func openRecurringList(t *testing.T, env *storetest.Env, user storetest.TestUser) golem.InvalidationStream {
