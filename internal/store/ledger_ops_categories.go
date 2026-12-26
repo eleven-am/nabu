@@ -88,13 +88,17 @@ func (book ledgerBook) merchantCodeOf(event ledger.Event) string {
 
 func (book ledgerBook) categoryOf(decision categoryDecision) eventCategory {
 	if decision.ByUser() {
-		return eventCategory{id: decision.Chosen, reason: CategoryReason(decision.Reason)}
+		return chosenEventCategory(decision)
 	}
 	id, present := book.choices.builtins[decision.Key]
 	if !present {
 		return uncategorised
 	}
 	return eventCategory{id: golem.Null[golem.UUID]{Value: id, Valid: true}, reason: CategoryReason(decision.Reason)}
+}
+
+func chosenEventCategory(decision categoryDecision) eventCategory {
+	return eventCategory{id: decision.Chosen, reason: CategoryReason(decision.Reason)}
 }
 
 func refundedDecision(events []ledger.Event, decisions []categoryDecision, refund ledger.Event) categoryDecision {

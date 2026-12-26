@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo } from 'react'
-import { getRouteApi, useRouter } from '@tanstack/react-router'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { getRouteApi, useRouter, type HistoryLocation } from '@tanstack/react-router'
 import { useNabuEveryPage, useNabuPages, useNabuQuery, viewOf } from '@/lib/data/hooks'
 import type { ViewState } from '@/ui/StateView'
 import { allAccountsStatementUrl } from '@/lib/download/documentLinks'
@@ -14,11 +14,19 @@ import { useEventChooser } from './useEventChooser'
 
 const route = getRouteApi('/_app/transactions')
 const ANY_FILTER_STANDS_IN = { standsInWhileUnchanged: [] }
+const SEARCH_HISTORY_IDLE_MS = 1_000
 
+interface SearchEdit {
+  typedAt: number
+  entry: HistoryLocation | null
+}
+
+/** Binds transaction feed queries and filter edits to the current URL. */
 export function useTransactionsViewModel() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const { history } = useRouter()
+  const searchEdit = useRef<SearchEdit | null>(null)
   const filter = useMemo(() => filterOf(search), [search])
   const feed = useNabuPages('transactions', { filter, take: FEED_PAGE_SIZE }, ANY_FILTER_STANDS_IN)
   const totals = useNabuQuery('monthTotals', { filter })
@@ -46,20 +54,45 @@ export function useTransactionsViewModel() {
   const payeeName = search.payee ? (feed.items.data?.[0]?.payeeName ?? null) : null
   const chips = useMemo(() => filterChipsOf(search, accounts, categoryOptions, payeeName), [search, accounts, categoryOptions, payeeName])
 
-  const updateFilters = useCallback((update: (previous: TransactionSearch) => TransactionSearch) => navigate({ search: update, resetScroll: false }), [navigate])
+  const updateFilters = useCallback((update: (previous: TransactionSearch) => TransactionSearch) => {
+    searchEdit.current = null
+    return navigate({ search: update, resetScroll: false })
+  }, [navigate])
   const setFilter = useCallback(
     <K extends keyof TransactionSearch>(key: K, value: TransactionSearch[K] | '') => updateFilters((previous) => ({ ...previous, [key]: value === '' ? undefined : value })),
     [updateFilters],
   )
 
-  const writeQuery = useCallback((text: string) => setFilter('q', text), [setFilter])
-  const setQuery = useCallback((text: string) => type(text, writeQuery), [type, writeQuery])
+  const writeQuery = useCallback((text: string) => {
+    const edit = (searchEdit.current ??= { typedAt: performance.now(), entry: null })
+    const previousEntry = history.location
+    const committed = navigate({
+      search: (previous) => ({ ...previous, q: text === '' ? undefined : text }),
+      replace: edit.entry === previousEntry,
+      resetScroll: false,
+    })
+    if (history.location !== previousEntry) edit.entry = history.location
+    return committed
+  }, [history, navigate])
+  const setQuery = useCallback((text: string) => {
+    const now = performance.now()
+    if (searchEdit.current === null || now - searchEdit.current.typedAt >= SEARCH_HISTORY_IDLE_MS) {
+      searchEdit.current = { typedAt: now, entry: null }
+    } else {
+      searchEdit.current.typedAt = now
+    }
+    type(text, writeQuery)
+  }, [type, writeQuery])
   useEffect(() => {
     const unsubscribe = history.subscribe(({ action }) => {
-      if (action.type === 'BACK' || action.type === 'FORWARD' || action.type === 'GO') discard()
+      if (action.type === 'BACK' || action.type === 'FORWARD' || action.type === 'GO') {
+        searchEdit.current = null
+        discard()
+      }
     })
     return () => {
       unsubscribe()
+      searchEdit.current = null
       discard()
     }
   }, [discard, history])

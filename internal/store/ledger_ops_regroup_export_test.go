@@ -16,7 +16,7 @@ var ErrLedgerCorrectionChanged = errLedgerCorrectionChanged
 
 func PlanLedgerRegroup(ctx context.Context, system System[Principal], userID golem.UUID) (func() error, error) {
 	writer := ledgerStateOf(userID).regroupWriter(system)
-	plan, _, err := prepareRegroup(ctx, system, userID, leavePayeeKeyChanges)
+	plan, err := prepareRegroup(ctx, system, userID)
 	if err != nil {
 		return nil, err
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/eleven-am/golem/go/golem"
 
@@ -336,38 +335,6 @@ func (choices *categoryChoices) adoptWebsiteMergedCategories(merged []websiteMer
 			choices.byPayee[payee.target] = payee.category
 		}
 	}
-}
-
-func uuidText(id golem.Null[golem.UUID]) string {
-	if !id.Valid {
-		return ""
-	}
-	return id.Value.String()
-}
-
-func dayOf(date golem.Date) time.Time {
-	return time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
-}
-
-type rowFields[M any] struct {
-	row golem.Row[M]
-	err error
-}
-
-func required[M, V any](fields *rowFields[M], field golem.ScalarColumn[M, V]) V {
-	value, err := bankingValue(fields.row, field)
-	if err != nil && fields.err == nil {
-		fields.err = err
-	}
-	return value
-}
-
-func optional[M, V any](fields *rowFields[M], field golem.ScalarColumn[M, V]) golem.Null[V] {
-	value, err := nullableValue(fields.row, field)
-	if err != nil && fields.err == nil {
-		fields.err = err
-	}
-	return value
 }
 
 // bankNamesOf maps a user's bank session IDs to bank names.

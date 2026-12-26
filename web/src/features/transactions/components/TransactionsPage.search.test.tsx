@@ -60,6 +60,12 @@ function type(input: HTMLInputElement, text: string) {
   input.setSelectionRange(text.length, text.length)
 }
 
+function showFilters() {
+  const filters = screen.getByRole('button', { name: /Filters/ })
+  if (filters.getAttribute('aria-expanded') === 'false') fireEvent.click(filters)
+  return filters
+}
+
 describe('searching transactions', () => {
   beforeEach(() => vi.stubGlobal('ResizeObserver', InertResizeObserver))
 
@@ -98,6 +104,55 @@ describe('searching transactions', () => {
     expect(router.state.location.search.q).toBe('lidl')
   })
 
+  it('keeps one history entry for the successive searches in a typing burst', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/', '/transactions?category=none'] })
+    const router = await openTransactions(history)
+    const input = screen.getByLabelText<HTMLInputElement>('Search payees and descriptions')
+
+    type(input, 'pa')
+    await waitFor(() => expect(router.state.location.search.q).toBe('pa'))
+    type(input, 'pathe')
+    await waitFor(() => expect(router.state.location.search.q).toBe('pathe'))
+
+    await act(async () => history.back())
+    expect(router.state.location.search).toEqual({ category: 'none' })
+    await act(async () => history.forward())
+    expect(router.state.location.search).toEqual({ category: 'none', q: 'pathe' })
+  })
+
+  it('keeps a filter removal between successive search edits', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/transactions?category=none'] })
+    const router = await openTransactions(history)
+    const input = screen.getByLabelText<HTMLInputElement>('Search payees and descriptions')
+
+    type(input, 'pa')
+    await waitFor(() => expect(router.state.location.search.q).toBe('pa'))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove filter: Uncategorised' }))
+    await waitFor(() => expect(router.state.location.search.category).toBeUndefined())
+    type(input, 'pathe')
+    await waitFor(() => expect(router.state.location.search.q).toBe('pathe'))
+
+    await act(async () => history.back())
+    expect(router.state.location.search).toEqual({ q: 'pa' })
+    await act(async () => history.back())
+    expect(router.state.location.search).toEqual({ category: 'none', q: 'pa' })
+  })
+
+  it('preserves a linked search when a typing burst first returns to the same query', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/transactions?category=none&q=pathe'] })
+    const router = await openTransactions(history)
+    const input = screen.getByLabelText<HTMLInputElement>('Search payees and descriptions')
+
+    type(input, 'path')
+    type(input, 'pathe')
+    await pause(300)
+    type(input, 'cinema')
+    await waitFor(() => expect(router.state.location.search.q).toBe('cinema'))
+
+    await act(async () => history.back())
+    expect(router.state.location.search).toEqual({ category: 'none', q: 'pathe' })
+  })
+
   it('steps back through the date, merchant search and removed category before returning home', async () => {
     const history = createMemoryHistory({ initialEntries: ['/', '/transactions?category=none&from=2026-11-01&to=2026-11-30'] })
     const router = await openTransactions(history)
@@ -107,9 +162,10 @@ describe('searching transactions', () => {
     await waitFor(() => expect(routerSearch().category).toBeUndefined())
     type(screen.getByLabelText<HTMLInputElement>('Search payees and descriptions'), 'pathe')
     await waitFor(() => expect(routerSearch().q).toBe('pathe'))
-    const filters = screen.getByRole('button', { name: /Filters/ })
-    fireEvent.click(filters)
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-02' } })
+    const filters = showFilters()
+    const from = screen.getByLabelText('From')
+    fireEvent.change(from, { target: { value: '2026-11-02' } })
+    fireEvent.blur(from)
     await waitFor(() => expect(routerSearch().from).toBe('2026-11-02'))
     fireEvent.click(filters)
 
@@ -139,9 +195,27 @@ describe('searching transactions', () => {
     expect(router.state.location.search).toEqual({ category: 'none' })
   })
 
+  it('adds only the date left in the field on blur to history', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/transactions?from=2025-11-01'] })
+    const router = await openTransactions(history)
+    showFilters()
+    const from = screen.getByLabelText('From')
+
+    for (const year of ['0002', '0020', '0202', '2026']) fireEvent.change(from, { target: { value: `${year}-11-01` } })
+    const whileEditing = history.length
+    fireEvent.blur(from)
+    await waitFor(() => expect(router.state.location.search.from).toBe('2026-11-01'))
+
+    expect(whileEditing).toBe(1)
+    expect(history.length).toBe(2)
+    await act(async () => history.back())
+    expect(router.state.location.search).toEqual({ from: '2025-11-01' })
+    expect(screen.getByLabelText<HTMLInputElement>('From').value).toBe('2025-11-01')
+  })
+
   it('takes a decimal amount typed with a point or a French comma', async () => {
     const router = await openTransactions()
-    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    showFilters()
     const minimum = screen.getByLabelText<HTMLInputElement>('Minimum amount')
     const maximum = screen.getByLabelText<HTMLInputElement>('Maximum amount')
 

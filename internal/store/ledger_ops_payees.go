@@ -226,9 +226,9 @@ func payeeActivityOf(ctx context.Context, tx *SystemTx[Principal], userID golem.
 	return activity, err
 }
 
-func mergePayeesAndRegroup(ctx context.Context, system System[Principal], userID golem.UUID, keyChanges payeeKeyChanges) (LedgerRegroup, error) {
+func mergePayeesAndRegroup(ctx context.Context, system System[Principal], userID golem.UUID, prepare regroupPreparation) (LedgerRegroup, error) {
 	if _, err := mergePayeesByWebsite(ctx, system, userID); err != nil {
 		return LedgerRegroup{}, err
 	}
-	return regroupLedger(ctx, system, userID, keyChanges)
+	return regroupLedger(ctx, system, userID, prepare)
 }

@@ -4,15 +4,21 @@ import (
 	"context"
 
 	"github.com/eleven-am/golem/go/golem"
+
+	"github.com/eleven-am/nabu/internal/categories"
+	"github.com/eleven-am/nabu/internal/ledger"
 )
 
-func projectPayeeCategory(ctx context.Context, tx *CallerTx[Principal], payeeKey string, category eventCategory) error {
-	// Prioritise the newest transaction feed rows and keep the mutation within
-	// Golem's write limits. The queued regroup updates the rest of the history.
-	where := Events.PayeeKey.Eq(payeeKey).And(Events.Kind.Ne(EventMove))
+const categoryProjectionLimit = 200
+
+// projectPayeeCategory updates the newest feed rows within Golem's mutation
+// limits. Ledger moves have no payee key. The presence of a manual choice
+// preserves its category even when the choice explicitly leaves it uncategorised.
+// The queued regroup updates older history.
+func projectPayeeCategory(ctx context.Context, tx *CallerTx[Principal], payeeKey string, chosen categoryChoice) error {
 	rows, err := tx.Events.FindMany(ctx,
-		Events.Where(where), Events.OrderBy(Events.Date.Desc(), Events.ID.Desc()),
-		Events.Take(ledgerWriteBatch), Events.Select(Events.ID),
+		Events.Where(Events.PayeeKey.Eq(payeeKey)), Events.OrderBy(Events.Date.Desc(), Events.ID.Desc()),
+		Events.Take(categoryProjectionLimit), Events.Select(Events.ID, Events.Kind),
 	)
 	if err != nil || len(rows) == 0 {
 		return err
@@ -30,12 +36,49 @@ func projectPayeeCategory(ctx context.Context, tx *CallerTx[Principal], payeeKey
 		return err
 	}
 	eligible := ids[:0]
-	for _, id := range ids {
-		if !protected[id] {
+	var category eventCategory
+	for i, row := range rows {
+		id := ids[i]
+		kind, err := bankingValue(row, Events.Kind)
+		if err != nil {
+			return err
+		}
+		decision, _ := categories.DecideUserChoice(ledger.EventKind(kind), categoryChoice{Made: protected[id]}, chosen)
+		if decision.Reason == categories.ReasonMerchantHistory {
 			eligible = append(eligible, id)
+			category = chosenEventCategory(decision)
 		}
 	}
 	return projectEventCategories(ctx, tx, eligible, category)
+}
+
+type categoryEvent struct {
+	face golem.UUID
+	kind ledger.EventKind
+}
+
+func readCategoryEvent(ctx context.Context, tx *CallerTx[Principal], eventID golem.UUID) (categoryEvent, error) {
+	row, err := tx.Events.FindUnique(ctx, Events.ByID.Value(eventID), Events.Select(Events.FaceRecordID, Events.Kind))
+	if err != nil {
+		return categoryEvent{}, err
+	}
+	fields := rowFields[Event]{row: row}
+	event := categoryEvent{face: required(&fields, Events.FaceRecordID), kind: ledger.EventKind(required(&fields, Events.Kind))}
+	return event, fields.err
+}
+
+func categoryEventMembers(ctx context.Context, tx *CallerTx[Principal], eventID golem.UUID) ([]golem.UUID, error) {
+	rows, err := tx.Records.FindMany(ctx, Records.Where(Records.EventID.Eq(eventID)), Records.Select(Records.ID))
+	if err != nil {
+		return nil, err
+	}
+	members := make([]golem.UUID, len(rows))
+	for i, row := range rows {
+		if members[i], err = bankingValue(row, Records.ID); err != nil {
+			return nil, err
+		}
+	}
+	return members, nil
 }
 
 func eventsWithCategoryChoices(ctx context.Context, tx *CallerTx[Principal], events []golem.UUID) (map[golem.UUID]bool, error) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 
 	"github.com/eleven-am/golem/go/golem"
 	"github.com/eleven-am/golem/go/queue"
@@ -43,38 +42,34 @@ func (r *LedgerRegroup) add(other LedgerRegroup) {
 	r.Relinked += other.Relinked
 }
 
-// payeeKeyChanges says whether a regroup carries payee decisions over to payees
-// whose key changed.
-type payeeKeyChanges int
-
-const (
-	leavePayeeKeyChanges payeeKeyChanges = iota
-	followPayeeKeyChanges
-)
+type regroupPreparation func(context.Context, System[Principal], golem.UUID) (regroupPlan, error)
 
 // RegroupLedger recomputes the events of one user's ledger from their bank lines,
 // corrections and payee rules, and writes the difference: events inserted,
 // updated, removed and relinked. It then reconciles the user's recurring series.
 // The system calls it; it is serialised per user within the process, and it does
-// not follow payee key changes. It returns the counts of writes and the first
-// failure.
+// not follow payee key changes. A newer correction can supersede an in-flight
+// plan. In that case the pass returns the counts of its committed batches with
+// no error, and the correction's queued regroup reconciles them and finishes
+// the remaining work. Other failures are returned.
 func RegroupLedger(ctx context.Context, system System[Principal], userID golem.UUID) (LedgerRegroup, error) {
-	return regroupLedger(ctx, system, userID, leavePayeeKeyChanges)
+	return regroupLedger(ctx, system, userID, prepareRegroup)
 }
 
 // regroupLedger snapshots the ledger, plans and writes the regroup, then
 // reconciles recurring series under the user's regroup lock.
-func regroupLedger(ctx context.Context, system System[Principal], userID golem.UUID, keyChanges payeeKeyChanges) (LedgerRegroup, error) {
-	state := ledgerStateOf(userID)
-	state.regroup.Lock()
-	defer state.regroup.Unlock()
-	writer := state.regroupWriter(system)
-	plan, followed, err := prepareRegroup(ctx, system, userID, keyChanges)
+func regroupLedger(ctx context.Context, system System[Principal], userID golem.UUID, prepare regroupPreparation) (LedgerRegroup, error) {
+	unlock := lockLedgerOf(userID)
+	defer unlock()
+	writer := ledgerStateOf(userID).regroupWriter(system)
+	plan, err := prepare(ctx, system, userID)
 	if err != nil {
 		return LedgerRegroup{}, err
 	}
-	followed.log(ctx, userID)
 	written, err := plan.write(ctx, writer)
+	if errors.Is(err, errLedgerCorrectionChanged) {
+		return written, nil
+	}
 	if err != nil {
 		return LedgerRegroup{}, err
 	}
@@ -83,29 +78,26 @@ func regroupLedger(ctx context.Context, system System[Principal], userID golem.U
 	}, golem.RetryConflicts(syncConflictRetries))
 }
 
-func prepareRegroup(ctx context.Context, system System[Principal], userID golem.UUID, keyChanges payeeKeyChanges) (regroupPlan, payeeKeysFollowed, error) {
-	if keyChanges == followPayeeKeyChanges {
-		var plan regroupPlan
-		var followed payeeKeysFollowed
-		err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
-			var err error
-			plan, followed, err = planRegroupFollowingPayees(ctx, tx, userID)
-			return err
-		}, golem.RetryConflicts(syncConflictRetries))
-		return plan, followed, err
-	}
+func prepareRegroup(ctx context.Context, system System[Principal], userID golem.UUID) (regroupPlan, error) {
 	snapshot, err := readRegroupSnapshot(ctx, system, userID)
 	if err != nil {
-		return regroupPlan{}, payeeKeysFollowed{}, err
+		return regroupPlan{}, err
 	}
-	planned, err := snapshot.book.plannedEvents(ledger.Group(snapshot.book.input))
-	if err != nil {
-		return regroupPlan{}, payeeKeysFollowed{}, err
+	return snapshot.plan(userID)
+}
+
+func prepareRegroupFollowingPayees(ctx context.Context, system System[Principal], userID golem.UUID) (regroupPlan, error) {
+	var plan regroupPlan
+	var followed payeeKeysFollowed
+	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
+		var err error
+		plan, followed, err = planRegroupFollowingPayees(ctx, tx, userID)
+		return err
+	}, golem.RetryConflicts(syncConflictRetries))
+	if err == nil {
+		followed.log(ctx, userID)
 	}
-	return regroupPlan{
-		userID: userID, planned: planned,
-		assignment: assignStoredEvents(planned, snapshot.stored), links: snapshot.book.links,
-	}, payeeKeysFollowed{}, nil
+	return plan, err
 }
 
 type regroupSnapshot struct {
@@ -113,53 +105,62 @@ type regroupSnapshot struct {
 	book   ledgerBook
 }
 
+func (snapshot regroupSnapshot) plan(userID golem.UUID) (regroupPlan, error) {
+	planned, err := snapshot.book.plannedEvents(ledger.Group(snapshot.book.input))
+	if err != nil {
+		return regroupPlan{}, err
+	}
+	return regroupPlan{
+		userID: userID, planned: planned,
+		assignment: assignStoredEvents(planned, snapshot.stored), links: snapshot.book.links,
+	}, nil
+}
+
 // readRegroupSnapshot releases SQLite's writer transaction before grouping the
-// records, so a category assignment can commit while the plan is computed.
+// records, so a correction can commit while the plan is computed.
 func readRegroupSnapshot(ctx context.Context, system System[Principal], userID golem.UUID) (regroupSnapshot, error) {
 	var snapshot regroupSnapshot
 	err := system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
 		var err error
-		if snapshot.stored, err = storedEventsOf(ctx, tx, userID); err != nil {
-			return err
-		}
-		snapshot.book, err = loadLedgerBook(ctx, tx, userID)
+		snapshot, err = loadRegroupSnapshot(ctx, tx, userID)
 		return err
 	}, golem.RetryConflicts(syncConflictRetries))
 	return snapshot, err
 }
 
+func loadRegroupSnapshot(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) (regroupSnapshot, error) {
+	stored, err := storedEventsOf(ctx, tx, userID)
+	if err != nil {
+		return regroupSnapshot{}, err
+	}
+	book, err := loadLedgerBook(ctx, tx, userID)
+	return regroupSnapshot{stored: stored, book: book}, err
+}
+
 // planRegroupFollowingPayees carries decisions over to payees whose keys changed
 // before making the final plan. Both passes share the startup repair transaction.
 func planRegroupFollowingPayees(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) (regroupPlan, payeeKeysFollowed, error) {
-	stored, err := storedEventsOf(ctx, tx, userID)
+	snapshot, err := loadRegroupSnapshot(ctx, tx, userID)
 	if err != nil {
 		return regroupPlan{}, payeeKeysFollowed{}, err
 	}
-	book, planned, err := plannedLedger(ctx, tx, userID)
+	plan, err := snapshot.plan(userID)
 	if err != nil {
 		return regroupPlan{}, payeeKeysFollowed{}, err
 	}
 	var followed payeeKeysFollowed
-	followed.moves, followed.ambiguous = payeeKeyMoves(book, planned, stored)
-	if len(followed.moves) > 0 {
-		if followed.conflicts, followed.choices, err = followPayeeKeyMoves(ctx, tx, userID, followed.moves); err != nil {
-			return regroupPlan{}, payeeKeysFollowed{}, err
-		}
-		if book, planned, err = plannedLedger(ctx, tx, userID); err != nil {
-			return regroupPlan{}, payeeKeysFollowed{}, err
-		}
+	followed.moves, followed.ambiguous = payeeKeyMoves(snapshot.book, plan.planned, snapshot.stored)
+	if len(followed.moves) == 0 {
+		return plan, followed, nil
 	}
-	return regroupPlan{userID: userID, planned: planned, assignment: assignStoredEvents(planned, stored), links: book.links}, followed, nil
-}
-
-// plannedLedger loads the user's ledger and groups it into events.
-func plannedLedger(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) (ledgerBook, []plannedEvent, error) {
-	book, err := loadLedgerBook(ctx, tx, userID)
-	if err != nil {
-		return ledgerBook{}, nil, err
+	if followed.conflicts, followed.choices, err = followPayeeKeyMoves(ctx, tx, userID, followed.moves); err != nil {
+		return regroupPlan{}, payeeKeysFollowed{}, err
 	}
-	planned, err := book.plannedEvents(ledger.Group(book.input))
-	return book, planned, err
+	if snapshot.book, err = loadLedgerBook(ctx, tx, userID); err != nil {
+		return regroupPlan{}, payeeKeysFollowed{}, err
+	}
+	plan, err = snapshot.plan(userID)
+	return plan, followed, err
 }
 
 // enqueueRegroup queues a regroup job for the user through the transaction, so it
@@ -199,24 +200,6 @@ func RunRegroup(ctx context.Context, system System[Principal], job queue.Job[Reg
 	return err
 }
 
-var ledgerLocks sync.Map
-
-func ledgerStateOf(userID golem.UUID) *ledgerState {
-	if state, ok := ledgerLocks.Load(userID); ok {
-		return state.(*ledgerState)
-	}
-	state, _ := ledgerLocks.LoadOrStore(userID, &ledgerState{})
-	return state.(*ledgerState)
-}
-
-// lockLedgerOf takes the in-process lock of one user's ledger and returns the
-// function that releases it.
-func lockLedgerOf(userID golem.UUID) func() {
-	mutex := &ledgerStateOf(userID).regroup
-	mutex.Lock()
-	return mutex.Unlock
-}
-
 // RegroupEveryUser repairs the ledger of every user: it merges bank lines stored
 // twice under a moved bank ID, merges payees and regroups, following payee key
 // changes. The system calls it. A failure for one user is recorded and the
@@ -235,7 +218,7 @@ func RegroupEveryUser(ctx context.Context, system System[Principal]) (int, Ledge
 			failures = append(failures, fmt.Errorf("merge the bank lines of user %s stored twice: %w", userID, err))
 		}
 		total.Merged += merged
-		result, err := mergePayeesAndRegroup(ctx, system, userID, followPayeeKeyChanges)
+		result, err := mergePayeesAndRegroup(ctx, system, userID, prepareRegroupFollowingPayees)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("regroup the ledger of user %s: %w", userID, err))
 			continue

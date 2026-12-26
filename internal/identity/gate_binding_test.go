@@ -24,6 +24,21 @@ func TestGateResolverRefusesAnAlreadyExpiredAdmission(t *testing.T) {
 	require.Empty(t, principal)
 }
 
+func TestGateResolverReportsAnEarlierContextDeadline(t *testing.T) {
+	now := time.Now()
+	ctx, cancel := context.WithDeadline(t.Context(), now.Add(-time.Second))
+	defer cancel()
+	resolver := gatePrincipalResolver{now: func() time.Time { return now }}
+
+	principal, err := resolver.resolve(ctx, golemisis.Decision{
+		Authenticated: true, Deadline: now.Add(time.Minute), Capabilities: gateRead,
+	})
+
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.NotErrorIs(t, err, golemisis.ErrDenied)
+	require.Empty(t, principal)
+}
+
 func TestGateResolverStopsBeforeAccountLinkingWhenTheRequestIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

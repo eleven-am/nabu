@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -23,17 +22,6 @@ const (
 	maxPayeesPerAssignment  = 50
 	maxSimilarPayeesFiled   = 500
 )
-
-var errCategoryFieldUnselected = errors.New("category row is missing a selected field")
-
-func nullableValue[M, V any](row golem.Row[M], field golem.ScalarColumn[M, V]) (golem.Null[V], error) {
-	cell := golem.Value(row, field)
-	if !cell.IsSelected() {
-		return golem.Null[V]{}, errCategoryFieldUnselected
-	}
-	value, present := cell.Get()
-	return golem.Null[V]{Value: value, Valid: present}, nil
-}
 
 // EnsureBuiltinCategories makes sure userID has one category row for every built-in
 // category the user has not deleted. Missing rows are created inside tx; categories the

@@ -29,6 +29,27 @@ const directions = [
   { value: 'credit', label: 'In' },
 ] as const
 
+function DateFilterInput({ label, value, onCommit }: { label: string; value: string | undefined; onCommit: (date: string) => void }) {
+  const date = value ?? ''
+  return (
+    <TextInput
+      key={date}
+      type="date"
+      max="9999-12-31"
+      aria-label={label}
+      defaultValue={date}
+      onBlur={({ currentTarget: input }) => {
+        if (!input.validity.valid) {
+          input.value = date
+          return
+        }
+        if (input.value !== date) onCommit(input.value)
+      }}
+      className="text-[13px]"
+    />
+  )
+}
+
 export function FilterBar({ search, query, searching, onSearch, accounts, categories, filterCount, chips, panelOpen, onTogglePanel, onChange, onClear, onRemove }: FilterBarProps) {
   return (
     <SearchBar
@@ -81,8 +102,8 @@ export function FilterBar({ search, query, searching, onSearch, accounts, catego
             ))}
           </Select>
           <div className="flex gap-4">
-            <TextInput type="date" aria-label="From" value={search.from ?? ''} onChange={(event) => onChange('from', event.target.value)} className="text-[13px]" />
-            <TextInput type="date" aria-label="To" value={search.to ?? ''} onChange={(event) => onChange('to', event.target.value)} className="text-[13px]" />
+            <DateFilterInput label="From" value={search.from} onCommit={(date) => onChange('from', date)} />
+            <DateFilterInput label="To" value={search.to} onCommit={(date) => onChange('to', date)} />
           </div>
           <div className="flex gap-4">
             <AmountInput label="Minimum amount" placeholder="Min" value={search.min} onCommit={(amount) => onChange('min', amount)} className="text-[13px]" />

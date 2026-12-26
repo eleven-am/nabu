@@ -3,16 +3,21 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/eleven-am/golem/go/golem"
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleven-am/nabu/internal/store"
+	"github.com/eleven-am/nabu/internal/store/storetest"
 )
 
 func TestFilingAnUncategorisedPayeeRefreshesTheFeedInBothTabs(t *testing.T) {
-	f := newFixture(t)
+	pause := storetest.NewRegroupPause()
+	f := newFixtureWithStoreOptions(t, []storetest.Option{storetest.WithObserver(pause)})
 	user := syncableUser(t, f)
 	ledger := newLiveLedger(t, f, user)
 	ledger.book(nil)
@@ -35,8 +40,36 @@ func TestFilingAnUncategorisedPayeeRefreshesTheFeedInBothTabs(t *testing.T) {
 	firstTab := server.subscribe(t, user, subscription)
 	secondTab := server.subscribe(t, user, subscription)
 
+	regrouped := make(chan error, 1)
+	pause.Arm()
+	defer func() {
+		pause.Resume()
+		require.NoError(t, <-regrouped)
+	}()
+	go func() {
+		_, err := store.RegroupLedger(t.Context(), f.env.System, user.ID)
+		regrouped <- err
+	}()
+	pause.Await(t)
+
 	mutation := fmt.Sprintf(`mutation { assignCategory(scope: { payeeKey: "shop" }, categoryId: %q) }`, categoryID.String())
-	response := f.graphQL(credential, mutation)
+	body := f.graphQLBody(mutation)
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	requestDone := make(chan struct{})
+	defer func() {
+		pause.Resume()
+		<-requestDone
+	}()
+	go func() {
+		defer close(requestDone)
+		answered <- f.do(t.Context(), http.MethodPost, "/graphql", credential, body)
+	}()
+	var response *httptest.ResponseRecorder
+	select {
+	case response = <-answered:
+	case <-time.After(liveMessageWait):
+		t.Fatal("assignCategory waited behind the full regroup")
+	}
 
 	requireAnswered(t, response)
 	require.Contains(t, response.Body.String(), `"assignCategory":true`)

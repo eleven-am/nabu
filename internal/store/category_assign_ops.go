@@ -6,6 +6,8 @@ import (
 	"slices"
 
 	"github.com/eleven-am/golem/go/golem"
+
+	"github.com/eleven-am/nabu/internal/categories"
 )
 
 const (
@@ -38,9 +40,10 @@ func categoryScopeOf(operation string, input CategoryScopeInput) (categoryScope,
 // under a category; an event may be given no category, which records an uncategorised
 // correction. A chosen category must belong to the caller. A payee must have been paid
 // (UNKNOWN_PAYEE); a move between own accounts cannot be categorised
-// (NOT_CATEGORISABLE). It commits the correction or rule and the selected event or newest
-// matching events' categories together. The durable regroup job updates the remaining
-// history and reconciles dependent projections. It needs a read_write credential.
+// (NOT_CATEGORISABLE). The transaction sheet waits for this mutation and shows a
+// live feed. Its response follows the commit of the decision and the category change
+// on the selected event or newest matching events. The durable regroup job updates
+// older history and reconciles dependent projections. It needs a read_write credential.
 func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignCategoryArgs) (bool, error) {
 	scope, err := categoryScopeOf(assignCategoryOperation, args.Scope)
 	if err != nil {
@@ -51,10 +54,10 @@ func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignC
 	if !scope.eventID.Valid && !chosen.Valid {
 		return false, refusal{"INVALID_SCOPE", assignCategoryOperation, "categoryId", "a payee is filed under a category; leave one payment uncategorised instead"}.err(nil)
 	}
-	if err := requireWritable(ctx, assignCategoryOperation); err != nil {
+	userID, err := writableLedgerUser(ctx, assignCategoryOperation)
+	if err != nil {
 		return false, err
 	}
-	userID := golem.ActorFrom[Actor](ctx).UserID
 	err = commitLedgerChange(ctx, caller, userID, func(tx *CallerTx[Principal], userID golem.UUID) error {
 		return assignCategoryAndProject(ctx, tx, userID, scope, chosen)
 	})
@@ -72,7 +75,7 @@ func assignCategoryAndProject(ctx context.Context, tx *CallerTx[Principal], user
 	if err != nil {
 		return err
 	}
-	return projectPayeeCategory(ctx, tx, payeeKey, eventCategory{id: chosen, reason: CategoryReasonMerchantHistory})
+	return projectPayeeCategory(ctx, tx, payeeKey, categoryChoice{Made: true, Category: chosen})
 }
 
 func requireOwnedCategory(ctx context.Context, tx *CallerTx[Principal], chosen golem.Null[golem.UUID]) error {
@@ -142,7 +145,7 @@ func validatedPayeeKeys(operation string, raw []string) ([]string, error) {
 		return nil, refusal{"INVALID_PAYEE", operation, "payeeKeys", "payeeKeys must name at least one payee"}.err(nil)
 	}
 	if len(raw) > maxPayeesPerAssignment {
-		return nil, refusal{"TOO_MANY_PAYEES", operation, "payeeKeys", "payeeKeys can name at most 50 payees"}.err(nil)
+		return nil, refusal{"TOO_MANY_PAYEES", operation, "payeeKeys", fmt.Sprintf("payeeKeys can name at most %d payees", maxPayeesPerAssignment)}.err(nil)
 	}
 	keys := make([]string, len(raw))
 	for i, key := range raw {
@@ -177,26 +180,16 @@ func filePayee(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, 
 
 var refuseMoveCategory = refusal{"NOT_CATEGORISABLE", assignCategoryOperation, "eventId", "a move between your own accounts has no category"}.err
 
-func requireNotAMove(ctx context.Context, tx *CallerTx[Principal], eventID golem.UUID) error {
-	event, err := tx.Events.FindUnique(ctx, Events.ByID.Value(eventID), Events.Select(Events.Kind))
+func chooseEventCategory(ctx context.Context, tx *CallerTx[Principal], userID, eventID golem.UUID, chosen golem.Null[golem.UUID]) error {
+	event, err := readCategoryEvent(ctx, tx, eventID)
 	if err != nil {
 		return err
 	}
-	kind, err := bankingValue(event, Events.Kind)
-	if err != nil {
-		return err
-	}
-	if kind == EventMove {
+	decision, _ := categories.DecideUserChoice(event.kind, categoryChoice{Made: true, Category: chosen}, categoryChoice{})
+	if decision.Reason != categories.ReasonManual {
 		return refuseMoveCategory(nil)
 	}
-	return nil
-}
-
-func chooseEventCategory(ctx context.Context, tx *CallerTx[Principal], userID, eventID golem.UUID, chosen golem.Null[golem.UUID]) error {
-	if err := requireNotAMove(ctx, tx, eventID); err != nil {
-		return err
-	}
-	face, members, err := eventRecords(ctx, tx, eventID)
+	members, err := categoryEventMembers(ctx, tx, eventID)
 	if err != nil {
 		return err
 	}
@@ -207,32 +200,10 @@ func chooseEventCategory(ctx context.Context, tx *CallerTx[Principal], userID, e
 	if chosen.Valid {
 		category = append(category, Corrections.CategoryID.Create(chosen.Value))
 	}
-	if err := createCorrection(ctx, tx, userID, face, CorrectionCategory, category...); err != nil {
+	if err := createCorrection(ctx, tx, userID, event.face, CorrectionCategory, category...); err != nil {
 		return err
 	}
-	return projectEventCategories(ctx, tx, []golem.UUID{eventID}, eventCategory{id: chosen, reason: CategoryReasonManual})
-}
-
-func eventRecords(ctx context.Context, tx *CallerTx[Principal], eventID golem.UUID) (golem.UUID, []golem.UUID, error) {
-	event, err := tx.Events.FindUnique(ctx, Events.ByID.Value(eventID), Events.Select(Events.FaceRecordID))
-	if err != nil {
-		return golem.UUID{}, nil, err
-	}
-	face, err := bankingValue(event, Events.FaceRecordID)
-	if err != nil {
-		return golem.UUID{}, nil, err
-	}
-	rows, err := tx.Records.FindMany(ctx, Records.Where(Records.EventID.Eq(eventID)), Records.Select(Records.ID))
-	if err != nil {
-		return golem.UUID{}, nil, err
-	}
-	members := make([]golem.UUID, len(rows))
-	for i, row := range rows {
-		if members[i], err = bankingValue(row, Records.ID); err != nil {
-			return golem.UUID{}, nil, err
-		}
-	}
-	return face, members, nil
+	return projectEventCategories(ctx, tx, []golem.UUID{eventID}, chosenEventCategory(decision))
 }
 
 func forgetEventCategory(ctx context.Context, tx *CallerTx[Principal], members []golem.UUID) error {
@@ -246,9 +217,8 @@ func forgetEventCategory(ctx context.Context, tx *CallerTx[Principal], members [
 // ResetCategory undoes a manual category choice. For an event scope it deletes the
 // category corrections of the event's records; for a payee scope it clears the category
 // of the payee's rule. args.Scope must name exactly one of the two (INVALID_SCOPE), and a
-// payee must have been paid (UNKNOWN_PAYEE). A ledger regroup follows; its failure after
-// the commit is only
-// logged. It returns true on success and needs a read_write credential.
+// payee must have been paid (UNKNOWN_PAYEE). A ledger regroup follows. A failure
+// after the commit is logged. It returns true on success and needs a read_write credential.
 func ResetCategory(ctx context.Context, caller *Caller[Principal], args ResetCategoryArgs) (bool, error) {
 	scope, err := categoryScopeOf(resetCategoryOperation, args.Scope)
 	if err != nil {
@@ -256,7 +226,10 @@ func ResetCategory(ctx context.Context, caller *Caller[Principal], args ResetCat
 	}
 	return correctLedger(ctx, caller, resetCategoryOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
 		if scope.eventID.Valid {
-			_, members, err := eventRecords(ctx, tx, scope.eventID.Value)
+			if _, err := readCategoryEvent(ctx, tx, scope.eventID.Value); err != nil {
+				return err
+			}
+			members, err := categoryEventMembers(ctx, tx, scope.eventID.Value)
 			if err != nil {
 				return err
 			}

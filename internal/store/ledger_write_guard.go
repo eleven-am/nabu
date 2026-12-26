@@ -10,6 +10,23 @@ import (
 
 var errLedgerCorrectionChanged = errors.New("ledger corrections changed during regroup")
 
+var ledgerStates sync.Map
+
+func ledgerStateOf(userID golem.UUID) *ledgerState {
+	if state, ok := ledgerStates.Load(userID); ok {
+		return state.(*ledgerState)
+	}
+	state, _ := ledgerStates.LoadOrStore(userID, &ledgerState{})
+	return state.(*ledgerState)
+}
+
+// lockLedgerOf serialises full regroups of the user's ledger.
+func lockLedgerOf(userID golem.UUID) func() {
+	mutex := &ledgerStateOf(userID).regroup
+	mutex.Lock()
+	return mutex.Unlock
+}
+
 // ledgerState serialises full regroups separately from their write batches. A
 // correction can commit during planning and supersede the resulting plan.
 type ledgerState struct {

@@ -28,6 +28,9 @@ func (g *Gate) Bind(system store.System[store.Principal], auth config.Auth, log 
 	return golemisis.Bind(g.authenticator, gateAdmission(auth), resolver.resolve, golemisis.BindOptions{
 		AllowAnonymous: true,
 		ReportError: func(r *http.Request, err error) {
+			if errors.Is(err, context.Canceled) {
+				return
+			}
 			log.ErrorContext(r.Context(), "isis gateway authentication failed", "error", err)
 		},
 	})
