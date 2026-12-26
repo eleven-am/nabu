@@ -9,6 +9,9 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
+// eventDetails holds the lookups, loaded once per page, that turn event rows into
+// transaction views: category, payee and account names, bank lines and recurring
+// charges, each keyed by id.
 type eventDetails struct {
 	categories map[golem.UUID]string
 	payees     map[golem.UUID]string
@@ -17,6 +20,8 @@ type eventDetails struct {
 	recurring  map[golem.UUID]*recurringLinkView
 }
 
+// eventViews converts event rows into transaction views, loading names, bank
+// lines and recurring links for the whole page in one pass.
 func eventViews(ctx context.Context, caller *store.Caller[store.Principal], rows []golem.Row[store.Event]) ([]transactionView, error) {
 	ids, err := eventIDs(rows)
 	if err != nil {
@@ -37,6 +42,7 @@ func eventViews(ctx context.Context, caller *store.Caller[store.Principal], rows
 	return views, nil
 }
 
+// loadEventDetails loads the lookups for the events with the given ids.
 func loadEventDetails(ctx context.Context, caller *store.Caller[store.Principal], ids []golem.UUID) (eventDetails, error) {
 	var details eventDetails
 	var err error
@@ -56,6 +62,7 @@ func loadEventDetails(ctx context.Context, caller *store.Caller[store.Principal]
 	return details, err
 }
 
+// eventIDs returns the ids of the event rows.
 func eventIDs(rows []golem.Row[store.Event]) ([]golem.UUID, error) {
 	ids := make([]golem.UUID, 0, len(rows))
 	for _, row := range rows {
@@ -69,6 +76,8 @@ func eventIDs(rows []golem.Row[store.Event]) ([]golem.UUID, error) {
 	return ids, nil
 }
 
+// eventViewOf builds one transaction view from an event row and the preloaded
+// details. Category and counter-account fields are set only when the event has them.
 func eventViewOf(row golem.Row[store.Event], details eventDetails) (transactionView, error) {
 	reader := readerOf(row)
 	id := read(reader, store.Events.ID)
@@ -105,6 +114,8 @@ func eventViewOf(row golem.Row[store.Event], details eventDetails) (transactionV
 	return view, reader.err()
 }
 
+// bankLinesOf returns the bank lines of each of the events, oldest first, with
+// the name of the account each is on.
 func bankLinesOf(ctx context.Context, caller *store.Caller[store.Principal], eventIDs []golem.UUID, accounts map[golem.UUID]store.AccountName) (map[golem.UUID][]bankLineView, error) {
 	lines := make(map[golem.UUID][]bankLineView, len(eventIDs))
 	if len(eventIDs) == 0 {
@@ -139,6 +150,8 @@ func bankLinesOf(ctx context.Context, caller *store.Caller[store.Principal], eve
 	return lines, nil
 }
 
+// recurringLinksOf returns, for each event that belongs to a recurring charge, a
+// link giving the charge's id, name and frequency.
 func recurringLinksOf(ctx context.Context, caller *store.Caller[store.Principal], eventIDs []golem.UUID) (map[golem.UUID]*recurringLinkView, error) {
 	holding, err := store.SeriesHoldingEvents(ctx, caller, eventIDs)
 	if err != nil {
