@@ -274,7 +274,7 @@ func (EventDoubt) GolemEnum() golem.EnumSpec[EventDoubt] {
 
 // Event is what the user sees as one real-world occurrence: a purchase, a payment received, a refund or a move between accounts. It groups one or more Records, for example a card payment and its copy on the settling account, and it holds the classification and the figures that totals and charts are computed from.
 //
-// Events are derived data. They are rebuilt from records and the user's corrections, so they are never edited directly; to change one the user adds a Correction or a payee rule.
+// Events are derived data. Regrouping builds them from records and user decisions. Category assignments also project their saved choice onto affected events in the same transaction.
 type Event struct {
 	_ struct{} `golem:"model;id=nabu.Event;table=events"`
 	_ struct{} `golem:"index=idx_events_user_date(user_id,date)"`
@@ -359,10 +359,14 @@ func (Event) GolemModel() golem.ModelSpec[Event] {
 	)
 }
 
-// DefinePolicy lets an authenticated user read their own events. Events are written only by regrouping.
+// DefinePolicy lets users read their own events and project a saved category through AssignCategory.
 func (Event) DefinePolicy(rules *golem.Rules[Event], actor Actor) {
 	if !actor.Authenticated {
 		return
 	}
-	rules.CanRead(Events.UserID.Eq(actor.UserID))
+	own := Events.UserID.Eq(actor.UserID)
+	rules.CanRead(own)
+	if writable(actor) {
+		golem.Within(rules, AssignCategory).CanUpdateFields(own, Events.CategoryID, Events.CategoryReason)
+	}
 }

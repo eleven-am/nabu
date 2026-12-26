@@ -236,18 +236,21 @@ func correctLedger(ctx context.Context, caller *Caller[Principal], operation str
 		return false, err
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
-		if err := change(tx, userID); err != nil {
-			return err
-		}
-		return enqueueRegroup(ctx, tx, userID)
-	}, golem.RetryConflicts(categoryConflictRetries))
-	if err != nil {
+	if err = commitLedgerChange(ctx, caller, userID, change); err != nil {
 		return false, err
 	}
 	_, err = RegroupLedger(ctx, system, userID)
 	reportCommittedRecountFailure(ctx, deps, operation, userID, err)
 	return true, nil
+}
+
+func commitLedgerChange(ctx context.Context, caller *Caller[Principal], userID golem.UUID, change ledgerChange) error {
+	return caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		if err := change(tx, userID); err != nil {
+			return err
+		}
+		return enqueueRegroup(ctx, tx, userID)
+	}, golem.RetryConflicts(categoryConflictRetries))
 }
 
 // markRecordAs marks one of the caller's bank lines with the correction kind and

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eleven-am/golem/go/golem"
 
@@ -257,25 +258,48 @@ func TestAPayeeRuleBeatsTheCatalogue(t *testing.T) {
 	}
 }
 
-func TestAssignPayeeFilesMoreEventsThanOneTransactionMayTouch(t *testing.T) {
+func TestAssignPayeeUpdatesRecentEventsAndQueuesTheRemainingHistory(t *testing.T) {
 	env := storetest.New(t)
 	alice := newCategoryFixture(t, env, "alice")
 	pets := alice.createCategory(t, "Pets")
 	const events = 450
 	lines := make([]enablebanking.TransactionEntry, events)
+	firstDate := time.Date(2025, time.January, 1, 0, 0, 0, 0, time.UTC)
 	for i := range lines {
-		lines[i] = ledgerLine(fmt.Sprintf("BULK-%d", i), "2026-12-01", "10.00", "DBIT", "Petshop", fmt.Sprintf("Petshop %d", i))
+		date := firstDate.AddDate(0, 0, i).Format(time.DateOnly)
+		lines[i] = ledgerLine(fmt.Sprintf("BULK-%d", i), date, "10.00", "DBIT", "Petshop", fmt.Sprintf("Petshop %d", i))
 	}
-	alice.receive(t, lines...)
+	newest := alice.receive(t, lines...)
+	oldest := alice.eventOfLine(t, lines[0].EntryReference)
 
 	if err := alice.assignPayee(t, "petshop", pets); err != nil {
 		t.Fatalf("assign payee over %d events: %v", events, err)
 	}
 
-	filed, err := env.System.Events.Count(context.Background(), store.Events.Where(
-		golem.And(store.Events.UserID.Eq(alice.owner.ID), store.Events.PayeeKey.Eq("petshop"), store.Events.CategoryID.Eq(pets))))
-	if err != nil || filed != events {
-		t.Fatalf("%d events carry the payee's category, error %v; want %d", filed, err, events)
+	if got := alice.eventLabel(t, newest); got != "Pets/merchant_history" {
+		t.Errorf("newest event category after assignment = %s, want Pets", got)
+	}
+	if got := alice.eventLabel(t, oldest); got != "-/none" {
+		t.Errorf("oldest event category before regroup = %s, want the prior category", got)
+	}
+
+	env.StartWorker(t)
+	filter := store.Events.Where(golem.And(store.Events.UserID.Eq(alice.owner.ID), store.Events.CategoryID.Eq(pets)))
+	ctx, cancel := context.WithTimeout(t.Context(), regroupJobWait)
+	defer cancel()
+	for {
+		filed, err := env.System.Events.Count(ctx, filter)
+		if err != nil {
+			t.Fatalf("count categorised events: %v", err)
+		}
+		if filed == events {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("%d events carry the payee's category after regroup, want %d", filed, events)
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
 }
 

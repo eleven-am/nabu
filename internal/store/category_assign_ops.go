@@ -38,9 +38,9 @@ func categoryScopeOf(operation string, input CategoryScopeInput) (categoryScope,
 // under a category; an event may be given no category, which records an uncategorised
 // correction. A chosen category must belong to the caller. A payee must have been paid
 // (UNKNOWN_PAYEE); a move between own accounts cannot be categorised
-// (NOT_CATEGORISABLE). Rows written: a payee rule, or a category correction for the event,
-// followed by a ledger regroup. It returns true on success, even when the regroup after the
-// commit fails; that failure is only logged. It needs a read_write credential.
+// (NOT_CATEGORISABLE). It commits the correction or rule and the selected event or newest
+// matching events' categories together. The durable regroup job updates the remaining
+// history and reconciles dependent projections. It needs a read_write credential.
 func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignCategoryArgs) (bool, error) {
 	scope, err := categoryScopeOf(assignCategoryOperation, args.Scope)
 	if err != nil {
@@ -51,15 +51,30 @@ func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignC
 	if !scope.eventID.Valid && !chosen.Valid {
 		return false, refusal{"INVALID_SCOPE", assignCategoryOperation, "categoryId", "a payee is filed under a category; leave one payment uncategorised instead"}.err(nil)
 	}
-	return correctLedger(ctx, caller, assignCategoryOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
-		if err := requireOwnedCategory(ctx, tx, chosen); err != nil {
-			return err
-		}
-		if scope.eventID.Valid {
-			return chooseEventCategory(ctx, tx, userID, scope.eventID.Value, chosen)
-		}
-		return filePayees(ctx, tx, userID, assignCategoryOperation, []string{scope.payeeKey}, chosen.Value)
+	if err := requireWritable(ctx, assignCategoryOperation); err != nil {
+		return false, err
+	}
+	userID := golem.ActorFrom[Actor](ctx).UserID
+	err = ledgerStateOf(userID).commitCategory(func() error {
+		return commitLedgerChange(ctx, caller, userID, func(tx *CallerTx[Principal], userID golem.UUID) error {
+			return assignCategoryAndProject(ctx, tx, userID, scope, chosen)
+		})
 	})
+	return err == nil, err
+}
+
+func assignCategoryAndProject(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, scope categoryScope, chosen golem.Null[golem.UUID]) error {
+	if err := requireOwnedCategory(ctx, tx, chosen); err != nil {
+		return err
+	}
+	if scope.eventID.Valid {
+		return chooseEventCategory(ctx, tx, userID, scope.eventID.Value, chosen)
+	}
+	payeeKey, err := filePayee(ctx, tx, userID, assignCategoryOperation, scope.payeeKey, chosen.Value)
+	if err != nil {
+		return err
+	}
+	return projectPayeeCategory(ctx, tx, payeeKey, eventCategory{id: chosen, reason: CategoryReasonMerchantHistory})
 }
 
 func requireOwnedCategory(ctx context.Context, tx *CallerTx[Principal], chosen golem.Null[golem.UUID]) error {
@@ -144,18 +159,22 @@ func validatedPayeeKeys(operation string, raw []string) ([]string, error) {
 
 func filePayees(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, operation string, payeeKeys []string, categoryID golem.UUID) error {
 	for _, named := range payeeKeys {
-		payeeKey, err := knownPayeeKey(ctx, tx, userID, operation, "payeeKey", named)
-		if err != nil {
-			return err
-		}
-		_, err = tx.PayeeRules.Upsert(ctx, PayeeRules.UserID_PayeeKey.Value(userID, payeeKey),
-			PayeeRules.Create(PayeeRules.UserID.Create(userID), PayeeRules.PayeeKey.Create(payeeKey), PayeeRules.CategoryID.Create(categoryID)),
-			PayeeRules.Update(PayeeRules.CategoryID.Set(categoryID)))
-		if err != nil {
+		if _, err := filePayee(ctx, tx, userID, operation, named, categoryID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func filePayee(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, operation, named string, categoryID golem.UUID) (string, error) {
+	payeeKey, err := knownPayeeKey(ctx, tx, userID, operation, "payeeKey", named)
+	if err != nil {
+		return "", err
+	}
+	_, err = tx.PayeeRules.Upsert(ctx, PayeeRules.UserID_PayeeKey.Value(userID, payeeKey),
+		PayeeRules.Create(PayeeRules.UserID.Create(userID), PayeeRules.PayeeKey.Create(payeeKey), PayeeRules.CategoryID.Create(categoryID)),
+		PayeeRules.Update(PayeeRules.CategoryID.Set(categoryID)))
+	return payeeKey, err
 }
 
 var refuseMoveCategory = refusal{"NOT_CATEGORISABLE", assignCategoryOperation, "eventId", "a move between your own accounts has no category"}.err
@@ -190,7 +209,10 @@ func chooseEventCategory(ctx context.Context, tx *CallerTx[Principal], userID, e
 	if chosen.Valid {
 		category = append(category, Corrections.CategoryID.Create(chosen.Value))
 	}
-	return createCorrection(ctx, tx, userID, face, CorrectionCategory, category...)
+	if err := createCorrection(ctx, tx, userID, face, CorrectionCategory, category...); err != nil {
+		return err
+	}
+	return projectEventCategories(ctx, tx, []golem.UUID{eventID}, eventCategory{id: chosen, reason: CategoryReasonManual})
 }
 
 func eventRecords(ctx context.Context, tx *CallerTx[Principal], eventID golem.UUID) (golem.UUID, []golem.UUID, error) {
