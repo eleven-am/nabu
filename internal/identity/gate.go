@@ -18,7 +18,6 @@ import (
 // Gate verifies a signed assertion and accepts the configured header of a standard proxy.
 type Gate struct {
 	authenticator *golemisis.Authenticator
-	header        string
 	clock         func() time.Time
 }
 
@@ -31,7 +30,7 @@ func OpenGate(ctx context.Context, cfg config.Config, client *http.Client, now f
 	settings := cfg.Proxy
 	verification, err := profileOf(cfg.Auth.Profile, sdk.StandardProfile{
 		AssertionType:   settings.TokenType,
-		AssertionHeader: config.IsisAssertionHeader,
+		AssertionHeader: settings.AssertionHeader,
 		GroupsClaim:     settings.GroupsClaim,
 	})
 	if err != nil {
@@ -59,21 +58,12 @@ func OpenGate(ctx context.Context, cfg config.Config, client *http.Client, now f
 	if err != nil {
 		return nil, err
 	}
-	return &Gate{authenticator: gate, header: settings.AssertionHeader, clock: now}, nil
+	return &Gate{authenticator: gate, clock: now}, nil
 }
 
 // Verify checks the proxy assertion on r and returns the identity it establishes. It
 // returns an error when the assertion is missing, invalid, or expired.
 func (g *Gate) Verify(r *http.Request) (store.ExternalIdentity, error) {
-	if !strings.EqualFold(g.header, config.IsisAssertionHeader) {
-		assertion := r.Header.Get(g.header)
-		if assertion == "" {
-			return store.ExternalIdentity{}, golemisis.ErrNoCredential
-		}
-		// TODO: Remove the header translation when Golem Authenticate honours Profile.AssertionHeader.
-		r = r.Clone(r.Context())
-		r.Header.Set(config.IsisAssertionHeader, assertion)
-	}
 	verified, err := g.authenticator.Authenticate(r)
 	if errors.Is(err, golemisis.ErrUnavailable) {
 		return store.ExternalIdentity{}, fmt.Errorf("%w: %w", ErrUnavailable, err)

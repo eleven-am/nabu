@@ -286,7 +286,19 @@ func TestAStandardGateReadsOnlyTheConfiguredAssertionHeader(t *testing.T) {
 
 	verified, err := verify(gate, isisHeader, assertion)
 
-	require.Error(t, err)
+	require.ErrorIs(t, err, sdk.ErrNoCredential)
+	require.Empty(t, verified)
+}
+
+func TestAStandardGateRejectsAnUntrustedPeerWithoutAnAssertion(t *testing.T) {
+	issuer := newIssuer(t)
+	gate := openGate(t, issuer, config.ProfileStandard, standardProxy(issuer))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, graphQLPath, nil)
+	request.RemoteAddr = "198.51.100.1:1234"
+
+	verified, err := gate.Verify(request)
+
+	require.ErrorIs(t, err, sdk.ErrUntrustedSource)
 	require.Empty(t, verified)
 }
 
