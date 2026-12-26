@@ -19,11 +19,15 @@ import (
 type Gate struct {
 	authenticator *golemisis.Authenticator
 	header        string
+	clock         func() time.Time
 }
 
 // OpenGate discovers the configured proxy issuer and loads its signing keys. It fails
 // if the proxy configuration is invalid or the issuer or signing keys are unavailable.
 func OpenGate(ctx context.Context, cfg config.Config, client *http.Client, now func() time.Time) (*Gate, error) {
+	if now == nil {
+		now = time.Now
+	}
 	settings := cfg.Proxy
 	verification, err := profileOf(cfg.Auth.Profile, sdk.StandardProfile{
 		AssertionType:   settings.TokenType,
@@ -55,7 +59,7 @@ func OpenGate(ctx context.Context, cfg config.Config, client *http.Client, now f
 	if err != nil {
 		return nil, err
 	}
-	return &Gate{authenticator: gate, header: settings.AssertionHeader}, nil
+	return &Gate{authenticator: gate, header: settings.AssertionHeader, clock: now}, nil
 }
 
 // Verify checks the proxy assertion on r and returns the identity it establishes. It

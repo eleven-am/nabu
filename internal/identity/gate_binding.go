@@ -24,7 +24,7 @@ const (
 // Bind resolves verified isis gateway callers into scoped Nabu principals and bounds
 // each request by Golem's credential deadline. It fails on invalid scope configuration.
 func (g *Gate) Bind(system store.System[store.Principal], auth config.Auth, log *slog.Logger) (*golemisis.Binding[store.Principal], error) {
-	resolver := gatePrincipalResolver{system: system, auth: auth}
+	resolver := gatePrincipalResolver{system: system, auth: auth, now: g.clock}
 	return golemisis.Bind(g.authenticator, gateAdmission(auth), resolver.resolve, golemisis.BindOptions{
 		AllowAnonymous: true,
 		ReportError: func(r *http.Request, err error) {
@@ -58,14 +58,18 @@ func gateAdmission(auth config.Auth) golemisis.Admission {
 type gatePrincipalResolver struct {
 	system store.System[store.Principal]
 	auth   config.Auth
+	now    func() time.Time
 }
 
 func (r gatePrincipalResolver) resolve(ctx context.Context, decision golemisis.Decision) (store.Principal, error) {
 	if !decision.Authenticated {
 		return store.Principal{}, nil
 	}
-	if !decision.Deadline.After(time.Now()) {
-		return store.Principal{}, golemisis.ErrDenied
+	if err := ctx.Err(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) && !decision.Deadline.After(r.now()) {
+			return store.Principal{}, golemisis.ErrDenied
+		}
+		return store.Principal{}, err
 	}
 	var scope store.Scope
 	switch {
@@ -79,8 +83,12 @@ func (r gatePrincipalResolver) resolve(ctx context.Context, decision golemisis.D
 	verified := decision.Identity
 	identity := externalIdentity(verified.Issuer, verified.Caller, false, verified.Machine)
 	principal, err := store.SignInAdmittedExternal(ctx, r.system, r.auth, identity, scope)
+	return principal, gateSignInError(err)
+}
+
+func gateSignInError(err error) error {
 	if errors.Is(err, store.ErrExternalAccessDenied) {
-		return store.Principal{}, fmt.Errorf("%w: %w", golemisis.ErrDenied, err)
+		return fmt.Errorf("%w: %w", golemisis.ErrDenied, err)
 	}
-	return principal, err
+	return err
 }
