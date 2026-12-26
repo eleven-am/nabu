@@ -68,10 +68,34 @@ func TestAnOlderRegroupPlanCannotOverwriteAnAssignedCategory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := writeOlderPlan(); !errors.Is(err, store.ErrLedgerCategoryChanged) {
+	if err := writeOlderPlan(); !errors.Is(err, store.ErrLedgerCorrectionChanged) {
 		t.Fatalf("older regroup error = %v, want the stale plan refused", err)
 	}
 	if got := alice.eventLabel(t, event); got != "Entertainment/merchant_history" {
 		t.Fatalf("payment category = %q after a stale regroup, want Entertainment", got)
+	}
+}
+
+func TestAnOlderRegroupPlanCannotUndoACategoryReset(t *testing.T) {
+	alice := newCategoryFixture(t, storetest.New(t), "alice")
+	event := alice.spend(t, "cinema-first", "Cinema")
+	category := alice.categoryID(t, "Entertainment")
+	if err := alice.assignPayee(t, "cinema", category); err != nil {
+		t.Fatal(err)
+	}
+	alice.clearCategoryReason(t, event, category)
+	writeOlderPlan, err := store.PlanLedgerRegroup(t.Context(), alice.env.System, alice.owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := alice.reset(t, payeeScope("cinema")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := writeOlderPlan(); !errors.Is(err, store.ErrLedgerCorrectionChanged) {
+		t.Fatalf("older regroup error = %v, want the stale plan refused", err)
+	}
+	if got := alice.eventLabel(t, event); got != "-/none" {
+		t.Fatalf("payment category = %q after a stale regroup, want the reset to stand", got)
 	}
 }

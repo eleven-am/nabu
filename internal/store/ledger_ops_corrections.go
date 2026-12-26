@@ -245,12 +245,14 @@ func correctLedger(ctx context.Context, caller *Caller[Principal], operation str
 }
 
 func commitLedgerChange(ctx context.Context, caller *Caller[Principal], userID golem.UUID, change ledgerChange) error {
-	return caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
-		if err := change(tx, userID); err != nil {
-			return err
-		}
-		return enqueueRegroup(ctx, tx, userID)
-	}, golem.RetryConflicts(categoryConflictRetries))
+	return ledgerStateOf(userID).commitCorrection(func() error {
+		return caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+			if err := change(tx, userID); err != nil {
+				return err
+			}
+			return enqueueRegroup(ctx, tx, userID)
+		}, golem.RetryConflicts(categoryConflictRetries))
+	})
 }
 
 // markRecordAs marks one of the caller's bank lines with the correction kind and

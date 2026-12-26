@@ -12,7 +12,7 @@ var HolderNamesOf = holderNamesOf
 
 var EnqueueRegroup = enqueueRegroup
 
-var ErrLedgerCategoryChanged = errLedgerCategoryChanged
+var ErrLedgerCorrectionChanged = errLedgerCorrectionChanged
 
 func PlanLedgerRegroup(ctx context.Context, system System[Principal], userID golem.UUID) (func() error, error) {
 	writer := ledgerStateOf(userID).regroupWriter(system)

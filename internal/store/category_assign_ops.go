@@ -55,10 +55,8 @@ func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignC
 		return false, err
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
-	err = ledgerStateOf(userID).commitCategory(func() error {
-		return commitLedgerChange(ctx, caller, userID, func(tx *CallerTx[Principal], userID golem.UUID) error {
-			return assignCategoryAndProject(ctx, tx, userID, scope, chosen)
-		})
+	err = commitLedgerChange(ctx, caller, userID, func(tx *CallerTx[Principal], userID golem.UUID) error {
+		return assignCategoryAndProject(ctx, tx, userID, scope, chosen)
 	})
 	return err == nil, err
 }
