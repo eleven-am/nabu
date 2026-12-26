@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/eleven-am/isis-sdk/go"
 	"github.com/eleven-am/isis-sdk/go/isistest"
 	"github.com/stretchr/testify/require"
 
@@ -163,6 +164,7 @@ func TestARejectedAssertionIsRefused(t *testing.T) {
 		"no assertion ID":          sign(map[string]any{"jti": nil}),
 		"no request method":        sign(map[string]any{"htm": nil}),
 		"no request URL":           sign(map[string]any{"htu": nil}),
+		"neither method nor URL":   sign(map[string]any{"htm": nil, "htu": nil}),
 		"another request method":   sign(map[string]any{"htm": http.MethodPost}),
 		"another request URL":      sign(map[string]any{"htu": audience + "/mcp"}),
 		"groups that are text":     sign(map[string]any{"groups": "staff nabu-admins"}),
@@ -180,6 +182,19 @@ func TestARejectedAssertionIsRefused(t *testing.T) {
 			require.NotErrorIs(t, err, identity.ErrUnavailable)
 		})
 	}
+}
+
+func TestAnAssertionFromAnUntrustedPeerDoesNotEstablishAnIdentity(t *testing.T) {
+	issuer := newIssuer(t)
+	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, graphQLPath, nil)
+	request.RemoteAddr = "198.51.100.1:1234"
+	request.Header.Set(isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, nil)))
+
+	verified, err := gate.Verify(request)
+
+	require.ErrorIs(t, err, sdk.ErrUntrustedSource)
+	require.Empty(t, verified)
 }
 
 func TestAnAssertionCanBeUsedOnlyOnce(t *testing.T) {
@@ -207,6 +222,17 @@ func TestAnAssertionUsesThePublicPathPrefixStrippedByTheProxy(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, "user-1", verified.Subject)
+}
+
+func TestTheGateRefusesAnUnnormalizedPublicPathWithATrailingSlash(t *testing.T) {
+	issuer := newIssuer(t)
+	cfg := gateConfig(config.ProfileIsis, isisProxy(issuer))
+	cfg.Endpoints = config.NewEndpoints(audience + "/finance/")
+
+	gate, err := identity.OpenGate(t.Context(), cfg, issuer.HTTPClient(), clock)
+
+	require.ErrorContains(t, err, "empty or dot segment in public path prefix")
+	require.Nil(t, gate)
 }
 
 func TestClockLeewayAcceptsAnAssertionThatJustExpired(t *testing.T) {

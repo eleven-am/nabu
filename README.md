@@ -182,6 +182,8 @@ The first time someone signs in, nabu matches them to an existing account by the
 
 Each account is linked to the issuer it signed in through (`NABU_OIDC_ISSUER` or `NABU_PROXY_ISSUER`). If you change the issuer address, people linked to the old one can no longer sign in, so treat it as fixed.
 
+Use HTTPS for issuer URLs in production. Reserve HTTP issuer URLs for local development.
+
 ### OpenID Connect (`oidc`)
 
 In your provider, create an OIDC application for nabu with:
@@ -246,6 +248,8 @@ NABU_PROXY_ISSUER=https://isis.example
 ```
 
 The issuer is the gateway's origin (scheme and host, no path). A browser session gets full access (or what its `nabu:read` / `nabu:write` scopes say, if it carries them). Every other credential, such as an OAuth token used by an AI assistant, gets only what its scopes grant.
+
+If `NABU_PUBLIC_URL` includes a path such as `https://nabu.example.com/finance`, configure the trusted proxy to strip `/finance` before forwarding requests to nabu. Nabu removes trailing slashes from `NABU_PUBLIC_URL` when loading the setting, so the verifier receives the prefix `/finance`.
 
 **Example: Authentik proxy provider.** Create a proxy provider and application for nabu, choose a signing key (RS256), then:
 
