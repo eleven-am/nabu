@@ -186,19 +186,7 @@ func newPushover(cfg config.Config) *notify.Pushover {
 }
 
 func (p *process) newHandler(ctx context.Context) (http.Handler, error) {
-	assertions, browserSignIn, err := p.externalAuthentication(ctx)
-	if err != nil {
-		return nil, err
-	}
-	authorization, err := oauth.New(oauth.Config{
-		App:    p.app,
-		Deps:   p.deps,
-		Logger: p.log,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("create oauth server: %w", err)
-	}
-	return httpapi.New(httpapi.Config{
+	httpConfig := httpapi.Config{
 		Logger:      p.log,
 		App:         p.app,
 		System:      p.app.System(),
@@ -206,38 +194,49 @@ func (p *process) newHandler(ctx context.Context) (http.Handler, error) {
 		GraphQL:     p.graphql.Handler(),
 		MCP:         mcpapi.NewHandler(p.app, p.log),
 		MCPVerifier: oauth.NewVerifier(p.app.System(), p.deps, p.log),
-		Assertions:  assertions,
 		Proxy:       p.cfg.Proxy,
 		OIDC:        p.cfg.OIDC,
-
-		BrowserSignIn: browserSignIn,
-		OAuth:         oauthRoutes(authorization),
-		UI:            p.ui,
-		Healthy:       p.healthy.Load,
+		UI:          p.ui,
+		Healthy:     p.healthy.Load,
 
 		TrustedProxies: p.cfg.TrustedProxies,
 		NetworkAddress: p.networkAddress,
-	}), nil
+	}
+	if err := p.configureExternalAuthentication(ctx, &httpConfig); err != nil {
+		return nil, err
+	}
+	authorization, err := oauth.New(oauth.Config{App: p.app, Deps: p.deps, Logger: p.log})
+	if err != nil {
+		return nil, fmt.Errorf("create oauth server: %w", err)
+	}
+	httpConfig.OAuth = oauthRoutes(authorization)
+	return httpapi.New(httpConfig), nil
 }
 
-func (p *process) externalAuthentication(ctx context.Context) (httpapi.RequestVerifier, httpapi.BrowserSignIn, error) {
+func (p *process) configureExternalAuthentication(ctx context.Context, cfg *httpapi.Config) error {
 	client := &http.Client{Timeout: issuerHTTPTimeout}
 	switch p.cfg.Auth.Mode {
 	case config.AuthProxy:
 		gate, err := identity.OpenGate(ctx, p.cfg, client, p.deps.Now)
 		if err != nil {
-			return nil, nil, fmt.Errorf("prepare proxy authentication: %w", err)
+			return fmt.Errorf("prepare proxy authentication: %w", err)
 		}
-		return gate, nil, nil
+		cfg.Assertions = gate
+		if p.cfg.Auth.Profile == config.ProfileIsis {
+			binding, err := gate.Bind(cfg.System, p.cfg.Auth, p.log)
+			if err != nil {
+				return fmt.Errorf("bind isis proxy authentication: %w", err)
+			}
+			cfg.GateBinding = binding
+		}
 	case config.AuthOIDC:
 		party, err := identity.OpenRelyingParty(ctx, p.cfg.Auth.Profile, p.cfg.OIDC, p.cfg.Endpoints.MCPResource, p.deps.Sealer, client, p.deps.Now)
 		if err != nil {
-			return nil, nil, fmt.Errorf("prepare oidc sign-in: %w", err)
+			return fmt.Errorf("prepare oidc sign-in: %w", err)
 		}
-		return party, party, nil
-	default:
-		return nil, nil, nil
+		cfg.Assertions, cfg.BrowserSignIn = party, party
 	}
+	return nil
 }
 
 func oauthRoutes(authorization *oauth.Server) []httpapi.Route {

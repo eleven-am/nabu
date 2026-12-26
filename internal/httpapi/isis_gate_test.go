@@ -20,7 +20,7 @@ func newIsisProxyFixture(t *testing.T, auth config.Auth) (*fixture, *isistest.Se
 	t.Helper()
 	auth.Profile = config.ProfileIsis
 	start := time.Now()
-	issuer := isistest.NewServer(t, isistest.WithClock(func() time.Time { return start }))
+	issuer := isistest.NewServer(t)
 	f := newFixtureWithStoreOptions(t, []storetest.Option{
 		storetest.WithAuth(auth), storetest.WithClockStart(start),
 	}, func(c *httpapi.Config) {
@@ -30,9 +30,11 @@ func newIsisProxyFixture(t *testing.T, auth config.Auth) (*fixture, *isistest.Se
 		}
 		c.TrustedProxies = trustedLoopback()
 		cfg := config.Config{Auth: auth, Proxy: c.Proxy, Endpoints: c.Deps.Endpoints, TrustedProxies: c.TrustedProxies}
-		gate, err := identity.OpenGate(t.Context(), cfg, issuer.HTTPClient(), c.Deps.Now)
+		gate, err := identity.OpenGate(t.Context(), cfg, issuer.HTTPClient(), time.Now)
 		require.NoError(t, err)
 		c.Assertions = gate
+		c.GateBinding, err = gate.Bind(c.System, auth, c.Logger)
+		require.NoError(t, err)
 	})
 	return f, issuer
 }
@@ -51,17 +53,75 @@ func TestIsisGateSessionLinksAnExistingUser(t *testing.T) {
 		Scopes: []string{auth.ReadScope}, Person: &sdk.Person{Email: email, EmailVerified: true},
 	}, http.MethodPost, publicURL+path)
 
-	response := f.send(http.MethodPost, path, map[string]string{config.IsisAssertionHeader: assertion}, f.graphQLBody(viewerQuery))
+	response := f.send(http.MethodPost, path+"?trace=fixture", map[string]string{config.IsisAssertionHeader: assertion}, f.graphQLBody(viewerQuery))
 
 	requireAnswered(t, response)
 	require.EqualValues(t, 1, countUsers(t, f))
 	require.Equal(t, subject, userRow(t, f, existing.ID).subject)
 }
 
-func TestIsisGateClosesALiveConnectionAtTheCredentialDeadline(t *testing.T) {
-	const timeRemaining = 5 * time.Second
+func TestIsisGateRefusesABrowserSessionWithoutANabuEntitlement(t *testing.T) {
+	for name, scopes := range map[string][]string{"no scopes": nil, "unrelated scope": {"openid"}} {
+		t.Run(name, func(t *testing.T) {
+			f, issuer := newIsisProxyFixture(t, proxyAuth())
+			assertion := isisGraphQLAssertion(issuer, sdk.CredentialSession, scopes...)
+
+			response := f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: assertion}, f.graphQLBody(viewerQuery))
+
+			require.Equal(t, http.StatusForbidden, response.Code, bodyOf(t, response))
+			require.Zero(t, countUsers(t, f))
+		})
+	}
+}
+
+func TestIsisGateAppliesTheOriginCheckToBrowserSessions(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		credential sdk.Credential
+		status     int
+	}{
+		{name: "browser session is refused", credential: sdk.CredentialSession, status: http.StatusUnauthorized},
+		{name: "OAuth credential is admitted", credential: sdk.CredentialOAuth, status: http.StatusOK},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			auth := proxyAuth()
+			f, issuer := newIsisProxyFixture(t, auth)
+			assertion := isisGraphQLAssertion(issuer, test.credential, auth.ReadScope)
+
+			response := f.send(http.MethodPost, "/graphql", map[string]string{
+				config.IsisAssertionHeader: assertion, "Origin": "https://elsewhere.test",
+			}, f.graphQLBody(viewerQuery))
+
+			require.Equal(t, test.status, response.Code, bodyOf(t, response))
+		})
+	}
+}
+
+func isisGraphQLAssertion(issuer *isistest.Server, credential sdk.Credential, scopes ...string) string {
+	return issuer.AssertionBoundTo(publicURL, sdk.Caller{
+		Subject: "isis-user-1", Kind: sdk.SubjectUser, Credential: credential,
+		Scopes: scopes, Person: &sdk.Person{Email: "ada@example.test", EmailVerified: true},
+	}, http.MethodPost, publicURL+"/graphql")
+}
+
+func TestIsisGateEnforcesTheBrowserEntitlementScope(t *testing.T) {
 	auth := proxyAuth()
 	f, issuer := newIsisProxyFixture(t, auth)
+	body := f.graphQLBody(createCategory)
+	read := isisGraphQLAssertion(issuer, sdk.CredentialSession, auth.ReadScope)
+	write := isisGraphQLAssertion(issuer, sdk.CredentialSession, auth.WriteScope)
+
+	requireNotAnswered(t, f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: read}, body))
+	require.Zero(t, categoryCount(t, f))
+	requireAnswered(t, f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: write}, body))
+	require.EqualValues(t, 1, categoryCount(t, f))
+}
+
+func TestIsisGateClosesALiveConnectionAtTheCredentialDeadline(t *testing.T) {
+	const timeRemaining = 2 * time.Second
+	auth := proxyAuth()
+	f, issuer := newIsisProxyFixture(t, auth)
+	server := newLiveServer(t, f)
 	claims := issuer.StandardClaims(publicURL, time.Minute)
 	claims["sub"] = "isis-user-1"
 	claims["subject_type"] = string(sdk.SubjectUser)
@@ -70,9 +130,8 @@ func TestIsisGateClosesALiveConnectionAtTheCredentialDeadline(t *testing.T) {
 	claims["scope"] = auth.ReadScope
 	claims["htm"] = http.MethodGet
 	claims["htu"] = publicURL + "/graphql"
-	claims["credential_exp"] = f.env.Clock.Now().Add(timeRemaining - 30*time.Second).Unix()
+	claims["credential_exp"] = time.Now().Round(time.Second).Add(timeRemaining - 30*time.Second).Unix()
 	assertion := issuer.Sign(isistest.TypeAssertion, claims)
-	server := newLiveServer(t, f)
 
 	conn := server.dial(t, http.Header{"Origin": {publicURL}, "Host": {proxyHostHeader}, config.IsisAssertionHeader: {assertion}})
 

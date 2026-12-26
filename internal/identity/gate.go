@@ -66,6 +66,7 @@ func (g *Gate) Verify(r *http.Request) (store.ExternalIdentity, error) {
 		if assertion == "" {
 			return store.ExternalIdentity{}, golemisis.ErrNoCredential
 		}
+		// TODO: Remove the header translation when Golem Authenticate honours Profile.AssertionHeader.
 		r = r.Clone(r.Context())
 		r.Header.Set(config.IsisAssertionHeader, assertion)
 	}
@@ -76,9 +77,5 @@ func (g *Gate) Verify(r *http.Request) (store.ExternalIdentity, error) {
 	if err != nil {
 		return store.ExternalIdentity{}, err
 	}
-	identity := externalIdentity(verified.Issuer, verified.Caller, verified.Session, verified.Machine)
-	if expires := verified.Caller.CredentialExpires; !expires.IsZero() {
-		identity.CredentialValidUntil = expires.Add(leeway)
-	}
-	return identity, nil
+	return externalIdentity(verified.Issuer, verified.Caller, verified.Session, verified.Machine), nil
 }

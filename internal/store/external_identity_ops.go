@@ -63,9 +63,6 @@ type ExternalIdentity struct {
 	Unscoped      bool
 	Machine       bool
 	ValidUntil    time.Time
-	// CredentialValidUntil is the gate credential's expiry including clock leeway.
-	// Zero means the gate supplied no expiry for the underlying credential.
-	CredentialValidUntil time.Time
 }
 
 // denyExternal builds an ErrExternalAccessDenied with a formatted reason.
@@ -106,7 +103,20 @@ func SignInExternal(ctx context.Context, system System[Principal], deps Dependen
 	if err != nil {
 		return Principal{}, err
 	}
-	email, err := NormalizeEmail(identity.Email)
+	return signInExternal(ctx, system, admission)
+}
+
+// SignInAdmittedExternal links or creates the user for an externally admitted identity
+// and gives its principal the scope already granted by the caller's admission policy.
+func SignInAdmittedExternal(ctx context.Context, system System[Principal], auth config.Auth, identity ExternalIdentity, scope Scope) (Principal, error) {
+	if scope != ScopeRead && scope != ScopeReadWrite {
+		return Principal{}, denyExternal("invalid admitted scope %q", scope)
+	}
+	return signInExternal(ctx, system, externalAdmissionFor(auth, identity, scope))
+}
+
+func signInExternal(ctx context.Context, system System[Principal], admission externalAdmission) (Principal, error) {
+	email, err := NormalizeEmail(admission.identity.Email)
 	if err != nil {
 		return Principal{}, denyExternal("the identity carries no usable email: %v", err)
 	}
@@ -166,8 +176,12 @@ func admitExternal(auth config.Auth, identity ExternalIdentity, surface External
 	if err = requireRequiredGroup(auth, identity); err != nil {
 		return externalAdmission{}, err
 	}
+	return externalAdmissionFor(auth, identity, scope), nil
+}
+
+func externalAdmissionFor(auth config.Auth, identity ExternalIdentity, scope Scope) externalAdmission {
 	role, roleConfigured := assignedRole(auth, identity)
-	return externalAdmission{identity: identity, scope: scope, role: role, roleConfigured: roleConfigured}, nil
+	return externalAdmission{identity: identity, scope: scope, role: role, roleConfigured: roleConfigured}
 }
 
 // principal builds the external-credential Principal for a user under the admitted scope.
@@ -186,15 +200,15 @@ func (a externalAdmission) roleChanges(current Role) []golem.UpdateValue[User] {
 }
 
 // externalScope maps the assertion's scopes to an access scope: the write scope gives
-// read-write, the read scope gives read, and an unscoped assertion on the API surface
-// gives read-write. Anything else is denied.
+// read-write, the read scope gives read, and providers permitting unscoped browser
+// API access may give those sessions read-write.
 func externalScope(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (Scope, error) {
 	switch {
 	case slices.Contains(identity.Scopes, auth.WriteScope):
 		return ScopeReadWrite, nil
 	case slices.Contains(identity.Scopes, auth.ReadScope):
 		return ScopeRead, nil
-	case identity.Unscoped && surface == SurfaceAPI:
+	case identity.Unscoped && surface == SurfaceAPI && (auth.Mode != config.AuthProxy || auth.Profile != config.ProfileIsis):
 		return ScopeReadWrite, nil
 	default:
 		return "", denyExternal("the assertion grants neither %q nor %q", auth.ReadScope, auth.WriteScope)

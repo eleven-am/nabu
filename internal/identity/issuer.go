@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	leeway         = golemisis.MaxLeeway
+	leeway         = golemisis.DefaultLeeway
 	insecureScheme = "http://"
 )
 

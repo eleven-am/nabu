@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	golemisis "github.com/eleven-am/golem/go/identity/isis"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
@@ -45,6 +46,7 @@ type Config struct {
 	MCP           http.Handler
 	MCPVerifier   auth.TokenVerifier
 	Assertions    RequestVerifier
+	GateBinding   *golemisis.Binding[store.Principal]
 	BrowserSignIn BrowserSignIn
 	Proxy         config.Proxy
 	OIDC          config.OIDC
@@ -74,6 +76,7 @@ type host struct {
 
 	bankLogoTransport http.RoundTripper
 	assertions        RequestVerifier
+	gateBinding       *golemisis.Binding[store.Principal]
 	signIn            BrowserSignIn
 	proxy             config.Proxy
 	oidc              config.OIDC
@@ -98,6 +101,7 @@ func New(cfg Config) http.Handler {
 
 		bankLogoTransport: cfg.BankLogoTransport,
 		assertions:        cfg.Assertions,
+		gateBinding:       cfg.GateBinding,
 		signIn:            cfg.BrowserSignIn,
 		proxy:             cfg.Proxy,
 		oidc:              cfg.OIDC,
