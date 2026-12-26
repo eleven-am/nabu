@@ -6,6 +6,8 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
+// currencyFlowGroup is the totals of the events of one currency, and of one month when grouped by
+// month: the count, the amounts paid and received, and the first and last event dates.
 type currencyFlowGroup struct {
 	currency string
 	month    golem.Date
@@ -16,6 +18,9 @@ type currencyFlowGroup struct {
 	last     golem.Date
 }
 
+// currencyFlowGroups totals the caller's events matching where by currency, or by month and currency
+// when byMonth is set, ordered by month then currency. It reads every page of groups. It fails with
+// errIncompleteSummaryGroup when a group lacks a value or a sum is not an exact decimal.
 func currencyFlowGroups(ctx context.Context, caller *Caller[Principal], where golem.Predicate[Event], byMonth bool) ([]currencyFlowGroup, error) {
 	currency := Events.Currency.Dimension()
 	month := Events.Month.Dimension()
@@ -43,6 +48,8 @@ func currencyFlowGroups(ctx context.Context, caller *Caller[Principal], where go
 	return flows, nil
 }
 
+// currencyFlowGroupOf converts a group row of currencyFlowGroups, failing with
+// errIncompleteSummaryGroup when any selected value is missing or a sum is not exact.
 func currencyFlowGroupOf(group golem.GroupRow[Event], byMonth bool) (currencyFlowGroup, error) {
 	currency, hasCurrency := golem.GroupValue(group, Events.Currency.Dimension()).Get()
 	paid, hasPaid := golem.GroupValue(group, Events.Spend.Sum()).Get()
@@ -70,12 +77,15 @@ func currencyFlowGroupOf(group golem.GroupRow[Event], byMonth bool) (currencyFlo
 	return flow, nil
 }
 
+// flowSpan is the event count and the first and last event dates over several groups.
 type flowSpan struct {
 	count int32
 	first golem.Date
 	last  golem.Date
 }
 
+// flowSpanOf combines the groups into one span: the summed count and the earliest and latest dates,
+// compared as date text. The boolean is false when there are no groups.
 func flowSpanOf(groups []currencyFlowGroup) (flowSpan, bool) {
 	if len(groups) == 0 {
 		return flowSpan{}, false
