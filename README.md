@@ -6,7 +6,7 @@
 
 <p align="center">Your money, on your own server.</p>
 
-Nabu brings your bank accounts, spending, and upcoming bills into one place. It runs on your server and reads bank activity through [Enable Banking](https://enablebanking.com). It can’t move money. Check that Enable Banking supports your bank before you start.
+Nabu brings your bank accounts, spending, and upcoming bills into one place. It runs on your server with read-only bank access through [Enable Banking](https://enablebanking.com). Check that Enable Banking supports your bank before you start.
 
 ![Overview](art/overview.png)
 
@@ -14,7 +14,7 @@ Nabu brings your bank accounts, spending, and upcoming bills into one place. It 
 
 You need Docker Compose and an HTTPS address for Nabu, such as `https://nabu.example.com`.
 
-1. Save this as `compose.yaml`:
+1. Save this as `compose.yaml`.
 
    ```yaml
    services:
@@ -31,7 +31,7 @@ You need Docker Compose and an HTTPS address for Nabu, such as `https://nabu.exa
    ```
 
 2. Replace the example URL. Run `openssl rand -base64 32` once and save the result as `NABU_SECRET_KEY=<result>` in a private `.env` file beside `compose.yaml`. Keep that key for future restarts and backups.
-3. Create the data directory and start Nabu:
+3. Create the data directory and start Nabu.
 
    ```sh
    mkdir -p data
@@ -47,50 +47,26 @@ You need Docker Compose and an HTTPS address for Nabu, such as `https://nabu.exa
 2. In **Settings → Banking**, enter the application ID and upload the private key file from Enable Banking.
 3. Pick your bank and sign in on the bank’s page. Your accounts and transactions appear after the first sync.
 
-## What you can do
-
-### See where your money went
-
-Check your balance over time and compare spending by category, date range, or currency.
+## Screenshots
 
 ![Spending by category](art/overview-categories.png)
-
-### Find and organise transactions
-
-Search by payee or description, filter the list, and categorise a single transaction or set a rule for a payee. Mark transfers between your own accounts so they stay out of spending totals.
 
 ![Transactions](art/transactions.png)
 ![A payee, with what you've paid them over the year](art/payee-sheet.png)
 
-### Review your accounts
-
-See balances and sync history, download statements, and check when bank connections need renewing.
-
 ![Accounts](art/accounts.png)
 ![An account](art/account-sheet.png)
 
-### Track recurring payments
-
-Find subscriptions and bills, check what’s due next, and see when prices go up.
-
 ![Recurring](art/recurring.png)
-
-### Group expenses with tabs
-
-Collect selected transactions for a trip, project, or shared expense. See the total and export it as a PDF.
 
 ![Tabs](art/tabs.png)
 ![A tab](art/tab.png)
-
-### Make it yours
-
-Manage categories and notifications in Settings. Administrators can configure mail, bank access, and optional payee and logo lookups. Each person connects and sees their own accounts.
 
 ![Settings](art/settings.png)
 
 ## Use your own sign-in
 
-For **authentik or Authelia**, use OpenID Connect. Create an OIDC client in your provider, enable PKCE with S256, and set the redirect URL to `https://nabu.example.com/v1/auth/oidc/callback`. Then add these settings under `environment` in Compose:
+For **authentik or Authelia**, use OpenID Connect. Create an OIDC client in your provider, enable PKCE with S256, and set the redirect URL to `https://nabu.example.com/v1/auth/oidc/callback`. Then add these settings under `environment` in Compose.
 
 ```yaml
 NABU_AUTH_MODE: oidc
@@ -108,7 +84,7 @@ Use **proxy mode** if your gateway sends a signed identity JWT upstream. Set `NA
 
 Stop Nabu before copying `data/` so SQLite has a consistent backup. Save `NABU_SECRET_KEY` separately. Restoring the database needs the original key to read stored secrets.
 
-To update, choose the new image version in `compose.yaml`, then run:
+To update, choose the new image version in `compose.yaml` and restart with the new image.
 
 ```sh
 docker compose pull
