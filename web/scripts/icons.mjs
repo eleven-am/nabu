@@ -3,7 +3,6 @@ import { Resvg } from '@resvg/resvg-js'
 
 const outDir = new URL('../public/icons/', import.meta.url)
 const paper = '#0f0f0e'
-const ink = '#ecebe6'
 const accent = '#f07a4f'
 
 function mark({ rounded, inset }) {
@@ -14,8 +13,7 @@ function mark({ rounded, inset }) {
     '<title>nabu</title>',
     `<rect width="64" height="64" rx="${radius}" fill="${paper}"/>`,
     `<g transform="translate(${inset} ${inset}) scale(${scale})">`,
-    `<path d="M19 45V24M19 31.5c0-4.6 3.6-7.5 8.3-7.5 4.9 0 8.2 2.9 8.2 8.2V45" fill="none" stroke="${ink}" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>`,
-    `<circle cx="45" cy="42.6" r="3.4" fill="${accent}"/>`,
+    `<path d="M8 34h12c4 0 7-2 10-6l4-6c3-4 7-6 12-6h10c0 8-5 14-13 14h-1c-4 0-7 2-10 6l-4 6c-3 4-7 6-12 6H8Z" fill="${accent}"/>`,
     '</g>',
     '</svg>',
   ].join('')
