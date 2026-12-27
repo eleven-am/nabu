@@ -34,9 +34,9 @@ func (User) DefineGraphQL(graphql *golem.GraphQLModel[User]) {
 // UserEffectiveRoleArgs is empty because the role comes from the current credential and user.
 type UserEffectiveRoleArgs struct{}
 
-// EffectiveRole returns the scope-based role for the caller's own account when one
-// was assigned by admission. Other callers see the authorized stored role.
-func (User) EffectiveRole(ctx context.Context, row golem.Row[User], _ UserEffectiveRoleArgs) (Role, error) {
+// EffectiveRole uses the GraphQL read scope's verified actor when the caller's
+// account role was assigned by admission. It otherwise returns the authorized saved role.
+func (User) EffectiveRole(ctx context.Context, _ *ReadScope[Principal], row golem.Row[User], _ UserEffectiveRoleArgs) (Role, error) {
 	actor := golem.ActorFrom[Actor](ctx)
 	userID, found := golem.Value(row, Users.ID).Get()
 	if actor.roleFromScopes && found && actor.UserID == userID {
