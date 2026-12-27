@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // AuthMode selects how requests to nabu are authenticated.
@@ -43,6 +44,8 @@ const IsisAssertionHeader = "X-Isis-Assertion"
 const (
 	defaultBrowserReadScope  = "nabu:browser.read"
 	defaultBrowserWriteScope = "nabu:browser.write"
+	defaultBrowserAdminScope = "nabu:browser.admin"
+	browserAdminScopeKey     = "NABU_BROWSER_ADMIN_SCOPE"
 )
 
 const (
@@ -55,6 +58,8 @@ const (
 	defaultTokenType    = "JWT"
 	isisAssertionType   = "isis-assertion+jwt"
 	authProfileKey      = "NABU_AUTH_PROFILE"
+	adminGroupKey       = "NABU_AUTH_ADMIN_GROUP"
+	requiredGroupKey    = "NABU_AUTH_REQUIRED_GROUP"
 	trustedProxiesKey   = "NABU_TRUSTED_PROXIES"
 	proxyIssuerKey      = "NABU_PROXY_ISSUER"
 	proxyAssertionKey   = "NABU_PROXY_ASSERTION_HEADER"
@@ -84,9 +89,9 @@ const (
 
 // Auth holds the authentication settings: the mode and profile, the groups that grant
 // access and administration, and the scopes required for read and write access.
-// BrowserReadScope and BrowserWriteScope configure the additional entitlements for
-// an isis proxy. SignOutURL is set in proxy and OIDC modes. SignInURL, ProviderName,
-// ExternalIssuer and SessionMaxAge are specific to OIDC mode.
+// The browser scopes configure entitlements for the isis proxy profile. SignOutURL
+// is set in proxy and OIDC modes. SignInURL, ProviderName, ExternalIssuer and
+// SessionMaxAge are specific to OIDC mode.
 type Auth struct {
 	Mode              AuthMode
 	Profile           AuthProfile
@@ -96,6 +101,7 @@ type Auth struct {
 	WriteScope        string
 	BrowserReadScope  string
 	BrowserWriteScope string
+	BrowserAdminScope string
 	SignInURL         string
 	SignOutURL        string
 	ProviderName      string
@@ -107,6 +113,11 @@ type Auth struct {
 // Builtin reports whether nabu manages its own accounts.
 func (a Auth) Builtin() bool {
 	return a.Mode == AuthBuiltin
+}
+
+// IsisProxy reports whether the proxy uses scope-based isis admission and roles.
+func (a Auth) IsisProxy() bool {
+	return a.Mode == AuthProxy && a.Profile == ProfileIsis
 }
 
 // Proxy holds the settings for AuthProxy: the header carrying the signed assertion,
@@ -125,16 +136,29 @@ type Proxy struct {
 
 func (r *reader) auth() Auth {
 	auth := Auth{
-		Mode:          AuthMode(r.oneOf("NABU_AUTH_MODE", string(AuthBuiltin), authModes)),
-		Profile:       AuthProfile(r.oneOf(authProfileKey, string(ProfileIsis), authProfiles)),
-		AdminGroup:    strings.TrimSpace(r.text("NABU_AUTH_ADMIN_GROUP", "")),
-		RequiredGroup: strings.TrimSpace(r.text("NABU_AUTH_REQUIRED_GROUP", "")),
-		ReadScope:     r.text("NABU_MCP_READ_SCOPE", defaultReadScope),
-		WriteScope:    r.text("NABU_MCP_WRITE_SCOPE", defaultWriteScope),
+		Mode:       AuthMode(r.oneOf("NABU_AUTH_MODE", string(AuthBuiltin), authModes)),
+		Profile:    AuthProfile(r.oneOf(authProfileKey, string(ProfileIsis), authProfiles)),
+		ReadScope:  r.text("NABU_MCP_READ_SCOPE", defaultReadScope),
+		WriteScope: r.text("NABU_MCP_WRITE_SCOPE", defaultWriteScope),
 	}
-	if auth.Mode == AuthProxy && auth.Profile == ProfileIsis {
+	if auth.IsisProxy() {
+		for _, key := range []string{adminGroupKey, requiredGroupKey} {
+			if _, set := r.lookup(key); set {
+				r.fail(key, "remove it for the isis proxy profile; access and administration use gateway scope grants")
+			}
+		}
 		auth.BrowserReadScope = r.text("NABU_BROWSER_READ_SCOPE", defaultBrowserReadScope)
 		auth.BrowserWriteScope = r.text("NABU_BROWSER_WRITE_SCOPE", defaultBrowserWriteScope)
+		auth.BrowserAdminScope = r.text(browserAdminScopeKey, defaultBrowserAdminScope)
+		if strings.ContainsFunc(auth.BrowserAdminScope, unicode.IsSpace) {
+			r.fail(browserAdminScopeKey, "must be a single scope name")
+		}
+		if slices.Contains([]string{auth.BrowserReadScope, auth.BrowserWriteScope, auth.ReadScope, auth.WriteScope}, auth.BrowserAdminScope) {
+			r.fail(browserAdminScopeKey, "must differ from each browser and MCP read/write scope")
+		}
+	} else {
+		auth.AdminGroup = strings.TrimSpace(r.text(adminGroupKey, ""))
+		auth.RequiredGroup = strings.TrimSpace(r.text(requiredGroupKey, ""))
 	}
 	return auth
 }
@@ -164,7 +188,7 @@ func (r *reader) proxy(profile AuthProfile, origin string, trusted []netip.Prefi
 func (r *reader) refuseRemoved(keys []string) {
 	for _, key := range keys {
 		if _, set := r.lookup(key); set {
-			r.fail(key, "was removed, delete it: nabu now reads the standard email, name and scope claims, and a browser session without scopes has full access")
+			r.fail(key, "was removed, delete it: nabu reads the standard email, name and scope claims")
 		}
 	}
 }

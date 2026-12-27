@@ -26,7 +26,7 @@ func externalEnv(t *testing.T, auth config.Auth) *storetest.Env {
 }
 
 func externalPerson(subject, email string) store.ExternalIdentity {
-	return store.ExternalIdentity{Issuer: externalIssuer, Subject: subject, Email: email, EmailVerified: true, Name: "Ada Lovelace", Unscoped: true}
+	return store.ExternalIdentity{Issuer: externalIssuer, Subject: subject, Email: email, EmailVerified: true, Name: "Ada Lovelace", BrowserSession: true}
 }
 
 func signInExternal(t *testing.T, env *storetest.Env, identity store.ExternalIdentity) (store.Principal, error) {
@@ -234,7 +234,7 @@ func TestScopesMapToTheCredentialScope(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			identity := externalPerson("sub-1", "ada@example.test")
-			identity.Scopes, identity.Unscoped = c.scopes, c.unscoped
+			identity.Scopes, identity.BrowserSession = c.scopes, c.unscoped
 
 			principal, err := store.SignInExternal(context.Background(), env.System, env.Deps, identity, c.surface)
 
@@ -294,7 +294,7 @@ func TestSetupStatusReportsTheAuthMode(t *testing.T) {
 
 func knownExternal(t *testing.T, env *storetest.Env, identity store.ExternalIdentity) (store.Principal, error) {
 	t.Helper()
-	identity.Scopes, identity.Unscoped = []string{"nabu:write"}, false
+	identity.Scopes, identity.BrowserSession = []string{"nabu:write"}, false
 	identity.GroupsStated = identity.Groups != nil
 	return store.SignInKnownExternal(context.Background(), env.System, env.Deps, identity, store.SurfaceMCP)
 }

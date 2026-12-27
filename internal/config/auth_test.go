@@ -31,17 +31,15 @@ func TestLoadDefaultsToBuiltinAuthentication(t *testing.T) {
 
 func TestLoadReadsTheProxySettings(t *testing.T) {
 	cfg, err := load(proxyEnv(map[string]string{
-		"NABU_AUTH_ADMIN_GROUP":           " nabu-admins ",
-		"NABU_AUTH_REQUIRED_GROUP":        "nabu-users",
 		"NABU_PROXY_SIGN_OUT_URL":         "https://idp.example.com/sign-out?next=/",
 		"NABU_PROXY_AUTHORIZATION_SERVER": "https://idp.example.com/",
 	}))
 	require.NoError(t, err)
 
 	assert.Equal(t, Auth{
-		Mode: AuthProxy, Profile: ProfileIsis, AdminGroup: "nabu-admins", RequiredGroup: "nabu-users",
+		Mode: AuthProxy, Profile: ProfileIsis,
 		ReadScope: "nabu:read", WriteScope: "nabu:write", BrowserReadScope: "nabu:browser.read", BrowserWriteScope: "nabu:browser.write",
-		SignOutURL: "https://idp.example.com/sign-out?next=/",
+		BrowserAdminScope: "nabu:browser.admin", SignOutURL: "https://idp.example.com/sign-out?next=/",
 	}, cfg.Auth)
 	assert.Equal(t, Proxy{
 		AssertionHeader:     "X-Isis-Assertion",
@@ -55,16 +53,57 @@ func TestLoadReadsTheProxySettings(t *testing.T) {
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, cfg.TrustedProxies)
 }
 
+func TestLoadRefusesLegacyGroupsInIsisProxyMode(t *testing.T) {
+	for _, key := range []string{"NABU_AUTH_REQUIRED_GROUP", "NABU_AUTH_ADMIN_GROUP"} {
+		for _, value := range []string{"", "nabu-users"} {
+			t.Run(key+"="+value, func(t *testing.T) {
+				_, err := load(proxyEnv(map[string]string{key: value}))
+				require.ErrorContains(t, err, key+":")
+				require.ErrorContains(t, err, "scope grants")
+			})
+		}
+	}
+}
+
 func TestLoadReadsIsisBrowserScopesSeparatelyFromMCPScopes(t *testing.T) {
 	cfg, err := load(proxyEnv(map[string]string{
 		"NABU_BROWSER_READ_SCOPE":  "ledger:view",
 		"NABU_BROWSER_WRITE_SCOPE": "ledger:edit",
+		"NABU_BROWSER_ADMIN_SCOPE": "ledger:admin",
 	}))
 	require.NoError(t, err)
 	assert.Equal(t, "ledger:view", cfg.Auth.BrowserReadScope)
 	assert.Equal(t, "ledger:edit", cfg.Auth.BrowserWriteScope)
+	assert.Equal(t, "ledger:admin", cfg.Auth.BrowserAdminScope)
 	assert.Equal(t, "nabu:read", cfg.Auth.ReadScope)
 	assert.Equal(t, "nabu:write", cfg.Auth.WriteScope)
+}
+
+func TestLoadRejectsAnInvalidBrowserAdminScope(t *testing.T) {
+	for _, scope := range []string{"nabu:browser.read", "nabu:browser.write", "nabu:read", "nabu:write", "two scopes"} {
+		t.Run(scope, func(t *testing.T) {
+			_, err := load(proxyEnv(map[string]string{"NABU_BROWSER_ADMIN_SCOPE": scope}))
+			require.ErrorContains(t, err, "NABU_BROWSER_ADMIN_SCOPE")
+		})
+	}
+}
+
+func TestLoadKeepsLegacyGroupsForStandardProxyAndOIDC(t *testing.T) {
+	for name, settings := range map[string]func(map[string]string) map[string]string{
+		"standard proxy": standardEnv, "OIDC": oidcEnv,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := load(settings(map[string]string{
+				"NABU_AUTH_ADMIN_GROUP":    " nabu-admins ",
+				"NABU_AUTH_REQUIRED_GROUP": "nabu-users",
+				"NABU_BROWSER_ADMIN_SCOPE": "nabu:browser.admin",
+			}))
+			require.NoError(t, err)
+			assert.Equal(t, "nabu-admins", cfg.Auth.AdminGroup)
+			assert.Equal(t, "nabu-users", cfg.Auth.RequiredGroup)
+			assert.Empty(t, cfg.Auth.BrowserAdminScope)
+		})
+	}
 }
 
 func standardEnv(overrides map[string]string) map[string]string {

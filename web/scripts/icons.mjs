@@ -6,6 +6,15 @@ const paper = '#0f0f0e'
 const ink = '#ecebe6'
 const accent = '#f07a4f'
 
+const geistMediumN = [
+  'M17.813 49.5V15.272H24.054L24.312 24.408L23.475 23.958',
+  'Q24.054 20.612 25.663 18.553Q27.271 16.494 29.587 15.529Q31.903 14.5 34.606 14.5',
+  'Q38.466 14.5 40.975 16.237Q43.549 17.91 44.835 20.869Q46.187 23.765 46.187 27.496',
+  'V49.5H39.367V29.555Q39.367 26.531 38.723 24.472Q38.08 22.414 36.6 21.32',
+  'Q35.12 20.226 32.74 20.226Q29.137 20.226 26.885 22.607Q24.633 24.987 24.633 29.555',
+  'V49.5Z',
+].join('')
+
 function mark({ rounded, inset }) {
   const radius = rounded ? 14 : 0
   const scale = (64 - inset * 2) / 64
@@ -14,8 +23,9 @@ function mark({ rounded, inset }) {
     '<title>nabu</title>',
     `<rect width="64" height="64" rx="${radius}" fill="${paper}"/>`,
     `<g transform="translate(${inset} ${inset}) scale(${scale})">`,
-    `<path d="M19 45V24M19 31.5c0-4.6 3.6-7.5 8.3-7.5 4.9 0 8.2 2.9 8.2 8.2V45" fill="none" stroke="${ink}" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>`,
-    `<circle cx="45" cy="42.6" r="3.4" fill="${accent}"/>`,
+    '<defs><clipPath id="accent"><rect x="36" y="39" width="12" height="12"/></clipPath></defs>',
+    `<path d="${geistMediumN}" fill="${ink}"/>`,
+    `<path d="${geistMediumN}" fill="${accent}" clip-path="url(#accent)"/>`,
     '</g>',
     '</svg>',
   ].join('')

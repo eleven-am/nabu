@@ -55,7 +55,7 @@ func gateAdmission(auth config.Auth) golemisis.Admission {
 		}
 		grants = append(grants, grant)
 	}
-	return golemisis.Admission{RequiredGroup: auth.RequiredGroup, Session: gateRead | gateWrite, Scopes: grants}
+	return golemisis.Admission{Session: gateRead | gateWrite, Scopes: grants}
 }
 
 type gatePrincipalResolver struct {
@@ -84,7 +84,7 @@ func (r gatePrincipalResolver) resolve(ctx context.Context, decision golemisis.D
 		return store.Principal{}, golemisis.ErrDenied
 	}
 	verified := decision.Identity
-	identity := externalIdentity(verified.Issuer, verified.Caller, false, verified.Machine)
+	identity := externalIdentity(verified.Issuer, verified.Caller, verified.Session, verified.Machine)
 	principal, err := store.SignInAdmittedExternal(ctx, r.system, r.auth, identity, scope)
 	return principal, gateSignInError(err)
 }

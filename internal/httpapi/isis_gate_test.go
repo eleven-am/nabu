@@ -16,16 +16,15 @@ import (
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
 
-func newIsisProxyFixture(t *testing.T, auth config.Auth) (*fixture, *isistest.Server) {
+func newIsisProxyFixture(t *testing.T, auth config.Auth, options ...fixtureOption) (*fixture, *isistest.Server) {
 	t.Helper()
 	auth.Profile = config.ProfileIsis
 	auth.BrowserReadScope = "nabu:browser.read"
-	auth.BrowserWriteScope = "nabu:browser.write"
+	auth.BrowserWriteScope = browserWriteScope
+	auth.BrowserAdminScope = browserAdminScope
 	start := time.Now()
 	issuer := isistest.NewServer(t)
-	f := newFixtureWithStoreOptions(t, []storetest.Option{
-		storetest.WithAuth(auth), storetest.WithClockStart(start),
-	}, func(c *httpapi.Config) {
+	configure := func(c *httpapi.Config) {
 		c.Proxy = config.Proxy{
 			Issuer: issuer.URL(), Audience: publicURL, AssertionHeader: config.IsisAssertionHeader,
 			SocketLifetime: 10 * time.Minute,
@@ -37,7 +36,10 @@ func newIsisProxyFixture(t *testing.T, auth config.Auth) (*fixture, *isistest.Se
 		c.Assertions = gate
 		c.GateBinding, err = gate.Bind(c.System, auth, c.Logger)
 		require.NoError(t, err)
-	})
+	}
+	f := newFixtureWithStoreOptions(t, []storetest.Option{
+		storetest.WithAuth(auth), storetest.WithClockStart(start),
+	}, append([]fixtureOption{configure}, options...)...)
 	return f, issuer
 }
 
@@ -63,9 +65,9 @@ func TestIsisGateSessionLinksAnExistingUser(t *testing.T) {
 }
 
 func TestIsisGateRefusesABrowserSessionWithoutANabuEntitlement(t *testing.T) {
-	for name, scopes := range map[string][]string{"no scopes": nil, "unrelated scope": {"openid"}} {
+	f, issuer := newIsisProxyFixture(t, proxyAuth())
+	for name, scopes := range map[string][]string{"no scopes": nil, "unrelated scope": {"openid"}, "admin alone": {browserAdminScope}} {
 		t.Run(name, func(t *testing.T) {
-			f, issuer := newIsisProxyFixture(t, proxyAuth())
 			assertion := isisGraphQLAssertion(issuer, sdk.CredentialSession, scopes...)
 
 			response := f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: assertion}, f.graphQLBody(viewerQuery))
@@ -171,18 +173,18 @@ func TestIsisGateClosesALiveConnectionAtTheCredentialDeadline(t *testing.T) {
 	require.Equal(t, liveUnauthenticated, closeCodeOf(t, conn, 10*time.Second))
 }
 
-func TestIsisGateRefusesALiveSessionWithoutTheRequiredGroup(t *testing.T) {
+func TestIsisGateAdmitsAScopedLiveSessionWithoutTheLegacyGroup(t *testing.T) {
 	auth := proxyAuth()
 	auth.RequiredGroup = "nabu-members"
 	f, issuer := newIsisProxyFixture(t, auth)
 	assertion := issuer.AssertionBoundTo(publicURL, sdk.Caller{
 		Subject: "isis-user-1", Kind: sdk.SubjectUser, Credential: sdk.CredentialSession,
-		Scopes: []string{auth.ReadScope}, Person: &sdk.Person{Email: "ada@example.test"},
+		Scopes: []string{"nabu:browser.read"}, Person: &sdk.Person{Email: "ada@example.test"},
 	}, http.MethodGet, publicURL+"/graphql")
 	server := newLiveServer(t, f)
 
 	conn := server.dial(t, http.Header{"Origin": {publicURL}, "Host": {proxyHostHeader}, config.IsisAssertionHeader: {assertion}})
 
-	require.Equal(t, liveUnauthenticated, server.initialise(t, conn))
-	require.Zero(t, countUsers(t, f))
+	require.Equal(t, "connection_ack", server.acknowledged(t, conn))
+	require.EqualValues(t, 1, countUsers(t, f))
 }

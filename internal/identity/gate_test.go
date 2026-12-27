@@ -111,21 +111,21 @@ func TestAGoodAssertionBecomesAnExternalIdentity(t *testing.T) {
 	require.Equal(t, []string{"staff", "nabu-admins"}, verified.Groups)
 	require.True(t, verified.GroupsStated)
 	require.Equal(t, []string{"nabu:read", "nabu:write"}, verified.Scopes)
-	require.True(t, verified.Unscoped)
+	require.True(t, verified.BrowserSession)
 	require.False(t, verified.Machine)
 	require.True(t, verified.ValidUntil.Equal(epoch.Add(5*time.Minute+30*time.Second)), "valid until %s", verified.ValidUntil)
 }
 
-func TestOnlyABrowserSessionIsUnscoped(t *testing.T) {
+func TestGateDistinguishesBrowserSessionsFromOtherCredentials(t *testing.T) {
 	issuer := newIssuer(t)
 	gate := openGate(t, issuer, config.ProfileIsis, isisProxy(issuer))
 
-	for credential, unscoped := range map[string]bool{"session": true, "oauth": false, "user_key": false} {
+	for credential, session := range map[string]bool{"session": true, "oauth": false, "user_key": false} {
 		t.Run(credential, func(t *testing.T) {
 			verified, err := verify(gate, isisHeader, issuer.Sign(isistest.TypeAssertion, assertionClaims(issuer, map[string]any{"credential": credential})))
 
 			require.NoError(t, err)
-			require.Equal(t, unscoped, verified.Unscoped)
+			require.Equal(t, session, verified.BrowserSession)
 			require.Empty(t, verified.Scopes)
 		})
 	}
@@ -316,7 +316,7 @@ func TestAnAuthentikOutpostShapedAssertionIsABrowserSession(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Empty(t, verified.Scopes)
-	require.True(t, verified.Unscoped)
+	require.True(t, verified.BrowserSession)
 	require.False(t, verified.EmailVerified)
 	require.Equal(t, []string{"nabu-admins"}, verified.Groups)
 }

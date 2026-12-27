@@ -20,8 +20,8 @@ import (
 type ExternalSurface string
 
 const (
-	// SurfaceAPI is the HTTP/GraphQL API surface; an unscoped assertion is granted
-	// read-write here.
+	// SurfaceAPI is the HTTP/GraphQL API surface. Profiles with the unscoped
+	// session fallback grant read-write here.
 	SurfaceAPI ExternalSurface = "api"
 	// SurfaceMCP is the MCP surface; an assertion must carry the configured read or
 	// write scope.
@@ -49,20 +49,20 @@ var (
 // external identity provider: who they are (Issuer and Subject), their email and
 // whether it is verified, display name, group memberships (GroupsStated says whether
 // the assertion listed groups at all), granted scopes, and whether it is a Machine
-// identity. Unscoped permits the browser API's fallback for a session without a
-// recognized scope. ValidUntil is the expiry of the assertion or token itself.
+// identity. BrowserSession identifies a verified browser session. ValidUntil is the
+// expiry of the assertion or token itself.
 type ExternalIdentity struct {
-	Issuer        string
-	Subject       string
-	Email         string
-	EmailVerified bool
-	Name          string
-	Groups        []string
-	GroupsStated  bool
-	Scopes        []string
-	Unscoped      bool
-	Machine       bool
-	ValidUntil    time.Time
+	Issuer         string
+	Subject        string
+	Email          string
+	EmailVerified  bool
+	Name           string
+	Groups         []string
+	GroupsStated   bool
+	Scopes         []string
+	BrowserSession bool
+	Machine        bool
+	ValidUntil     time.Time
 }
 
 // denyExternal builds an ErrExternalAccessDenied with a formatted reason.
@@ -71,12 +71,13 @@ func denyExternal(format string, args ...any) error {
 }
 
 // externalAdmission is the outcome of admitting an identity: the scope it may use and
-// the role the configured groups assign, if any.
+// a role when assigned by policy, and whether to save it on the user.
 type externalAdmission struct {
 	identity       ExternalIdentity
 	scope          Scope
 	role           Role
-	roleConfigured bool
+	syncRole       bool
+	roleFromScopes bool
 }
 
 // externalSignIn is an admission plus the identity's normalised email.
@@ -91,9 +92,9 @@ type externalSignIn struct {
 //
 // In one transaction it finds the user linked to the issuer and subject; failing that,
 // for a verified email it adopts an existing unlinked user with that email. It then
-// links the identity, adopts a verified email when free, and applies the group-assigned
-// role. An unknown identity gets a new user with no password; its role comes from the
-// groups, else admin for the very first user and member afterwards.
+// links the identity, adopts a verified email when free, and applies the role
+// assigned by policy. An unknown identity gets a new user with no password and the
+// assigned role. Providers that leave roles to the store use the first-user admin default.
 //
 // It fails with ErrExternalAccessDenied when the identity is not admitted or its email
 // belongs to an account linked to a different identity, and with a golem conflict
@@ -115,7 +116,7 @@ func SignInAdmittedExternal(ctx context.Context, system System[Principal], auth 
 	if scope != ScopeRead && scope != ScopeReadWrite {
 		return Principal{}, denyExternal("invalid admitted scope %q", scope)
 	}
-	return signInExternal(ctx, system, externalAdmissionFor(auth, identity, scope))
+	return signInExternal(ctx, system, externalAdmissionFor(auth, identity, scope, SurfaceAPI))
 }
 
 func signInExternal(ctx context.Context, system System[Principal], admission externalAdmission) (Principal, error) {
@@ -138,7 +139,7 @@ func signInExternal(ctx context.Context, system System[Principal], admission ext
 
 // SignInKnownExternal admits an external identity that must already be linked to a
 // user and returns that user's Principal. It never creates or links users; it only
-// reapplies the group-assigned role when the assertion stated groups.
+// refreshes the account role when authorized by the identity policy.
 //
 // It fails with ErrExternalAccessDenied when the identity is not admitted and with
 // ErrExternalIdentityUnknown when no user is linked to it.
@@ -166,8 +167,8 @@ func SignInKnownExternal(ctx context.Context, system System[Principal], deps Dep
 }
 
 // admitExternal decides whether an identity may sign in on a surface: it must be
-// eligible, hold any required group, and carry a scope. It returns the scope and the
-// configured role, or ErrExternalAccessDenied.
+// eligible, hold any group the profile requires, and carry a scope. It returns the
+// scope and any assigned role, or ErrExternalAccessDenied.
 func admitExternal(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (externalAdmission, error) {
 	scope, err := externalScope(auth, identity, surface)
 	if err != nil {
@@ -179,39 +180,60 @@ func admitExternal(auth config.Auth, identity ExternalIdentity, surface External
 	if err = requireRequiredGroup(auth, identity); err != nil {
 		return externalAdmission{}, err
 	}
-	return externalAdmissionFor(auth, identity, scope), nil
+	return externalAdmissionFor(auth, identity, scope, surface), nil
 }
 
-func externalAdmissionFor(auth config.Auth, identity ExternalIdentity, scope Scope) externalAdmission {
-	role, roleConfigured := assignedRole(auth, identity)
-	return externalAdmission{identity: identity, scope: scope, role: role, roleConfigured: roleConfigured}
+// externalAdmissionFor assigns the isis request role from scopes, or the legacy
+// account role from groups. Only a browser session refreshes the saved isis role.
+func externalAdmissionFor(auth config.Auth, identity ExternalIdentity, scope Scope, surface ExternalSurface) externalAdmission {
+	admission := externalAdmission{identity: identity, scope: scope}
+	if auth.IsisProxy() {
+		admission.role = RoleMember
+		admission.roleFromScopes = true
+		admission.syncRole = surface == SurfaceAPI && identity.BrowserSession
+		if admission.syncRole && scope == ScopeReadWrite && hasBrowserAdminScopes(auth, identity) {
+			admission.role = RoleAdmin
+		}
+		return admission
+	}
+	admission.role = assignedRole(auth, identity)
+	admission.syncRole = admission.role != "" && identity.GroupsStated
+	return admission
 }
 
-// principal builds the external-credential Principal for a user under the admitted scope.
+// hasBrowserAdminScopes checks both configured browser scopes in the credential.
+func hasBrowserAdminScopes(auth config.Auth, identity ExternalIdentity) bool {
+	return auth.BrowserAdminScope != "" && auth.BrowserWriteScope != "" &&
+		slices.Contains(identity.Scopes, auth.BrowserAdminScope) && slices.Contains(identity.Scopes, auth.BrowserWriteScope)
+}
+
+// principal builds a principal carrying the admitted scope and any scope-assigned role.
 func (a externalAdmission) principal(userID golem.UUID) Principal {
-	return Principal{UserID: userID, Scope: a.scope, Authenticated: true, Credential: CredentialExternal}
+	principal := Principal{UserID: userID, Scope: a.scope, Authenticated: true, Credential: CredentialExternal}
+	if a.roleFromScopes {
+		principal.scopeRole = a.role
+	}
+	return principal
 }
 
-// roleChanges returns the update that moves a user from its current role to the
-// group-assigned role, or nil when no role is configured, groups were not stated, or
-// the role already matches.
+// roleChanges returns the update for a sign-in authorized to refresh the saved role.
 func (a externalAdmission) roleChanges(current Role) []golem.UpdateValue[User] {
-	if !a.roleConfigured || !a.identity.GroupsStated || current == a.role {
+	if !a.syncRole || current == a.role {
 		return nil
 	}
 	return []golem.UpdateValue[User]{Users.System().Role.Set(a.role)}
 }
 
 // externalScope maps the assertion's scopes to an access scope: the write scope gives
-// read-write, the read scope gives read, and an unscoped assertion on the API surface
-// gives read-write. Anything else is denied.
+// read-write, the read scope gives read, and an unscoped browser session on the API
+// surface gives read-write. Anything else is denied.
 func externalScope(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (Scope, error) {
 	switch {
 	case slices.Contains(identity.Scopes, auth.WriteScope):
 		return ScopeReadWrite, nil
 	case slices.Contains(identity.Scopes, auth.ReadScope):
 		return ScopeRead, nil
-	case identity.Unscoped && surface == SurfaceAPI:
+	case identity.BrowserSession && surface == SurfaceAPI:
 		return ScopeReadWrite, nil
 	default:
 		return "", denyExternal("the assertion grants neither %q nor %q", auth.ReadScope, auth.WriteScope)
@@ -219,15 +241,15 @@ func externalScope(auth config.Auth, identity ExternalIdentity, surface External
 }
 
 // assignedRole returns the role the identity's groups assign (admin inside the admin
-// group, member otherwise) and whether any admin group is configured at all.
-func assignedRole(auth config.Auth, identity ExternalIdentity) (Role, bool) {
+// group, member otherwise). An empty role leaves the account role up to the store.
+func assignedRole(auth config.Auth, identity ExternalIdentity) Role {
 	switch {
 	case auth.AdminGroup == "":
-		return "", false
+		return ""
 	case slices.Contains(identity.Groups, auth.AdminGroup):
-		return RoleAdmin, true
+		return RoleAdmin
 	default:
-		return RoleMember, true
+		return RoleMember
 	}
 }
 
@@ -242,10 +264,9 @@ func requireEligible(identity ExternalIdentity) error {
 	return nil
 }
 
-// requireRequiredGroup rejects an identity outside the configured required group, when
-// one is configured.
+// requireRequiredGroup enforces the group required by profiles that use group admission.
 func requireRequiredGroup(auth config.Auth, identity ExternalIdentity) error {
-	if auth.RequiredGroup != "" && !slices.Contains(identity.Groups, auth.RequiredGroup) {
+	if !auth.IsisProxy() && auth.RequiredGroup != "" && !slices.Contains(identity.Groups, auth.RequiredGroup) {
 		return denyExternal("the identity is not in group %q", auth.RequiredGroup)
 	}
 	return nil
@@ -389,10 +410,10 @@ func createExternalUser(ctx context.Context, tx *SystemTx[Principal], signIn ext
 	return createdUserID(ctx, tx, row, err)
 }
 
-// newExternalUserRole returns the group-assigned role when configured; otherwise admin
-// for the first user ever created and member for all later ones.
+// newExternalUserRole uses the assigned role, with the first-user admin default for
+// providers that leave roles to the store.
 func newExternalUserRole(ctx context.Context, tx *SystemTx[Principal], signIn externalSignIn) (Role, error) {
-	if signIn.roleConfigured {
+	if signIn.role != "" {
 		return signIn.role, nil
 	}
 	existing, err := tx.Users.Count(ctx)
