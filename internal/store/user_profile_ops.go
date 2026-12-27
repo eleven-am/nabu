@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/eleven-am/golem/go/golem"
 )
@@ -11,8 +12,7 @@ func userReturned() golem.Projection[User] {
 	return Users.Select(Users.ID, Users.Username, Users.Email, Users.Role, Users.CreatedAt, Users.UpdatedAt)
 }
 
-// Viewer returns the calling user's account with its effective role, or nil when
-// the caller is unauthenticated.
+// Viewer returns the calling user's account, or nil for an unauthenticated caller.
 func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*golem.Row[User], error) {
 	actor := golem.ActorFrom[Actor](ctx)
 	if !actor.Authenticated {
@@ -22,50 +22,31 @@ func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*gole
 	if err != nil || !found {
 		return nil, err
 	}
-	if actor.roleFromScopes {
-		if saved, ok := golem.Value(user, Users.Role).Get(); ok && saved != actor.Role {
-			return viewerWithRole(user, actor.Role)
-		}
-	}
 	return &user, nil
 }
 
-// viewerWithRole substitutes the credential's effective role in the authorized
-// viewer projection. It preserves the row identity and the other selected fields.
-func viewerWithRole(user golem.Row[User], role Role) (*golem.Row[User], error) {
-	source := golem.RuntimeModelRowFromTyped(user)
-	roleField, _ := golem.FieldIdentity(Users.Role)
-	projection, err := golem.FreezeFindFirst(GolemGeneratedUserDescriptor, userReturned())
-	if err != nil {
-		return nil, err
+// DefineGraphQL exposes the role effective for the current credential alongside the saved account role.
+func (User) DefineGraphQL(graphql *golem.GraphQLModel[User]) {
+	golem.ComputedField(graphql, "effectiveRole", golem.GraphQLEnum[Role]().NonNull(), User{}.EffectiveRole,
+		golem.Requires(Users.ID, Users.Role))
+}
+
+// UserEffectiveRoleArgs is empty because the role comes from the current credential and user.
+type UserEffectiveRoleArgs struct{}
+
+// EffectiveRole returns the scope-based role for the caller's own account when one
+// was assigned by admission. Other callers see the authorized stored role.
+func (User) EffectiveRole(ctx context.Context, row golem.Row[User], _ UserEffectiveRoleArgs) (Role, error) {
+	actor := golem.ActorFrom[Actor](ctx)
+	userID, found := golem.Value(row, Users.ID).Get()
+	if actor.roleFromScopes && found && actor.UserID == userID {
+		return actor.Role, nil
 	}
-	selected := projection.Selection()
-	cells := make([]golem.RuntimeReadCell, 0, len(selected))
-	for _, selection := range selected {
-		field := selection.FieldID()
-		if field == roleField {
-			cells = append(cells, golem.RuntimePresentReadCell(field, role, nil))
-			continue
-		}
-		value := golem.RuntimeTransportField(source, field)
-		switch value.State() {
-		case golem.ReadNull:
-			cells = append(cells, golem.RuntimeNullReadCell(field))
-		case golem.ReadPresent:
-			present, _ := value.Get()
-			cells = append(cells, golem.RuntimePresentReadCell(field, present, nil))
-		}
+	role, found := golem.Value(row, Users.Role).Get()
+	if !found {
+		return "", errors.New("the user row has no role")
 	}
-	row, err := golem.RuntimeModelReadRow(source.ModelID(), cells...)
-	if err != nil {
-		return nil, err
-	}
-	viewer, err := golem.RuntimeTypedReadRow(GolemGeneratedUserDescriptor,
-		golem.RuntimeModelRowWithIdentity(row, golem.RuntimeTypedRowIdentity(user)))
-	if err != nil {
-		return nil, err
-	}
-	return &viewer, nil
+	return role, nil
 }
 
 // SetMyEmail changes the caller's email and returns the updated user. It needs a

@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "d05eae24d9d6f63a0d7e82d5dfc5d309b0a9b0c7404929ec9e3f488a9f0bc81e",
+  "contract": "fb6a356a7fe5caa0a2803cb547b213eb17bc8fc14b9665538ca46495345306dc",
   "models": {
     "Account": {
       "primaryKey": [
@@ -429,7 +429,9 @@ export const golemClientManifest = {
       "uniqueInput": "UserWhereUniqueInput",
       "events": null,
       "relations": {},
-      "computed": {}
+      "computed": {
+        "effectiveRole": []
+      }
     }
   },
   "roots": {

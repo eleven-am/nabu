@@ -20,7 +20,7 @@ type User struct {
 	Email golem.Null[string] `db:"email" golem:"unique;system;type=varchar(254)"`
 	// PasswordHash is the stored password digest. It is never readable through the API.
 	PasswordHash string `db:"password_hash" golem:"internal;system;type=varchar(255)"`
-	// Role is the user's authority, RoleAdmin or RoleMember. New users default to member.
+	// Role is the saved account role, with RoleMember as the default.
 	Role Role `db:"role" golem:"system;default=member"`
 	// CredentialVersion is compared with the version inside a JWT; a token issued under an older version is rejected, so changing it signs the user out everywhere.
 	CredentialVersion int32 `db:"credential_version" golem:"internal;system;default=0"`

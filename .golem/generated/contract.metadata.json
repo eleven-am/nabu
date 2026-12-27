@@ -2,8 +2,8 @@
   "kind": "contract_metadata",
   "formatVersion": 1,
   "modelFingerprint": "4122584bc155d5542a58494123d0929dbf95ff1515db13cf61b03a99b950f59e",
-  "contractFingerprint": "d05eae24d9d6f63a0d7e82d5dfc5d309b0a9b0c7404929ec9e3f488a9f0bc81e",
-  "generationDigest": "6d83b765ab0648995cb1ab8d60bc8cb4c92968dc62208cad8f28dc2db3307096",
+  "contractFingerprint": "fb6a356a7fe5caa0a2803cb547b213eb17bc8fc14b9665538ca46495345306dc",
+  "generationDigest": "321f455c5c9ce55f6bc96e5c98d72b25fa08b4babc890682c493681a1a13dfdc",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -2369,7 +2369,32 @@
           "defaultPageSize": 50,
           "maxPageSize": 500
         },
-        "computed": [],
+        "computed": [
+          {
+            "extensionId": "7d4404738c63d3909530900408a92483",
+            "name": "effectiveRole",
+            "result": {
+              "kind": "enum",
+              "name": "Role",
+              "nullable": false
+            },
+            "arguments": [],
+            "requires": [
+              "1101ef5a12876cb9b5ecea6ef59a3f1c",
+              "11763e1fcf65b453e8f0d770efa15a41"
+            ],
+            "resolver": {
+              "modelId": "5851e2b9eb6243d6f4f746c1cd4c244e",
+              "packagePath": "github.com/eleven-am/nabu/internal/store",
+              "receiver": {
+                "packagePath": "github.com/eleven-am/nabu/internal/store",
+                "name": "User"
+              },
+              "name": "EffectiveRole",
+              "kind": "computed"
+            }
+          }
+        ],
         "exposed": true
       },
       {

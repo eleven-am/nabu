@@ -4,7 +4,7 @@ export const ViewerFields = graphql(`
   fragment ViewerFields on User {
     id
     username
-    role
+    role: effectiveRole
     email
   }
 `)
