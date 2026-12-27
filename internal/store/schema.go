@@ -79,6 +79,8 @@ type Principal struct {
 	CredentialID golem.UUID
 	// CredentialVersion is the user's credential version at the time the credential was issued.
 	CredentialVersion int32
+
+	scopeRole Role
 }
 
 // InternalPrincipal returns the Principal a background job uses to act for a user with the given scope, bypassing the credential checks that apply to client credentials.
@@ -86,11 +88,11 @@ func InternalPrincipal(userID golem.UUID, scope Scope) Principal {
 	return Principal{UserID: userID, Scope: scope, Authenticated: true, Credential: CredentialInternal}
 }
 
-// Actor is the verified caller that every model policy is evaluated against. It is produced from a Principal by ResolveActor, which fills Role from the current user row, so a policy never trusts a claim made by the caller.
+// Actor is the verified caller that every model policy is evaluated against. ResolveActor derives it from a rechecked credential.
 type Actor struct {
 	// UserID is the user the caller acts as; policies compare it with each row's owner.
 	UserID golem.UUID
-	// Role is the user's current role, read from the database when the Actor was resolved.
+	// Role is the effective role for this credential.
 	Role Role
 	// Scope is the access the credential grants.
 	Scope Scope
@@ -98,6 +100,8 @@ type Actor struct {
 	Authenticated bool
 	// Credential is the kind of credential that authenticated the caller.
 	Credential CredentialKind
+
+	roleFromScopes bool
 }
 
 // writable reports whether the actor may change data: it must be authenticated and hold a read-write scope.
@@ -105,7 +109,10 @@ func writable(actor Actor) bool {
 	return actor.Authenticated && actor.Scope == ScopeReadWrite
 }
 
-// ResolveActor turns a Principal into an Actor. An unauthenticated Principal yields the zero Actor without error. Otherwise the credential is re-checked against the database: the user must exist, a session token must carry the user's current credential version, and an API key or OAuth token must still be live and belong to the user. It returns an error wrapping ErrCredentialRejected when the check fails, and the user's current role on success.
+// ResolveActor turns a Principal into an Actor. An unauthenticated Principal yields
+// the zero Actor. Otherwise the user must exist and the credential must still be
+// valid and belong to that user. An invalid credential wraps ErrCredentialRejected.
+// The effective role comes from verified scope admission or the current user row.
 func ResolveActor(ctx context.Context, system System[Principal], principal Principal) (Actor, error) {
 	if !principal.Authenticated {
 		return Actor{}, nil
@@ -114,7 +121,14 @@ func ResolveActor(ctx context.Context, system System[Principal], principal Princ
 	if err != nil {
 		return Actor{}, err
 	}
-	return Actor{UserID: principal.UserID, Role: role, Scope: principal.Scope, Authenticated: true, Credential: principal.Credential}, nil
+	roleFromScopes := principal.scopeRole != ""
+	if roleFromScopes {
+		role = principal.scopeRole
+	}
+	return Actor{
+		UserID: principal.UserID, Scope: principal.Scope, Authenticated: true, Credential: principal.Credential,
+		Role: role, roleFromScopes: roleFromScopes,
+	}, nil
 }
 
 // DefineSchema registers every nabu model, the Actor type and the SQLite provider with the golem schema named "nabu". Adding a model to the store means adding it here.

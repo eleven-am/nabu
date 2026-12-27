@@ -55,7 +55,7 @@ func gateAdmission(auth config.Auth) golemisis.Admission {
 		}
 		grants = append(grants, grant)
 	}
-	return golemisis.Admission{RequiredGroup: auth.RequiredGroup, Session: gateRead | gateWrite, Scopes: grants}
+	return golemisis.Admission{Session: gateRead | gateWrite, Scopes: grants}
 }
 
 type gatePrincipalResolver struct {

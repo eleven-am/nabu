@@ -11,8 +11,8 @@ func userReturned() golem.Projection[User] {
 	return Users.Select(Users.ID, Users.Username, Users.Email, Users.Role, Users.CreatedAt, Users.UpdatedAt)
 }
 
-// Viewer returns the calling user's account, or nil when the caller is not
-// authenticated.
+// Viewer returns the calling user's account with its effective role, or nil when
+// the caller is unauthenticated.
 func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*golem.Row[User], error) {
 	actor := golem.ActorFrom[Actor](ctx)
 	if !actor.Authenticated {
@@ -22,7 +22,42 @@ func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*gole
 	if err != nil || !found {
 		return nil, err
 	}
+	if actor.roleFromScopes {
+		if saved, ok := golem.Value(user, Users.Role).Get(); ok && saved != actor.Role {
+			return viewerWithRole(user, actor.Role)
+		}
+	}
 	return &user, nil
+}
+
+// viewerWithRole substitutes the credential's effective role in the authorized
+// viewer projection. It preserves the row identity and the other selected fields.
+func viewerWithRole(user golem.Row[User], role Role) (*golem.Row[User], error) {
+	source := golem.RuntimeModelRowFromTyped(user)
+	roleField, _ := golem.FieldIdentity(Users.Role)
+	fields := GolemGeneratedUserDescriptor.Metadata().ScanFields()
+	cells := make([]golem.RuntimeReadCell, 0, len(fields))
+	for _, field := range fields {
+		if field == roleField {
+			cells = append(cells, golem.RuntimePresentReadCell(field, role, nil))
+			continue
+		}
+		value := golem.RuntimeTransportField(source, field)
+		switch value.State() {
+		case golem.ReadNull:
+			cells = append(cells, golem.RuntimeNullReadCell(field))
+		case golem.ReadPresent:
+			present, _ := value.Get()
+			cells = append(cells, golem.RuntimePresentReadCell(field, present, nil))
+		}
+	}
+	row, err := golem.RuntimeModelReadRow(source.ModelID(), cells...)
+	if err != nil {
+		return nil, err
+	}
+	viewer, err := golem.RuntimeTypedReadRow(GolemGeneratedUserDescriptor,
+		golem.RuntimeModelRowWithIdentity(row, golem.RuntimeTypedRowIdentity(user)))
+	return &viewer, err
 }
 
 // SetMyEmail changes the caller's email and returns the updated user. It needs a

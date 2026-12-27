@@ -28,13 +28,14 @@ func (s tokenSource) externalIdentity(caller isis.Caller) store.ExternalIdentity
 
 func externalIdentity(issuer string, caller isis.Caller, session, machine bool) store.ExternalIdentity {
 	identity := store.ExternalIdentity{
-		Issuer:       issuer,
-		Subject:      caller.Subject,
-		Groups:       caller.Groups,
-		GroupsStated: caller.GroupsStated,
-		Scopes:       caller.Scopes,
-		Unscoped:     session,
-		Machine:      machine,
+		Issuer:         issuer,
+		Subject:        caller.Subject,
+		Groups:         caller.Groups,
+		GroupsStated:   caller.GroupsStated,
+		Scopes:         caller.Scopes,
+		Unscoped:       session,
+		BrowserSession: caller.Credential == isis.CredentialSession,
+		Machine:        machine,
 	}
 	if caller.Person != nil {
 		identity.Email = caller.Person.Email
