@@ -105,7 +105,7 @@ nabu has its own accounts by default. If you already run an identity provider, i
 - **OpenID Connect** (authentik, Authelia, Keycloak, Pocket ID): people sign in with a "Sign in with …" button.
 - **A signing gateway**, such as an isis gateway: the gateway signs every request and nabu checks the signature.
 
-With either, access and the administrator role come from your provider. Behind an isis gateway, grant the `nabu:browser.read`, `nabu:browser.write` and `nabu:browser.admin` scopes to decide who can view, change and administer nabu. Setup steps and every option are in [configuration/README.md](configuration/README.md).
+With either, access and the administrator role come from your provider. Behind an isis gateway, grant `nabu:browser.read` to view, `nabu:browser.write` to make changes, and both `nabu:browser.write` and `nabu:browser.admin` to administer nabu. Setup steps and every option are in [configuration/README.md](configuration/README.md).
 
 ## Back up and update
 

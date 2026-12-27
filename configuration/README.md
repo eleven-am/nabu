@@ -19,7 +19,7 @@ Also set `NABU_AUTH_PROFILE` to say what kind of tokens your provider issues:
 | `isis` (default) | An isis server or gateway. |
 | `standard` | Any other OpenID Connect provider or gateway, such as Authentik. |
 
-With `oidc` or `proxy`, nabu's password sign-in, sign-up, invites, API keys and connected-apps screens are switched off, and **Sign out** ends your session at the provider or gateway. Your data and existing accounts are untouched. If your provider is ever down, set `NABU_AUTH_MODE` back to `builtin` and restart: nothing was deleted, and the old accounts sign in with their passwords again.
+With `oidc` or `proxy`, nabu's password sign-in, sign-up, invites, API keys and connected-apps screens are switched off, and **Sign out** also ends your session at the provider or gateway when its logout address is available or configured. Your data and existing accounts are untouched. If your provider is ever down, set `NABU_AUTH_MODE` back to `builtin` and restart: nothing was deleted, and the old accounts sign in with their passwords again.
 
 **Who gets in.** These apply to both modes:
 
@@ -31,7 +31,7 @@ With `oidc` or `proxy`, nabu's password sign-in, sign-up, invites, API keys and 
 | `NABU_MCP_WRITE_SCOPE` | Read and write scope for MCP credentials. Accepted on the isis gateway browser API as well. | `nabu:write` |
 | `NABU_BROWSER_READ_SCOPE` | Read entitlement from an isis gateway resource serving the browser API. | `nabu:browser.read` |
 | `NABU_BROWSER_WRITE_SCOPE` | Read and write entitlement from an isis gateway resource serving the browser API. | `nabu:browser.write` |
-| `NABU_BROWSER_ADMIN_SCOPE` | Administrator entitlement from an isis gateway resource serving the browser API. Only browser sessions carrying it can change shared settings; MCP credentials never administer nabu. | `nabu:browser.admin` |
+| `NABU_BROWSER_ADMIN_SCOPE` | Administrator entitlement from an isis gateway resource serving the browser API. A verified browser session needs both this scope and the browser write scope to change shared settings; MCP credentials never administer nabu. | `nabu:browser.admin` |
 
 The first time someone signs in, nabu matches them to an existing account by their verified email address; otherwise it creates one. An email only counts as verified when the provider's token says `email_verified: true`; a token without that claim is treated as unverified. Accounts from before you switched keep their banks and history.
 
@@ -84,7 +84,7 @@ nabu sits behind a gateway that authenticates people and adds a signed JWT to ev
 | --- | --- | --- |
 | `NABU_TRUSTED_PROXIES` | **Required.** CIDRs of the gateway, e.g. `172.16.0.0/12`. | none |
 | `NABU_PROXY_ISSUER` | **Required.** The `iss` the JWT must carry; also where nabu finds the signing keys. | none |
-| `NABU_PROXY_AUDIENCE` | The `aud` the JWT must carry. | your `NABU_PUBLIC_URL` address |
+| `NABU_PROXY_AUDIENCE` | The `aud` the JWT must carry. | the origin of `NABU_PUBLIC_URL` (scheme, host and port, without any path) |
 | `NABU_PROXY_ASSERTION_HEADER` | `standard` profile only, and **required** there: name of the header carrying the signed JWT. `isis` always uses `X-Isis-Assertion`. | none |
 | `NABU_PROXY_TOKEN_TYPE` | `standard` profile only: the JWT `typ` header your gateway sets. `JWT` also accepts a token without one. `isis` always requires `isis-assertion+jwt`. | `JWT` |
 | `NABU_PROXY_GROUPS_CLAIM` | `standard` profile only: claim listing their groups, as a dot-separated path. It holds a list of names, or a single name. | `groups` |
@@ -102,7 +102,7 @@ NABU_TRUSTED_PROXIES=10.0.0.0/8
 NABU_PROXY_ISSUER=https://isis.example
 ```
 
-The issuer is the gateway's origin (scheme and host). Before rolling out this version, configure the gateway to include a Nabu entitlement scope in browser assertions for the paths they use, including `/graphql`. A resource at the application's origin can grant `nabu:browser.read` for read access, `nabu:browser.write` for read and write access, and `nabu:browser.admin` for administration. This keeps the browser scope names distinct from the `/mcp` resource. Limit each scope to the group that should have that access. With an isis gateway, access and the administrator role come only from these scopes: nobody becomes admin by signing in first, and the group settings above must be removed. Use one Nabu replica with the isis gateway because assertion replay protection uses a per-process cache.
+The issuer is the gateway's origin (scheme and host). Before rolling out this version, configure the gateway to include a Nabu entitlement scope in browser assertions for the paths they use, including `/graphql`. A resource at the application's origin can grant `nabu:browser.read` for read access, `nabu:browser.write` for read and write access, and `nabu:browser.admin` for administration (an administrator's verified browser session must carry both `nabu:browser.write` and `nabu:browser.admin`). This keeps the browser scope names distinct from the `/mcp` resource. Limit each scope to the group that should have that access. With an isis gateway, access and the administrator role come only from these scopes: nobody becomes admin by signing in first, and the group settings above must be removed. Use one Nabu replica with the isis gateway because assertion replay protection uses a per-process cache.
 
 If `NABU_PUBLIC_URL` includes a path such as `https://nabu.example.com/finance`, configure the trusted proxy to strip `/finance` before forwarding requests to nabu. Nabu removes trailing slashes from `NABU_PUBLIC_URL` when loading the setting, so the verifier receives the prefix `/finance`.
 
@@ -124,14 +124,14 @@ Under `standard` everyone your gateway admits (and who is in `NABU_AUTH_REQUIRED
 - Set `NABU_AUTH_PROFILE=standard` unless your provider is isis.
 - Delete `NABU_PROXY_EMAIL_CLAIM`, `NABU_PROXY_NAME_CLAIM` and `NABU_PROXY_SCOPE_CLAIM`. nabu refuses to start while any of them is set, even when empty. Email, name and scope are read from the standard `email`, `name`, `scope` (or `scp`) claims.
 - A browser session from a `standard` proxy can get access without a scope claim. An `isis` proxy must include a Nabu entitlement scope.
-- With an `isis` proxy, remove `NABU_AUTH_REQUIRED_GROUP` and `NABU_AUTH_ADMIN_GROUP` (nabu refuses to start while either is set, even empty), and grant `nabu:browser.admin` to administrators before upgrading.
+- With an `isis` proxy, remove `NABU_AUTH_REQUIRED_GROUP` and `NABU_AUTH_ADMIN_GROUP` (nabu refuses to start while either is set, even empty), and before upgrading make sure administrators' verified browser sessions carry both `nabu:browser.write` and `nabu:browser.admin`.
 - With `isis`, remove `NABU_PROXY_ASSERTION_HEADER` and `NABU_PROXY_TOKEN_TYPE`, or leave them at exactly the fixed values above.
 - With `standard`, a `NABU_PROXY_TOKEN_TYPE` you never set now defaults to `JWT`.
 - Tokens must carry `iat` as well as `exp`.
 
 ### AI assistants (MCP) with `oidc` or `proxy`
 
-nabu's own OAuth approval and API keys are off (keys and sessions from before you switched are refused too), so assistants authenticate with a token your provider issues, carrying the `nabu:read` scope (and `nabu:write` to let them change things). Each person must sign in to nabu in the browser once before their assistant can act as them.
+nabu's own OAuth approval and API keys are off (keys and sessions from before you switched are refused too), so assistants authenticate with a token your provider issues, carrying either the configured MCP read scope (`nabu:read`) or write scope (`nabu:write`, which includes read). With `oidc`, each person must sign in to nabu in the browser once before their assistant can act as them; with `proxy`, the assistant's first request can create or link the account.
 
 ## Settings
 
