@@ -181,7 +181,7 @@ func (r *reader) proxy(profile AuthProfile, origin string, trusted []netip.Prefi
 func (r *reader) refuseRemoved(keys []string) {
 	for _, key := range keys {
 		if _, set := r.lookup(key); set {
-			r.fail(key, "was removed, delete it: nabu now reads the standard email, name and scope claims, and a browser session without scopes has full access")
+			r.fail(key, "was removed, delete it: nabu reads the standard email, name and scope claims")
 		}
 	}
 }

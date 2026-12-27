@@ -35,9 +35,14 @@ func Viewer(ctx context.Context, caller *Caller[Principal], _ ViewerArgs) (*gole
 func viewerWithRole(user golem.Row[User], role Role) (*golem.Row[User], error) {
 	source := golem.RuntimeModelRowFromTyped(user)
 	roleField, _ := golem.FieldIdentity(Users.Role)
-	fields := GolemGeneratedUserDescriptor.Metadata().ScanFields()
-	cells := make([]golem.RuntimeReadCell, 0, len(fields))
-	for _, field := range fields {
+	projection, err := golem.FreezeFindFirst(GolemGeneratedUserDescriptor, userReturned())
+	if err != nil {
+		return nil, err
+	}
+	selected := projection.Selection()
+	cells := make([]golem.RuntimeReadCell, 0, len(selected))
+	for _, selection := range selected {
+		field := selection.FieldID()
 		if field == roleField {
 			cells = append(cells, golem.RuntimePresentReadCell(field, role, nil))
 			continue
@@ -57,7 +62,10 @@ func viewerWithRole(user golem.Row[User], role Role) (*golem.Row[User], error) {
 	}
 	viewer, err := golem.RuntimeTypedReadRow(GolemGeneratedUserDescriptor,
 		golem.RuntimeModelRowWithIdentity(row, golem.RuntimeTypedRowIdentity(user)))
-	return &viewer, err
+	if err != nil {
+		return nil, err
+	}
+	return &viewer, nil
 }
 
 // SetMyEmail changes the caller's email and returns the updated user. It needs a

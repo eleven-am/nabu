@@ -90,7 +90,7 @@ func signIn(t *testing.T, issuer *isistest.Server, party *identity.RelyingParty,
 	return signedIn
 }
 
-func TestASignInIsAnUnscopedSessionThatStatesItsGroups(t *testing.T) {
+func TestASignInIsABrowserSessionThatStatesItsGroups(t *testing.T) {
 	issuer := newIssuer(t)
 	party := openParty(t, issuer)
 
@@ -100,7 +100,7 @@ func TestASignInIsAnUnscopedSessionThatStatesItsGroups(t *testing.T) {
 	require.Equal(t, "user-1", signedIn.Subject)
 	require.Equal(t, "ada@example.test", signedIn.Email)
 	require.True(t, signedIn.EmailVerified)
-	require.True(t, signedIn.Unscoped)
+	require.True(t, signedIn.BrowserSession)
 	require.True(t, signedIn.GroupsStated)
 	require.Empty(t, signedIn.Groups)
 }
@@ -125,7 +125,7 @@ func TestAnAccessTokenForTheResourceIsAScopedIdentity(t *testing.T) {
 
 	verified, err := verify(issuer.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: caller, Lifetime: time.Hour}))
 	require.NoError(t, err)
-	require.False(t, verified.Unscoped)
+	require.False(t, verified.BrowserSession)
 	require.Equal(t, []string{"nabu:read"}, verified.Scopes)
 
 	_, err = verify(issuer.AccessToken(isistest.AccessToken{Resource: "https://other.test/mcp", Caller: caller}))

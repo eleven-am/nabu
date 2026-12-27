@@ -49,9 +49,8 @@ var (
 // external identity provider: who they are (Issuer and Subject), their email and
 // whether it is verified, display name, group memberships (GroupsStated says whether
 // the assertion listed groups at all), granted scopes, and whether it is a Machine
-// identity. BrowserSession identifies a verified browser session. Unscoped permits
-// the browser API fallback for a session without a recognized scope. ValidUntil is
-// the expiry of the assertion or token itself.
+// identity. BrowserSession identifies a verified browser session. ValidUntil is the
+// expiry of the assertion or token itself.
 type ExternalIdentity struct {
 	Issuer         string
 	Subject        string
@@ -61,7 +60,6 @@ type ExternalIdentity struct {
 	Groups         []string
 	GroupsStated   bool
 	Scopes         []string
-	Unscoped       bool
 	BrowserSession bool
 	Machine        bool
 	ValidUntil     time.Time
@@ -235,7 +233,7 @@ func externalScope(auth config.Auth, identity ExternalIdentity, surface External
 		return ScopeReadWrite, nil
 	case slices.Contains(identity.Scopes, auth.ReadScope):
 		return ScopeRead, nil
-	case identity.Unscoped && surface == SurfaceAPI && !auth.IsisProxy():
+	case identity.BrowserSession && surface == SurfaceAPI && !auth.IsisProxy():
 		return ScopeReadWrite, nil
 	default:
 		return "", denyExternal("the assertion grants neither %q nor %q", auth.ReadScope, auth.WriteScope)

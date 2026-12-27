@@ -38,15 +38,25 @@ func TestIsisBrowserAdminUsesTheCurrentSessionScopes(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			assertion := isisGraphQLAssertion(issuer, test.credential, test.scopes...)
 			response := f.send(http.MethodPost, "/graphql", map[string]string{config.IsisAssertionHeader: assertion},
-				f.graphQLBody(`query { viewer { role } mailSettings { host } }`))
+				f.graphQLBody(`query { viewer { id username email role createdAt updatedAt } mailSettings { host } }`))
 
 			require.Equal(t, http.StatusOK, response.Code)
 			var result struct {
-				Data   struct{ Viewer struct{ Role store.Role } }
+				Data struct {
+					Viewer struct {
+						ID, Username, Email, CreatedAt, UpdatedAt string
+						Role                                      store.Role
+					}
+				}
 				Errors []json.RawMessage
 			}
 			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
 			require.Equal(t, test.role, result.Data.Viewer.Role)
+			require.NotEmpty(t, result.Data.Viewer.ID)
+			require.Equal(t, "ada", result.Data.Viewer.Username)
+			require.Equal(t, "ada@example.test", result.Data.Viewer.Email)
+			require.NotEmpty(t, result.Data.Viewer.CreatedAt)
+			require.NotEmpty(t, result.Data.Viewer.UpdatedAt)
 			if test.role == store.RoleAdmin {
 				require.Empty(t, result.Errors)
 			} else {

@@ -99,7 +99,7 @@ func requireNotAnswered(t *testing.T, response *httptest.ResponseRecorder) {
 }
 
 func personIdentity(subject, email string) store.ExternalIdentity {
-	return store.ExternalIdentity{Subject: subject, Email: email, Name: "Ada", Unscoped: true}
+	return store.ExternalIdentity{Subject: subject, Email: email, Name: "Ada", BrowserSession: true}
 }
 
 func TestAnAssertionFromAnUntrustedPeerIsRefused(t *testing.T) {
@@ -233,9 +233,9 @@ func TestAMissingRequiredGroupIsForbidden(t *testing.T) {
 func TestAReadOnlyScopeCannotMutateButAFullScopeCan(t *testing.T) {
 	f := newProxyFixture(t, proxyAuth(), trustedLoopback(), 10*time.Minute)
 	readOnly := personIdentity("sub-1", "ada@example.test")
-	readOnly.Scopes, readOnly.Unscoped = []string{"nabu:read"}, false
+	readOnly.Scopes, readOnly.BrowserSession = []string{"nabu:read"}, false
 	writer := personIdentity("sub-2", "grace@example.test")
-	writer.Scopes, writer.Unscoped = []string{"nabu:read", "nabu:write"}, false
+	writer.Scopes, writer.BrowserSession = []string{"nabu:read", "nabu:write"}, false
 	f.assert("read", readOnly)
 	f.assert("write", writer)
 	f.assert("browser", personIdentity("sub-3", "linus@example.test"))
@@ -335,9 +335,9 @@ func connectMCP(t *testing.T, f proxyFixture, token string) (*mcp.ClientSession,
 func TestMCPTakesItsPrincipalAndScopeFromTheAssertion(t *testing.T) {
 	f := newProxyFixture(t, proxyAuth(), trustedLoopback(), 10*time.Minute)
 	readOnly := personIdentity("sub-1", "ada@example.test")
-	readOnly.Scopes, readOnly.Unscoped = []string{"nabu:read"}, false
+	readOnly.Scopes, readOnly.BrowserSession = []string{"nabu:read"}, false
 	writer := personIdentity("sub-2", "grace@example.test")
-	writer.Scopes, writer.Unscoped = []string{"nabu:write"}, false
+	writer.Scopes, writer.BrowserSession = []string{"nabu:write"}, false
 	f.assert("read", readOnly)
 	f.assert("write", writer)
 	f.assert("browser", personIdentity("sub-3", "linus@example.test"))
@@ -422,7 +422,7 @@ func rowOf(row golem.Row[store.User]) linkedUser {
 func TestAScopedCredentialWithoutNabuScopesGrantsNoAccess(t *testing.T) {
 	f := newProxyFixture(t, proxyAuth(), trustedLoopback(), 10*time.Minute)
 	scopeless := personIdentity("sub-1", "ada@example.test")
-	scopeless.Unscoped = false
+	scopeless.BrowserSession = false
 	f.assert("scopeless", scopeless)
 
 	response := f.graphQLAs("scopeless", viewerQuery)

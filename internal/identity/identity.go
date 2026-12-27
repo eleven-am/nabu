@@ -33,8 +33,7 @@ func externalIdentity(issuer string, caller isis.Caller, session, machine bool) 
 		Groups:         caller.Groups,
 		GroupsStated:   caller.GroupsStated,
 		Scopes:         caller.Scopes,
-		Unscoped:       session,
-		BrowserSession: caller.Credential == isis.CredentialSession,
+		BrowserSession: session,
 		Machine:        machine,
 	}
 	if caller.Person != nil {
