@@ -225,15 +225,15 @@ func (a externalAdmission) roleChanges(current Role) []golem.UpdateValue[User] {
 }
 
 // externalScope maps the assertion's scopes to an access scope: the write scope gives
-// read-write, and the read scope gives read. Profiles with the unscoped session
-// fallback grant API read-write in that case.
+// read-write, the read scope gives read, and an unscoped browser session on the API
+// surface gives read-write. Anything else is denied.
 func externalScope(auth config.Auth, identity ExternalIdentity, surface ExternalSurface) (Scope, error) {
 	switch {
 	case slices.Contains(identity.Scopes, auth.WriteScope):
 		return ScopeReadWrite, nil
 	case slices.Contains(identity.Scopes, auth.ReadScope):
 		return ScopeRead, nil
-	case identity.BrowserSession && surface == SurfaceAPI && !auth.IsisProxy():
+	case identity.BrowserSession && surface == SurfaceAPI:
 		return ScopeReadWrite, nil
 	default:
 		return "", denyExternal("the assertion grants neither %q nor %q", auth.ReadScope, auth.WriteScope)

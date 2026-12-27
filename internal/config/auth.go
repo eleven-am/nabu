@@ -58,6 +58,8 @@ const (
 	defaultTokenType    = "JWT"
 	isisAssertionType   = "isis-assertion+jwt"
 	authProfileKey      = "NABU_AUTH_PROFILE"
+	adminGroupKey       = "NABU_AUTH_ADMIN_GROUP"
+	requiredGroupKey    = "NABU_AUTH_REQUIRED_GROUP"
 	trustedProxiesKey   = "NABU_TRUSTED_PROXIES"
 	proxyIssuerKey      = "NABU_PROXY_ISSUER"
 	proxyAssertionKey   = "NABU_PROXY_ASSERTION_HEADER"
@@ -140,6 +142,11 @@ func (r *reader) auth() Auth {
 		WriteScope: r.text("NABU_MCP_WRITE_SCOPE", defaultWriteScope),
 	}
 	if auth.IsisProxy() {
+		for _, key := range []string{adminGroupKey, requiredGroupKey} {
+			if _, set := r.lookup(key); set {
+				r.fail(key, "remove it for the isis proxy profile; access and administration use gateway scope grants")
+			}
+		}
 		auth.BrowserReadScope = r.text("NABU_BROWSER_READ_SCOPE", defaultBrowserReadScope)
 		auth.BrowserWriteScope = r.text("NABU_BROWSER_WRITE_SCOPE", defaultBrowserWriteScope)
 		auth.BrowserAdminScope = r.text(browserAdminScopeKey, defaultBrowserAdminScope)
@@ -150,8 +157,8 @@ func (r *reader) auth() Auth {
 			r.fail(browserAdminScopeKey, "must differ from each browser and MCP read/write scope")
 		}
 	} else {
-		auth.AdminGroup = strings.TrimSpace(r.text("NABU_AUTH_ADMIN_GROUP", ""))
-		auth.RequiredGroup = strings.TrimSpace(r.text("NABU_AUTH_REQUIRED_GROUP", ""))
+		auth.AdminGroup = strings.TrimSpace(r.text(adminGroupKey, ""))
+		auth.RequiredGroup = strings.TrimSpace(r.text(requiredGroupKey, ""))
 	}
 	return auth
 }

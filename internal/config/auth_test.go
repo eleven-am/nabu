@@ -31,8 +31,6 @@ func TestLoadDefaultsToBuiltinAuthentication(t *testing.T) {
 
 func TestLoadReadsTheProxySettings(t *testing.T) {
 	cfg, err := load(proxyEnv(map[string]string{
-		"NABU_AUTH_ADMIN_GROUP":           " nabu-admins ",
-		"NABU_AUTH_REQUIRED_GROUP":        "nabu-users",
 		"NABU_PROXY_SIGN_OUT_URL":         "https://idp.example.com/sign-out?next=/",
 		"NABU_PROXY_AUTHORIZATION_SERVER": "https://idp.example.com/",
 	}))
@@ -53,6 +51,18 @@ func TestLoadReadsTheProxySettings(t *testing.T) {
 		SocketLifetime:      10 * time.Minute,
 	}, cfg.Proxy)
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, cfg.TrustedProxies)
+}
+
+func TestLoadRefusesLegacyGroupsInIsisProxyMode(t *testing.T) {
+	for _, key := range []string{"NABU_AUTH_REQUIRED_GROUP", "NABU_AUTH_ADMIN_GROUP"} {
+		for _, value := range []string{"", "nabu-users"} {
+			t.Run(key+"="+value, func(t *testing.T) {
+				_, err := load(proxyEnv(map[string]string{key: value}))
+				require.ErrorContains(t, err, key+":")
+				require.ErrorContains(t, err, "scope grants")
+			})
+		}
+	}
 }
 
 func TestLoadReadsIsisBrowserScopesSeparatelyFromMCPScopes(t *testing.T) {
