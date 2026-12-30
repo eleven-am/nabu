@@ -39,6 +39,7 @@ type Record struct {
 	_ struct{} `golem:"index=idx_records_account_status(account_id,status)"`
 	_ struct{} `golem:"index=idx_records_user_event(user_id,event_id)"`
 
+	// ID identifies this bank record.
 	ID golem.UUID `db:"id" golem:"id=nabu.Record.ID;pk;default=uuid"`
 	// UserID is the user who owns the account.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -117,9 +118,11 @@ type Record struct {
 	// GoneAt is when a pending line stopped being returned by the bank; null while the bank still reports it.
 	GoneAt golem.Null[time.Time] `db:"gone_at"`
 	// EventID is the event the line is grouped into; null until grouping has run. Deleting the event clears it.
-	EventID   golem.Null[golem.UUID] `db:"event_id"`
-	CreatedAt time.Time              `db:"created_at" golem:"default=now;readonly"`
-	UpdatedAt time.Time              `db:"updated_at" golem:"updated;readonly"`
+	EventID golem.Null[golem.UUID] `db:"event_id"`
+	// CreatedAt is when this bank record was created.
+	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	// UpdatedAt is when this bank record was last updated.
+	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
 	// Account is the account the line belongs to.
 	Account *Account `db:"-" golem:"internal;relation=belongs_to;fields=account_id;references=id"`
 	// Event is the event the line is grouped into.
@@ -281,6 +284,7 @@ type Event struct {
 	_ struct{} `golem:"index=idx_events_user_payee(user_id,payee_key)"`
 	_ struct{} `golem:"index=idx_events_face_record(face_record_id)"`
 
+	// ID identifies this ledger event.
 	ID golem.UUID `db:"id" golem:"id=nabu.Event.ID;pk;default=uuid"`
 	// UserID is the user who owns the event.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`

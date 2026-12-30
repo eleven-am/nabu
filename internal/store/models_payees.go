@@ -53,6 +53,7 @@ type PayeeIdentity struct {
 	_ struct{} `golem:"model;id=nabu.PayeeIdentity;table=payee_identities"`
 	_ struct{} `golem:"unique=uq_payee_identities_user_payee(user_id,payee_key)"`
 
+	// ID identifies this payee identity.
 	ID golem.UUID `db:"id" golem:"id=nabu.PayeeIdentity.ID;pk;default=uuid"`
 	// UserID is the user who owns the identity.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -90,7 +91,8 @@ type PayeeIdentity struct {
 	DescriptorSubcategory golem.Null[string] `db:"descriptor_subcategory" golem:"internal;type=varchar(160)"`
 	// DescriptorMerchantCategoryCode is the card merchant category code the lookup returned; null when none.
 	DescriptorMerchantCategoryCode golem.Null[string] `db:"descriptor_merchant_category_code" golem:"internal;type=varchar(8)"`
-	UpdatedAt                      time.Time          `db:"updated_at" golem:"updated;readonly"`
+	// UpdatedAt is when this payee identity was last updated.
+	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
 	// User is the owning user.
 	User *User `db:"-" golem:"relation=belongs_to;fields=user_id;references=id;internal"`
 }

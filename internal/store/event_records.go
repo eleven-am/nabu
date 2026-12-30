@@ -11,6 +11,7 @@ const eventRecordsRevision = "effective-date-id-asc-1"
 // EventRecordsArgs is the argument of the eventRecords query: the event whose
 // records are listed.
 type EventRecordsArgs struct {
+	// EventID identifies the transaction whose bank lines should be listed.
 	EventID golem.UUID `golem:"graphql=eventId"`
 }
 

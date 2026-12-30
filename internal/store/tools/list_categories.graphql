@@ -1,0 +1,9 @@
+# List the caller's spending categories in name order.
+query ListCategories {
+  categories(orderBy: [{name: asc}, {id: asc}], take: 100) {
+    id
+    name
+    color
+    builtin_key: builtinKey
+  }
+}

@@ -13,9 +13,12 @@ type InviteCodeFormatArgs struct{}
 // validate what a user types: the permitted alphabet, the total code length and the
 // length of each dash-separated group.
 type InviteCodeFormatView struct {
-	Alphabet    string `golem:"graphql=alphabet"`
-	Length      int32  `golem:"graphql=length"`
-	GroupLength int32  `golem:"graphql=groupLength"`
+	// Alphabet lists the characters accepted in the invitation code.
+	Alphabet string `golem:"graphql=alphabet"`
+	// Length is the number of characters in the code excluding separators.
+	Length int32 `golem:"graphql=length"`
+	// GroupLength is the number of characters per displayed group.
+	GroupLength int32 `golem:"graphql=groupLength"`
 }
 
 // InviteCodeFormat returns the invite code shape defined by the credential package.

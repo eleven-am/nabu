@@ -1,0 +1,72 @@
+# List the caller's transactions over an inclusive date range, newest first.
+query ListTransactions(
+  # First transaction date to include.
+  $from: Date!
+  # Last transaction date to include.
+  $to: Date!
+  # Restrict results to transactions with a bank line on this account.
+  $account_id: UUID
+  # Select incoming or outgoing transactions, relative to the selected account.
+  $direction: Direction
+  # Smallest included transaction amount.
+  $min_amount: Decimal
+  # Largest included transaction amount.
+  $max_amount: Decimal
+  # Payee name or key.
+  $payee: String
+  # Spending category ID, or none for uncategorised transactions.
+  $category_id: String
+  # Maximum number of transactions in one page.
+  $limit: Int = 50
+  # Continuation from a preceding response with the same filters and caller.
+  $cursor: String
+) {
+  transaction_feed: transactionFeed(
+    from: $from
+    to: $to
+    account: $account_id
+    direction: $direction
+    min: $min_amount
+    max: $max_amount
+    payee: $payee
+    category: $category_id
+    take: $limit
+    after: $cursor
+  ) {
+    transactions: items {
+      event_id: id
+      account_id: accountID
+      account_name: accountName
+      date
+      kind
+      move_kind: moveKind
+      amount
+      currency
+      direction
+      account_direction: shownDirection(account: $account_id) { direction }
+      counter_account_id: counterAccountID
+      counter_account_name: counterAccount { name }
+      counter_label: counterLabel
+      counter_amount: counterAmount
+      counter_currency: counterCurrency
+      payee_key: payeeKey
+      payee_name: payeeName
+      category_id: categoryID
+      category { name }
+      category_reason: categoryReason
+      doubt
+      description
+      bank_lines: records(orderBy: [{effectiveDate: asc}, {id: asc}], take: 5) {
+        id
+        account_id: accountID
+        date: effectiveDate
+        account_name: accountName
+        amount
+        currency
+        direction
+        remittance_information: remittanceInformation
+      }
+    }
+    next_cursor: next
+  }
+}

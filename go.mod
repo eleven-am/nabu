@@ -4,13 +4,14 @@ go 1.26.12
 
 require (
 	github.com/99designs/gqlgen v0.17.98
-	github.com/eleven-am/golem/go v0.11.5
+	github.com/eleven-am/golem/go v0.14.0
 	github.com/eleven-am/golem/go/identity/isis v0.4.1
-	github.com/eleven-am/golem/go/provider/sqlite v0.11.5
+	github.com/eleven-am/golem/go/mcp v0.1.0
+	github.com/eleven-am/golem/go/provider/sqlite v0.14.0
 	github.com/eleven-am/isis-sdk/go v0.8.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/gorilla/websocket v1.5.3
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/ncruces/go-sqlite3 v0.38.2
 	github.com/signintech/gopdf v0.39.1
 	github.com/stretchr/testify v1.12.1
@@ -27,9 +28,9 @@ require (
 require (
 	github.com/agnivade/levenshtein v1.2.2 // indirect
 	github.com/coreos/go-oidc/v3 v3.22.0 // indirect
-	github.com/eleven-am/golem/go/cmd/golem v0.11.5 // indirect
-	github.com/eleven-am/golem/go/internal/tooling v0.11.5 // indirect
-	github.com/eleven-am/golem/go/provider/postgresql v0.11.5 // indirect
+	github.com/eleven-am/golem/go/cmd/golem v0.14.0 // indirect
+	github.com/eleven-am/golem/go/internal/tooling v0.14.0 // indirect
+	github.com/eleven-am/golem/go/provider/postgresql v0.14.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect

@@ -123,6 +123,7 @@ type PayeeRule struct {
 	_ struct{} `golem:"unique=uq_payee_rules_user_payee(user_id,payee_key)"`
 	_ struct{} `golem:"index=idx_payee_rules_account(account_id)"`
 
+	// ID identifies this payee rule.
 	ID golem.UUID `db:"id" golem:"id=nabu.PayeeRule.ID;pk;default=uuid"`
 	// UserID is the user who owns the rule.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`

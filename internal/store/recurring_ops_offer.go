@@ -15,7 +15,9 @@ import (
 // of the series the payee already has, so the payment can be offered as a separate series
 // beside it.
 type RecurringOffer struct {
-	CanMark         bool                `golem:"graphql=canMark"`
+	// CanMark reports whether the transaction can anchor a recurring charge.
+	CanMark bool `golem:"graphql=canMark"`
+	// TrackSeparately gives the frequency to offer when following this payment as a separate series.
 	TrackSeparately *RecurringFrequency `golem:"graphql=trackSeparately"`
 }
 

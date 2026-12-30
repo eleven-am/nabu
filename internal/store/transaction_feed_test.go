@@ -395,20 +395,25 @@ func compareText(left, right string) int {
 
 func TestTransactionFeedContinuationBreaksTiesOnTheEventID(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
-	for index := range 8 {
+	for index := range 12 {
 		fixture.spendOn(t, fixture.current, fmt.Sprintf("T%d", index), "2026-11-05", "1.00", fmt.Sprintf("row-%d", index))
 	}
 	fixture.regroup(t)
 	whole := fetchFeedPage(t, fixture.env, fixture.user, map[string]any{"take": 60})
+	require.Len(t, whole.Items, 12)
+
 	var walked []feedItem
-	variables := map[string]any{"take": 3}
-	for pages := 0; pages < 10; pages++ {
+	variables := map[string]any{"take": 4}
+	for pageIndex := range 3 {
 		page := fetchFeedPage(t, fixture.env, fixture.user, variables)
+		require.Len(t, page.Items, 4)
 		walked = append(walked, page.Items...)
-		if page.Next == nil {
-			break
+		if pageIndex == 2 {
+			require.Nil(t, page.Next)
+		} else {
+			require.NotNil(t, page.Next)
+			variables["after"] = *page.Next
 		}
-		variables = map[string]any{"take": 3, "after": *page.Next}
 	}
 
 	assert.Equal(t, whole.Items, walked)

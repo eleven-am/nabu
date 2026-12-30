@@ -1,12 +1,12 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "physical_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "4122584bc155d5542a58494123d0929dbf95ff1515db13cf61b03a99b950f59e",
-  "contractFingerprint": "ed0f0a9a8271ef16b7ca255d7412899a97e71f4ac1f5302be525535301501a14",
+  "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
+  "contractFingerprint": "de60bea84b5676fc4005e467401277c11c49ac967e14e30b1f293149f568bdd3",
   "provider": "sqlite",
-  "physicalFingerprint": "332bd307144e039af7cf6e9c1c3007d6b0ccecfe36402ec9030c2a3efe9c96ea",
+  "physicalFingerprint": "e1c738fe8bd796b7890c64b8c8871d1872a9cff91970730894495c3e712b7024",
   "systemFingerprint": "d6708a47301ee066206197e42da408ead766812d75190dbd32b281392c80245e",
-  "generationDigest": "37b8e89f5e90bd0d92444f47b0459c11f542e6b859bf9b775fbcfb474ea41ff5",
+  "generationDigest": "579c08d4dd1912d581f28ed8f5330b8e37eb7f9f85f9b178b91d8a82c52470d6",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -1089,7 +1089,28 @@
             "RequiredCapabilities": null
           }
         ],
-        "Indexes": [],
+        "Indexes": [
+          {
+            "ID": "f08b0c6a4887961d5f34915dce8bc072",
+            "Name": "idx_accounts_bank_session_id",
+            "Unique": false,
+            "Method": "btree",
+            "Keys": [
+              {
+                "Column": "1df6c2ae427ee66b20869629421570b7",
+                "Expression": null,
+                "Direction": "asc",
+                "Nulls": "default",
+                "Collation": null,
+                "OpClass": null
+              }
+            ],
+            "Include": null,
+            "Predicate": null,
+            "CreationMode": "transactional",
+            "RequiredCapabilities": null
+          }
+        ],
         "RequiredCapabilities": null
       },
       {
@@ -2113,7 +2134,28 @@
             "RequiredCapabilities": null
           }
         ],
-        "Indexes": [],
+        "Indexes": [
+          {
+            "ID": "b6d0f83b740ba2f15902f275fa39c986",
+            "Name": "idx_alerts_series_id",
+            "Unique": false,
+            "Method": "btree",
+            "Keys": [
+              {
+                "Column": "0ebc9bdc9cdb852e9948581095f3eaf9",
+                "Expression": null,
+                "Direction": "asc",
+                "Nulls": "default",
+                "Collation": null,
+                "OpClass": null
+              }
+            ],
+            "Include": null,
+            "Predicate": null,
+            "CreationMode": "transactional",
+            "RequiredCapabilities": null
+          }
+        ],
         "RequiredCapabilities": null
       },
       {
@@ -6630,6 +6672,26 @@
         ],
         "Indexes": [
           {
+            "ID": "442dd3df5632ceef112ba8e64dee47b0",
+            "Name": "idx_corrections_category_id",
+            "Unique": false,
+            "Method": "btree",
+            "Keys": [
+              {
+                "Column": "e83d10eb4f03514abfe2749957f7dab5",
+                "Expression": null,
+                "Direction": "asc",
+                "Nulls": "default",
+                "Collation": null,
+                "OpClass": null
+              }
+            ],
+            "Include": null,
+            "Predicate": null,
+            "CreationMode": "transactional",
+            "RequiredCapabilities": null
+          },
+          {
             "ID": "af32c0f05efaef62360e6cba5a1fad8f",
             "Name": "idx_corrections_user_record",
             "Unique": false,
@@ -9666,6 +9728,26 @@
             "Keys": [
               {
                 "Column": "c21b72e65a2c7a07ce43d54d0918b9cc",
+                "Expression": null,
+                "Direction": "asc",
+                "Nulls": "default",
+                "Collation": null,
+                "OpClass": null
+              }
+            ],
+            "Include": null,
+            "Predicate": null,
+            "CreationMode": "transactional",
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "53f859f6dba14f22ceb4b225f392db9e",
+            "Name": "idx_events_category_id",
+            "Unique": false,
+            "Method": "btree",
+            "Keys": [
+              {
+                "Column": "42ae0b4cf05a51d34712e5b06550d41d",
                 "Expression": null,
                 "Direction": "asc",
                 "Nulls": "default",
@@ -17470,6 +17552,26 @@
         ],
         "Indexes": [
           {
+            "ID": "36af379ef39fb0da5bc163006bde195a",
+            "Name": "idx_payee_rules_category_id",
+            "Unique": false,
+            "Method": "btree",
+            "Keys": [
+              {
+                "Column": "35773c5024429bde2e3318afbd09933f",
+                "Expression": null,
+                "Direction": "asc",
+                "Nulls": "default",
+                "Collation": null,
+                "OpClass": null
+              }
+            ],
+            "Include": null,
+            "Predicate": null,
+            "CreationMode": "transactional",
+            "RequiredCapabilities": null
+          },
+          {
             "ID": "9c462a8af193ec4a1b4b540ced780895",
             "Name": "idx_payee_rules_account",
             "Unique": false,
@@ -20239,6 +20341,26 @@
               },
               {
                 "Column": "e87b7dea2e56e47f3dbc3b24b6610fa3",
+                "Expression": null,
+                "Direction": "asc",
+                "Nulls": "default",
+                "Collation": null,
+                "OpClass": null
+              }
+            ],
+            "Include": null,
+            "Predicate": null,
+            "CreationMode": "transactional",
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "5b4e56c0504bf64e1f509633198e26f6",
+            "Name": "idx_records_event_id",
+            "Unique": false,
+            "Method": "btree",
+            "Keys": [
+              {
+                "Column": "df98954bdcd7099c55efef74cc841aca",
                 "Expression": null,
                 "Direction": "asc",
                 "Nulls": "default",
@@ -24192,6 +24314,26 @@
           }
         ],
         "Indexes": [
+          {
+            "ID": "47d3226c500e989282e10aeab6597f6b",
+            "Name": "idx_tab_members_record_id",
+            "Unique": false,
+            "Method": "btree",
+            "Keys": [
+              {
+                "Column": "6d25a18a8a0b5360318eda4b21b9aed1",
+                "Expression": null,
+                "Direction": "asc",
+                "Nulls": "default",
+                "Collation": null,
+                "OpClass": null
+              }
+            ],
+            "Include": null,
+            "Predicate": null,
+            "CreationMode": "transactional",
+            "RequiredCapabilities": null
+          },
           {
             "ID": "a4e20712d7959da16e7f5668009914e4",
             "Name": "idx_tab_members_user_record",

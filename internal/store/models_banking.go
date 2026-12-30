@@ -57,13 +57,16 @@ func (direction Direction) opposite() Direction {
 type BankingCredential struct {
 	_ struct{} `golem:"model;id=nabu.BankingCredential;table=banking_credentials;graphql=BankingCredential"`
 
+	// ID identifies this banking credential.
 	ID golem.UUID `db:"id" golem:"id=nabu.BankingCredential.ID;pk;default=uuid"`
 	// AppID is the application identifier issued by Enable Banking.
 	AppID string `db:"app_id" golem:"type=varchar(100)"`
 	// SealedPrivateKey is the application's private key, encrypted with the server's secret key. It is never readable through the API.
-	SealedPrivateKey []byte    `db:"sealed_private_key" golem:"internal"`
-	CreatedAt        time.Time `db:"created_at" golem:"default=now;readonly"`
-	UpdatedAt        time.Time `db:"updated_at" golem:"updated;readonly"`
+	SealedPrivateKey []byte `db:"sealed_private_key" golem:"internal"`
+	// CreatedAt is when this banking credential was created.
+	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	// UpdatedAt is when this banking credential was last updated.
+	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
 }
 
 // GolemModel declares live subscriptions and the GraphQL find operations for BankingCredential.
@@ -122,6 +125,7 @@ type BankSession struct {
 	_ struct{} `golem:"model;id=nabu.BankSession;table=bank_sessions;graphql=BankSession"`
 	_ struct{} `golem:"index=idx_bank_sessions_user_status(user_id,status)"`
 
+	// ID identifies this bank connection.
 	ID golem.UUID `db:"id" golem:"id=nabu.BankSession.ID;pk;default=uuid"`
 	// UserID is the user who gave the consent.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -140,9 +144,11 @@ type BankSession struct {
 	// UnattendedAccessDay is the day UnattendedAccessCount applies to; null before any unattended access.
 	UnattendedAccessDay golem.Null[golem.Date] `db:"unattended_access_day" golem:"internal"`
 	// UnattendedAccessCount is how many reads of the bank were made without the user present on UnattendedAccessDay. Banks limit these per day, so the count limits how often a sync may run unattended.
-	UnattendedAccessCount int32     `db:"unattended_access_count" golem:"internal;default=0"`
-	CreatedAt             time.Time `db:"created_at" golem:"default=now;readonly"`
-	UpdatedAt             time.Time `db:"updated_at" golem:"updated;readonly"`
+	UnattendedAccessCount int32 `db:"unattended_access_count" golem:"internal;default=0"`
+	// CreatedAt is when this bank connection was created.
+	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	// UpdatedAt is when this bank connection was last updated.
+	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
 	// Accounts are the bank accounts currently attached to this session.
 	Accounts []Account `db:"-" golem:"relation=has_many;fields=id;references=bank_session_id"`
 }
@@ -171,6 +177,7 @@ type Account struct {
 	_ struct{} `golem:"unique=uq_accounts_user_key(user_id,account_key)"`
 	_ struct{} `golem:"unique=uq_accounts_user_external(user_id,external_id)"`
 
+	// ID identifies this account.
 	ID golem.UUID `db:"id" golem:"id=nabu.Account.ID;pk;default=uuid"`
 	// UserID is the user who owns the account.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -191,8 +198,10 @@ type Account struct {
 	// FetchedSessionID is the session under which the account's transactions were last fetched. When it differs from the current session the next sync is a first fetch with a longer history window; null before any fetch.
 	FetchedSessionID golem.Null[golem.UUID] `db:"fetched_session_id" golem:"internal"`
 	// OtherID is the bank's non-IBAN account identifier, part of the account's identity when no IBAN exists; empty otherwise.
-	OtherID   string    `db:"other_id" golem:"internal;default=\"\""`
+	OtherID string `db:"other_id" golem:"internal;default=\"\""`
+	// CreatedAt is when this account was created.
 	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
+	// UpdatedAt is when this account was last updated.
 	UpdatedAt time.Time `db:"updated_at" golem:"updated;readonly"`
 	// BankSession is the session the account currently belongs to.
 	BankSession *BankSession `db:"-" golem:"relation=belongs_to;fields=bank_session_id;references=id"`
@@ -223,6 +232,7 @@ type Balance struct {
 	_ struct{} `golem:"model;id=nabu.Balance;table=balances;graphql=Balance"`
 	_ struct{} `golem:"unique=uq_balances_account_type_date(account_id,balance_type,as_of)"`
 
+	// ID identifies this balance observation.
 	ID golem.UUID `db:"id" golem:"id=nabu.Balance.ID;pk;default=uuid"`
 	// UserID is the user who owns the account.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`

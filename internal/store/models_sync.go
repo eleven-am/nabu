@@ -59,6 +59,7 @@ type SyncRun struct {
 	_ struct{} `golem:"model;id=nabu.SyncRun;table=sync_runs;graphql=SyncRun"`
 	_ struct{} `golem:"index=idx_sync_runs_user_requested(user_id,requested_at)"`
 
+	// ID identifies this sync run.
 	ID golem.UUID `db:"id" golem:"id=nabu.SyncRun.ID;pk;default=uuid"`
 	// UserID is the user whose banks are synced.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`

@@ -103,28 +103,37 @@ func (RecurringTotalKind) GolemEnum() golem.EnumSpec[RecurringTotalKind] {
 // RecurringViewArgs chooses what the recurring view shows: Show picks the groups, and
 // Search, up to 80 characters, narrows the series to names containing it, ignoring case.
 type RecurringViewArgs struct {
-	Show   RecurringShow            `golem:"graphql=show"`
+	// Show selects which status of recurring series to show.
+	Show RecurringShow `golem:"graphql=show"`
+	// Search narrows the listed series by payee search text.
 	Search golem.InputValue[string] `golem:"graphql=search"`
 }
 
 // CurrencyTotal is an amount in one currency.
 type CurrencyTotal struct {
-	Currency string        `golem:"graphql=currency"`
-	Amount   golem.Decimal `golem:"graphql=amount"`
+	// Currency is the currency in which the recurring amount is expressed.
+	Currency string `golem:"graphql=currency"`
+	// Amount is the recurring total for that currency.
+	Amount golem.Decimal `golem:"graphql=amount"`
 }
 
 // RecurringEntry is one series of the recurring view with the group it is listed in.
 type RecurringEntry struct {
-	Group  RecurringGroupKind         `golem:"graphql=group"`
+	// Group is the display group for the recurring series.
+	Group RecurringGroupKind `golem:"graphql=group"`
+	// Series is the recurring series shown in this entry.
 	Series golem.Row[RecurringSeries] `golem:"graphql=series"`
 }
 
 // RecurringTotal is one summary line of the recurring view: its Kind, the per-currency
 // Totals (at most 20) and how many currencies were Omitted.
 type RecurringTotal struct {
-	Kind    RecurringTotalKind `golem:"graphql=kind"`
-	Totals  []CurrencyTotal    `golem:"graphql=totals"`
-	Omitted int32              `golem:"graphql=omitted"`
+	// Kind identifies the type of recurring total shown.
+	Kind RecurringTotalKind `golem:"graphql=kind"`
+	// Totals lists totals by currency.
+	Totals []CurrencyTotal `golem:"graphql=totals"`
+	// Omitted counts currencies beyond the display limit.
+	Omitted int32 `golem:"graphql=omitted"`
 }
 
 // RecurringViewResult is the shape of the recurring view without its entries: the first of
@@ -132,14 +141,22 @@ type RecurringTotal struct {
 // whether a search is active, and counts of matched, followed and hidden series. Empty is
 // true when the user has no recurring series at all.
 type RecurringViewResult struct {
-	Month     golem.Date           `golem:"graphql=month"`
-	Groups    []RecurringGroupKind `golem:"graphql=groups"`
-	Summary   []RecurringTotal     `golem:"graphql=summary"`
-	Searching bool                 `golem:"graphql=searching"`
-	Matched   int32                `golem:"graphql=matched"`
-	Following int32                `golem:"graphql=following"`
-	Hidden    int32                `golem:"graphql=hidden"`
-	Empty     bool                 `golem:"graphql=empty"`
+	// Month is the first day of the current month in the viewer’s time zone.
+	Month golem.Date `golem:"graphql=month"`
+	// Groups lists the groups in display order.
+	Groups []RecurringGroupKind `golem:"graphql=groups"`
+	// Summary contains the per-currency recurring totals by kind.
+	Summary []RecurringTotal `golem:"graphql=summary"`
+	// Searching reports whether a search filter is active.
+	Searching bool `golem:"graphql=searching"`
+	// Matched counts series matching the view.
+	Matched int32 `golem:"graphql=matched"`
+	// Following counts series the user follows.
+	Following int32 `golem:"graphql=following"`
+	// Hidden counts series hidden from the normal view.
+	Hidden int32 `golem:"graphql=hidden"`
+	// Empty reports whether the user has any recurring series at all.
+	Empty bool `golem:"graphql=empty"`
 }
 
 type recurringListing struct {

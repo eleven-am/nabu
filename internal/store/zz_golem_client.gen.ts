@@ -5,8 +5,13 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "ed0f0a9a8271ef16b7ca255d7412899a97e71f4ac1f5302be525535301501a14",
+  "contract": "de60bea84b5676fc4005e467401277c11c49ac967e14e30b1f293149f568bdd3",
   "models": {
+    /**
+     * Account is one bank account of a user. It outlives the BankSession that exposed it: reconnecting the bank moves the same account onto the new session, found again by AccountKey, so its records and balances stay attached.
+     *
+     * AccountKey and ExternalID are each unique per user.
+     */
     "Account": {
       "primaryKey": [
         "id"
@@ -40,6 +45,11 @@ export const golemClientManifest = {
         "ibanTail": []
       }
     },
+    /**
+     * Alert is one notification shown to a single user, raised by a background job rather than by the user.
+     *
+     * A price alert is unique per user, series and change day, so a series raises at most one alert for each day its price changed. Only the read and dismissed marks and the latest price are ever changed after creation.
+     */
     "Alert": {
       "primaryKey": [
         "id"
@@ -60,6 +70,9 @@ export const golemClientManifest = {
         }
       }
     },
+    /**
+     * ApiKey is a long-lived credential a user creates for scripts and integrations. Only the hash of the key is stored; the key itself is shown once at creation. A key authenticates as its owner with the scope it was created with, until it expires or is revoked.
+     */
     "ApiKey": {
       "primaryKey": [
         "id"
@@ -70,6 +83,9 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * Balance is one balance the bank reported for an account: one row per account, balance type and day. A later fetch of the same type and day replaces the amount.
+     */
     "Balance": {
       "primaryKey": [
         "id"
@@ -87,6 +103,9 @@ export const golemClientManifest = {
       },
       "computed": {}
     },
+    /**
+     * BankSession is one consent a user gave at a bank through Enable Banking. It owns the accounts that consent exposed and says how long nabu may read them. Reconnecting a bank creates a new session rather than extending the old one.
+     */
     "BankSession": {
       "primaryKey": [
         "id"
@@ -111,6 +130,9 @@ export const golemClientManifest = {
         "state": []
       }
     },
+    /**
+     * BankingCredential is the installation's Enable Banking application: the app ID and the private key used to sign requests to the bank-connection provider. There is one for the whole installation, set by an admin, and every user's bank connection uses it.
+     */
     "BankingCredential": {
       "primaryKey": [
         "id"
@@ -121,6 +143,11 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * Category is a label a user files events under, such as groceries or rent. Each user has their own set: the built-in defaults are copied into the user's categories the first time they are needed, and the user can rename, recolour, delete or add to them.
+     *
+     * Names are unique per user, and so is the built-in key.
+     */
     "Category": {
       "primaryKey": [
         "id"
@@ -161,6 +188,11 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * Event is what the user sees as one real-world occurrence: a purchase, a payment received, a refund or a move between accounts. It groups one or more Records, for example a card payment and its copy on the settling account, and it holds the classification and the figures that totals and charts are computed from.
+     *
+     * Events are derived data. Regrouping builds them from records and user decisions. Category assignments also project their saved choice onto affected events in the same transaction.
+     */
     "Event": {
       "primaryKey": [
         "id"
@@ -219,6 +251,11 @@ export const golemClientManifest = {
         }
       }
     },
+    /**
+     * Invite is a one-time code an admin issues so that a new person can sign up. Only the hash of the code is stored; the code itself is shown once at creation.
+     *
+     * An invite is open until it is used, revoked or past its expiry.
+     */
     "Invite": {
       "primaryKey": [
         "id"
@@ -229,6 +266,9 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * LogoImage is the cached logo of a website domain, fetched from the logo service and shared by every user. Payee logos are served from this cache; a domain with no logo is cached too, so it is not asked for again until RetryAfter.
+     */
     "LogoImage": {
       "primaryKey": [
         "domain"
@@ -299,6 +339,9 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * OAuthGrant is a user's standing consent for one OAuth client, unique per user and client. Its tokens are issued under it, and revoking the grant revokes them. A user can see their grants and revoke them.
+     */
     "OauthGrant": {
       "primaryKey": [
         "id"
@@ -309,6 +352,9 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * PayeeIdentity is what nabu has learned about who a payee is: the name to display, the website whose logo represents it, and the raw answers of the merchant descriptor lookup. There is at most one row per user and payee key, created when the payee is first seen by sync or when the user sets its website, and filled in by later lookups. Deleting the user deletes their identities.
+     */
     "PayeeIdentity": {
       "primaryKey": [
         "id"
@@ -319,6 +365,9 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * PayeeRule is what a user has decided about one payee, identified by the event PayeeKey: its category, whether it is the same payee as another, and whether it is one of the user's own accounts. There is at most one rule per user and payee. A rule applies to every past and future event of that payee.
+     */
     "PayeeRule": {
       "primaryKey": [
         "id"
@@ -339,6 +388,11 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * Record is one line of a bank statement as the bank reported it, kept with the account. Records are never edited by the user; sync inserts them, updates them when the bank changes a line, and marks pending lines that disappear. A record is deleted when the bank re-issues the same line under a new ID, after its tab memberships and corrections are carried over to the replacement. Records are grouped into Events, which are what the user sees and totals are computed from.
+     *
+     * A record is unique per account and identity key, so fetching the same line again updates it instead of adding a copy.
+     */
     "Record": {
       "primaryKey": [
         "id"
@@ -351,6 +405,11 @@ export const golemClientManifest = {
         "accountName": []
       }
     },
+    /**
+     * RecurringSeries is a scheduled payment a user pays on a regular rhythm, such as rent or a subscription, tracked per payee and currency. Series are found automatically from repeated charges or marked by the user, and are refreshed whenever new charges arrive.
+     *
+     * The series stores only what cannot be recomputed cheaply; where it stands today is derived from LastSeen and Frequency.
+     */
     "RecurringSeries": {
       "primaryKey": [
         "id"
@@ -391,6 +450,9 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * SyncRun is one attempt to fetch a user's accounts, balances and transactions from their banks. It is created queued, picked up by a background worker, and finished with counts and, on failure, an error code. Runs are kept as the user's sync history until PurgeOldSyncRuns removes old ones.
+     */
     "SyncRun": {
       "primaryKey": [
         "id"
@@ -401,6 +463,9 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * Tab is a named collection of a user's records, such as a trip or a shared expense, used to look at related payments together. A record may belong to several tabs. Tabs carry no money of their own; their figures are computed from the member records.
+     */
     "Tab": {
       "primaryKey": [
         "id"
@@ -411,6 +476,9 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * TabMember puts one record into one tab. Each record appears at most once in a tab. It is removed with its tab or its record.
+     */
     "TabMember": {
       "primaryKey": [
         "id"
@@ -421,6 +489,11 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
+    /**
+     * User is a person who can sign in to nabu. Every other user-owned row points back to a user, and the policies of those rows are scoped to the signed-in user's own ID.
+     *
+     * A user signs in either with a username and password or through an external identity provider; external users carry a placeholder password hash that never matches a password. Fields marked as system fields are written only by the server's own operations, never by a client mutation.
+     */
     "User": {
       "primaryKey": [
         "id"
@@ -435,6 +508,9 @@ export const golemClientManifest = {
     }
   },
   "roots": {
+    /**
+     * Find a Account by a unique selector.
+     */
     "account": {
       "kind": "generated",
       "models": [
@@ -443,6 +519,9 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * List matching Account records visible to the caller.
+     */
     "accounts": {
       "kind": "generated",
       "models": [
@@ -451,6 +530,11 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * ActiveApiKeys pages through the caller's own API keys that are not revoked, newest
+     * first with the id as tie-break. The ApiKey read policy limits rows to the caller's
+     * user. It fails when the page cursor is invalid.
+     */
     "activeApiKeys": {
       "invalidation": {
         "kind": "operation",
@@ -475,6 +559,11 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * ActiveOAuthGrants pages through the caller's own OAuth grants that are not revoked,
+     * newest first with the id as tie-break. The OAuthGrant read policy limits rows to
+     * the caller's user. It fails when the page cursor is invalid.
+     */
     "activeOAuthGrants": {
       "invalidation": {
         "kind": "operation",
@@ -499,6 +588,11 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * ViewActivityStart returns the first day of the month of the calling user's earliest
+     * counted income, purchase or refund event, or an empty ActivityStart when the user has
+     * none. It only reads, through the Principal caller.
+     */
     "activityStart": {
       "invalidation": {
         "kind": "operation",
@@ -514,6 +608,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * AddToTab puts the events args.EventIDs into the tab args.TabID by adding all of their
+     * records, skipping records already in the tab, and returns true. At most 500 events can be
+     * changed at once (TOO_MANY_EVENTS) and every event must be the caller's (EVENT_NOT_FOUND).
+     * The tab must be the caller's. It needs a read_write credential. Rows written: tab members,
+     * in one transaction under a per-tab lock with conflict retries.
+     */
     "addToTab": {
       "mutationScope": {
         "kind": "unscoped"
@@ -523,6 +624,9 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * Summarize matching Event records.
+     */
     "aggregateEvents": {
       "kind": "generated",
       "models": [
@@ -531,6 +635,10 @@ export const golemClientManifest = {
       "shape": "aggregate",
       "nullable": false
     },
+    /**
+     * AlertUnreadCount returns how many of the calling user's alerts are neither dismissed
+     * nor read. The error is whatever the count query returns.
+     */
     "alertUnreadCount": {
       "invalidation": {
         "kind": "operation",
@@ -541,6 +649,11 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * ListAlerts pages through the calling user's alerts that have not been dismissed, newest
+     * ChangedOn first with ID ascending as the tie-break, using keyset paging over request.
+     * It reads through the Principal caller only and writes nothing.
+     */
     "alerts": {
       "invalidation": {
         "kind": "operation",
@@ -565,6 +678,9 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * Find a ApiKey by a unique selector.
+     */
     "apiKey": {
       "kind": "generated",
       "models": [
@@ -573,6 +689,9 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * List matching ApiKey records visible to the caller.
+     */
     "apiKeys": {
       "kind": "generated",
       "models": [
@@ -581,6 +700,17 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * AssignCategory files one payee or one event under a category. args.Scope must name
+     * exactly one of a payee key and an event (INVALID_SCOPE otherwise). A payee must be filed
+     * under a category; an event may be given no category, which records an uncategorised
+     * correction. A chosen category must belong to the caller. A payee must have been paid
+     * (UNKNOWN_PAYEE); a move between own accounts cannot be categorised
+     * (NOT_CATEGORISABLE). The transaction sheet waits for this mutation and shows a
+     * live feed. Its response follows the commit of the decision and the category change
+     * on the selected event or newest matching events. The durable regroup job updates
+     * older history and reconciles dependent projections. It needs a read_write credential.
+     */
     "assignCategory": {
       "mutationScope": {
         "kind": "unscoped"
@@ -590,6 +720,14 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * AssignCategoryToPayees files up to 50 payees, named by args.PayeeKeys, under
+     * args.CategoryID in one transaction. It refuses an empty list, more than 50 keys, a
+     * missing category (INVALID_SCOPE), a category the caller does not own, and any payee the
+     * user never paid (UNKNOWN_PAYEE). Rows written: one payee rule per payee, followed by a
+     * ledger regroup. It returns true on success, even when the regroup after the commit fails;
+     * that failure is only logged. It needs a read_write credential.
+     */
     "assignCategoryToPayees": {
       "mutationScope": {
         "kind": "unscoped"
@@ -599,6 +737,13 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * AssignCategoryToSimilarPayees files every payee similar to args.PayeeKey that is not
+     * already under args.CategoryID into that category, and returns how many payees were
+     * filed. More than 500 similar payees is refused (TOO_MANY_PAYEES). Rows written: one
+     * payee rule per filed payee, followed by a ledger regroup, whose failure after the commit is
+     * only logged. It needs a read_write credential and a category the caller owns.
+     */
     "assignCategoryToSimilarPayees": {
       "mutationScope": {
         "kind": "unscoped"
@@ -608,6 +753,14 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * Attention pages through everything that needs the calling user's attention: bank
+     * consents that expired, were revoked or are about to expire, failed or partial syncs,
+     * accounts in an unusable currency and gaps in an account's balances. Items are ordered
+     * by urgency, then the most recent first, then subject, and paged by keyset over request.
+     * It returns ErrDependenciesNotInstalled before the store is set up. It only reads,
+     * through the Principal caller.
+     */
     "attention": {
       "invalidation": {
         "kind": "operation",
@@ -634,6 +787,9 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * Find a Balance by a unique selector.
+     */
     "balance": {
       "kind": "generated",
       "models": [
@@ -642,6 +798,13 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * BalanceTrend returns the calling user's total balance per currency at each step from
+     * args.From to args.To (day, week or month steps), for all accounts or only args.Account.
+     * Only accounts in a usable currency are counted and at most 12 currencies, in code order,
+     * are returned. A reversed range, a range of more than 400 steps or a step of none is
+     * refused with the INVALID_PERIOD reason. It only reads, through the Principal caller.
+     */
     "balanceTrend": {
       "invalidation": {
         "kind": "operation",
@@ -662,6 +825,9 @@ export const golemClientManifest = {
         "maxItems": 12
       }
     },
+    /**
+     * List matching Balance records visible to the caller.
+     */
     "balances": {
       "kind": "generated",
       "models": [
@@ -670,6 +836,13 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * BankCountries lists the country codes the bank service offers banks in, sorted,
+     * marking as default the country where the caller already has most connections
+     * (the first offered one when they have none). It needs a signed-in user and
+     * configured banking credentials; it writes nothing. It refuses with
+     * NO_CREDENTIALS or BANK_REJECTED.
+     */
     "bankCountries": {
       "kind": "opaque",
       "models": [],
@@ -686,6 +859,9 @@ export const golemClientManifest = {
         "maxItems": 250
       }
     },
+    /**
+     * Find a BankSession by a unique selector.
+     */
     "bankSession": {
       "kind": "generated",
       "models": [
@@ -694,6 +870,9 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * List matching BankSession records visible to the caller.
+     */
     "bankSessions": {
       "kind": "generated",
       "models": [
@@ -702,6 +881,9 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * Find a BankingCredential by a unique selector.
+     */
     "bankingCredential": {
       "kind": "generated",
       "models": [
@@ -710,6 +892,9 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * List matching BankingCredential records visible to the caller.
+     */
     "bankingCredentials": {
       "kind": "generated",
       "models": [
@@ -718,6 +903,12 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * Banks lists the banks the bank service offers in a country, optionally
+     * filtered by a search text. It needs a signed-in user and configured banking
+     * credentials; it writes nothing. It refuses with INVALID_COUNTRY, INVALID_SEARCH
+     * (a search over 80 characters), NO_CREDENTIALS or BANK_REJECTED.
+     */
     "banks": {
       "kind": "opaque",
       "models": [],
@@ -734,6 +925,9 @@ export const golemClientManifest = {
         "maxItems": 2000
       }
     },
+    /**
+     * List matching Category records visible to the caller.
+     */
     "categories": {
       "kind": "generated",
       "models": [
@@ -742,6 +936,9 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * Find a Category by a unique selector.
+     */
     "category": {
       "kind": "generated",
       "models": [
@@ -750,6 +947,12 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * CategoryTotals returns the calling user's spending in args.Currency between args.From
+     * and args.To per category, largest first, and the percentage of spending that is
+     * categorised. A category that is not readable is an error. It only reads, through the
+     * Principal caller.
+     */
     "categoryTotals": {
       "invalidation": {
         "kind": "operation",
@@ -767,6 +970,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * ChangePassword replaces the caller's password and returns true. It needs a
+     * read-write credential and built-in sign-in. In one transaction it verifies the
+     * current password, requires the new one to be valid and different, stores the new
+     * hash, ends all browser sessions and revokes the user's API keys and OAuth grants.
+     * It refuses WRONG_PASSWORD, WEAK_PASSWORD and PASSWORD_UNCHANGED.
+     */
     "changePassword": {
       "mutationScope": {
         "kind": "unscoped"
@@ -776,6 +986,12 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * CreateApiKey creates an API key for the caller and returns the raw key once, with
+     * the stored row. It needs a read-write browser session and built-in sign-in. The
+     * scope defaults to read and the lifetime to 90 days (maximum 365). Only the key's
+     * hash and prefix are stored. It refuses an invalid lifetime.
+     */
     "createApiKey": {
       "mutationScope": {
         "kind": "unscoped"
@@ -792,6 +1008,14 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * CreateCategory adds a category with args.Name and args.Color for the calling user and
+     * returns the created row. It needs a read_write credential. The name is trimmed and
+     * must be 1 to 60 characters (INVALID_CATEGORY_NAME), must differ from the user's other
+     * category names ignoring case (CATEGORY_NAME_TAKEN), and the user must be under the
+     * category limit. Rows written: one category, under a per-user name lock with conflict
+     * retries.
+     */
     "createCategory": {
       "mutationScope": {
         "kind": "unscoped"
@@ -803,6 +1027,15 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * CreateInvite creates a single-use invite addressed to an email and returns the code
+     * once, with the invite row. Only an administrator on a read-write browser session
+     * may call it, and only while sign-in is built in. The lifetime defaults to 7 days
+     * (maximum 30). Inside one transaction it checks the per-admin open-invite limit,
+     * stores the hashed code, and, when mail settings exist, seals the code and enqueues
+     * the invite email; Emailed reports whether it did. It refuses an invalid email or
+     * lifetime and the open-invite limit.
+     */
     "createInvite": {
       "mutationScope": {
         "kind": "unscoped"
@@ -819,6 +1052,12 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * CreateTab creates a tab for the calling user and returns it with its summary. The name is
+     * trimmed and must be 1 to 80 characters (INVALID_TAB_NAME); a note is trimmed, may be
+     * empty, and is at most 280 characters (INVALID_TAB_NOTE). The user must be under the tab
+     * limit. It needs a read_write credential. Rows written: one tab, with conflict retries.
+     */
     "createTab": {
       "mutationScope": {
         "kind": "unscoped"
@@ -833,6 +1072,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * DeleteCategory removes the category args.ID of the calling user, then queues and runs
+     * a ledger regroup so events lose the category. Deleting a built-in category records it
+     * as retired so EnsureBuiltinCategories never brings it back. It returns true on
+     * success, even when the regroup after the commit fails; that failure is only logged. It
+     * needs a read_write credential.
+     */
     "deleteCategory": {
       "mutationScope": {
         "kind": "unscoped"
@@ -842,6 +1088,10 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * DeleteTab deletes the calling user's tab args.ID and returns true. It fails when the tab
+     * is not the caller's. It needs a read_write credential. Rows written: the tab is deleted.
+     */
     "deleteTab": {
       "mutationScope": {
         "kind": "unscoped"
@@ -851,6 +1101,14 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * ViewDescriptorSettings returns whether the payee descriptor provider key is set and,
+     * when it is, its health (healthy, rejected, unreachable or unreadable) and the remaining
+     * lookups, checked live against the provider with a 3 second timeout. Administrators only
+     * (a not-granted error otherwise). With no stored key it returns an empty, unconfigured
+     * view. It returns ErrDependenciesNotInstalled before the store is set up and
+     * errIncompleteRow for a row without the key column. It writes nothing.
+     */
     "descriptorSettings": {
       "kind": "opaque",
       "models": [],
@@ -862,6 +1120,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * DismissAlert hides the alert args.AlertID from the calling user's alert list by stamping
+     * DismissedAt with the current time, and returns true on success. It needs a read_write
+     * credential (a not-granted error otherwise) and installed store dependencies
+     * (ErrDependenciesNotInstalled otherwise). The update fails if the alert is not one the
+     * caller can see. Rows written: one alert.
+     */
     "dismissAlert": {
       "mutationScope": {
         "kind": "unscoped"
@@ -871,6 +1136,13 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * DismissRecurring hides the recurring series args.SeriesID for the calling user and
+     * returns it. Recurring series are then recomputed; a series that the recomputation drops
+     * is refused with NO_LONGER_RECURRING. It needs a read_write credential. Rows written, in
+     * one transaction: the series status, series rows created, updated or deleted by the
+     * recompute, and price increase alerts raised or refreshed.
+     */
     "dismissRecurring": {
       "mutationScope": {
         "kind": "unscoped"
@@ -882,6 +1154,11 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * EventRecords returns one page of the caller's records that belong to an event,
+     * oldest effective date first and by ID within a day, with the columns the event
+     * view shows.
+     */
     "eventRecords": {
       "invalidation": {
         "kind": "operation",
@@ -906,6 +1183,10 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * EventTabs returns the IDs of the calling user's tabs, newest first and at most 200, that
+     * contain the event args.EventID. It only reads, through the Principal caller.
+     */
     "eventTabs": {
       "invalidation": {
         "kind": "operation",
@@ -916,6 +1197,11 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * EventsToCheck pages through the calling user's events that are in doubt (any doubt other
+     * than none) in transaction feed order, using keyset paging over request. It only reads,
+     * through the Principal caller.
+     */
     "eventsToCheck": {
       "invalidation": {
         "kind": "operation",
@@ -940,6 +1226,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * FlowTotals returns the calling user's income and spending in args.Currency between
+     * args.From and args.To, one total per direction and per bucket of args.By. With an
+     * account it covers only that account's events and adds the transfers that moved money
+     * into or out of it, marked as transfers. At most 800 groups are read. It only reads,
+     * through the Principal caller.
+     */
     "flowTotals": {
       "invalidation": {
         "kind": "operation",
@@ -960,6 +1253,9 @@ export const golemClientManifest = {
         "maxItems": 800
       }
     },
+    /**
+     * Summarize groups of matching Event records by local fields.
+     */
     "groupByEvents": {
       "kind": "generated",
       "models": [
@@ -968,6 +1264,13 @@ export const golemClientManifest = {
       "shape": "groupBy",
       "nullable": false
     },
+    /**
+     * Holdings returns what the calling user holds per currency: the sum of the current
+     * balance of each account in a usable currency, the number of accounts, the number of
+     * accounts without a usable balance, and the oldest balance date. Accounts whose balances
+     * are only fillers count as without a balance. Currencies are ordered by the size of their
+     * total, empty totals last, then by code. It only reads, through the Principal caller.
+     */
     "holdings": {
       "invalidation": {
         "kind": "operation",
@@ -988,6 +1291,9 @@ export const golemClientManifest = {
         "maxItems": 50
       }
     },
+    /**
+     * Find a Invite by a unique selector.
+     */
     "invite": {
       "kind": "generated",
       "models": [
@@ -996,6 +1302,10 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * InviteCodeFormat returns the invite code shape defined by the credential package.
+     * Any caller may read it; it touches no storage and never fails.
+     */
     "inviteCodeFormat": {
       "kind": "opaque",
       "models": [],
@@ -1007,6 +1317,9 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * List matching Invite records visible to the caller.
+     */
     "invites": {
       "kind": "generated",
       "models": [
@@ -1015,6 +1328,11 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * ViewLogoSettings tells whether a logo provider API key is set. Administrators only (a
+     * not-granted error otherwise). The key itself is never returned. It returns errIncompleteRow
+     * for a row missing the key column. It writes nothing.
+     */
     "logoSettings": {
       "kind": "opaque",
       "models": [],
@@ -1026,6 +1344,10 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * ViewMailSettings returns the mail server settings for an administrator, or nil when
+     * mail has not been configured. Other callers are refused as not granted.
+     */
     "mailSettings": {
       "kind": "opaque",
       "models": [],
@@ -1037,6 +1359,12 @@ export const golemClientManifest = {
         "nullable": true
       }
     },
+    /**
+     * MarkAlertsRead stamps every unread alert of the calling user with the current time and
+     * returns true on success. It needs a read_write credential (a not-granted error
+     * otherwise) and installed store dependencies (ErrDependenciesNotInstalled otherwise).
+     * Rows written: ReadAt on each unread alert.
+     */
     "markAlertsRead": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1046,6 +1374,11 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * MarkIncome marks the caller's bank line as income. It needs a read_write
+     * credential, refuses with UNKNOWN_RECORD, regroups like MergeRecords and returns
+     * true once saved.
+     */
     "markIncome": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1055,6 +1388,15 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * MarkMove marks the caller's bank line as a move between their own accounts,
+     * optionally naming the other account, which must exist, belong to the caller and
+     * differ from the line's account. With AlwaysForPayee it also records that the
+     * line's payee is an own account, with the same other account when one is named.
+     * It needs a read_write credential and refuses with UNKNOWN_RECORD,
+     * INVALID_ACCOUNT, UNKNOWN_ACCOUNT or UNKNOWN_PAYEE. It regroups like MergeRecords
+     * and returns true once saved.
+     */
     "markMove": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1064,6 +1406,11 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * MarkNotMove marks the caller's bank line as not a move between own accounts. It
+     * needs a read_write credential, refuses with UNKNOWN_RECORD, regroups like
+     * MergeRecords and returns true once saved.
+     */
     "markNotMove": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1073,6 +1420,16 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * MarkRecurring marks the purchase args.EventID as a recurring payment of the calling
+     * user, with args.Frequency and optionally args.Pricing, and returns the recurring series it
+     * now belongs to. The marked series replaces or revives an overlapping series, and
+     * recurring series are then recomputed. An event that is not a counted purchase is refused
+     * with NOT_A_PURCHASE and one that is not booked with NOT_BOOKED. It needs a read_write
+     * credential. Rows written, in one transaction with conflict retries: series rows created,
+     * updated or deleted, including by the recompute, and price increase alerts raised or
+     * refreshed.
+     */
     "markRecurring": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1084,6 +1441,11 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * MarkRefund marks the caller's bank line as a refund. It needs a read_write
+     * credential, refuses with UNKNOWN_RECORD, regroups like MergeRecords and returns
+     * true once saved.
+     */
     "markRefund": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1093,6 +1455,16 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * MergeRecords makes the caller's two bank lines one transaction, replacing any
+     * earlier decision to keep them apart. It needs a read_write credential. It
+     * refuses with INVALID_RECORD for a line merged with itself, UNKNOWN_RECORD when
+     * either line is not the caller's and MIXED_CURRENCIES when the lines are in
+     * different currencies and are not one debit and one credit. The change queues a
+     * regroup and the ledger is regrouped before it returns; a failure of that
+     * regroup is logged and the queued job finishes it. It returns true once the
+     * correction is saved.
+     */
     "mergeRecords": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1102,6 +1474,12 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * MonthTotals returns the amounts spent and received per month and currency for the events
+     * matching the transaction feed filter in args, newest month first. A direction filter
+     * leaves the other figure nil. A filter that cannot be built is returned as the error. It
+     * only reads, through the Principal caller.
+     */
     "monthTotals": {
       "invalidation": {
         "kind": "operation",
@@ -1122,6 +1500,12 @@ export const golemClientManifest = {
         "maxItems": 800
       }
     },
+    /**
+     * MonthlyHistory returns monthly totals for the last args.Months calendar months ending
+     * with the current month in the viewer's time zone, newest first. Months defaults to 12 and
+     * must be 1 to 24, otherwise INVALID_PERIOD. It returns ErrDependenciesNotInstalled before
+     * the store is set up. It only reads, through the Principal caller.
+     */
     "monthlyHistory": {
       "invalidation": {
         "kind": "operation",
@@ -1142,6 +1526,12 @@ export const golemClientManifest = {
         "maxItems": 24
       }
     },
+    /**
+     * MonthlySummary returns, for the calendar month args.Year/args.Month, the calling user's
+     * counted totals per direction and currency plus spending per category. A month that is
+     * not a real calendar month is refused with the INVALID_PERIOD reason. It only reads,
+     * through the Principal caller.
+     */
     "monthlySummary": {
       "invalidation": {
         "kind": "operation",
@@ -1159,6 +1549,12 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * NotSamePayee records the user's decision that a payee is its own payee and not
+     * to be merged into another. It needs a read_write credential, refuses with
+     * INVALID_PAYEE for a malformed key, regroups like MergeRecords and returns true
+     * once saved.
+     */
     "notSamePayee": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1168,6 +1564,11 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * ViewNotificationPreferences returns the calling user's notification preferences. A
+     * user who has never saved preferences gets PriceAlertEmails enabled. It returns
+     * errIncompleteRow if the stored row lacks the selected column. It writes nothing.
+     */
     "notificationPreferences": {
       "kind": "opaque",
       "models": [],
@@ -1179,6 +1580,9 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * Find a OauthGrant by a unique selector.
+     */
     "oauthGrant": {
       "kind": "generated",
       "models": [
@@ -1187,6 +1591,9 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * List matching OauthGrant records visible to the caller.
+     */
     "oauthGrants": {
       "kind": "generated",
       "models": [
@@ -1195,6 +1602,13 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * OpenInvites pages through the caller's own invites that are still usable (not used,
+     * not revoked, not expired), newest first with the id as tie-break. Rows are limited
+     * to the caller by the Invite read policy, so only an authenticated admin sees any.
+     * It returns the row ids and creation times for the golem live-list; it fails when
+     * the store dependencies are not installed or the page cursor is invalid.
+     */
     "openInvites": {
       "invalidation": {
         "kind": "operation",
@@ -1219,6 +1633,11 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * PayeeProfile returns the profile of the payee args.PayeeKey for the calling user: merged
+     * aliases, own-account flag, category and money flow. An invalid payee key is refused
+     * with a validation error. It only reads, through the Principal caller.
+     */
     "payeeProfile": {
       "invalidation": {
         "kind": "operation",
@@ -1236,6 +1655,9 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * List matching PayeeRule records visible to the caller.
+     */
     "payeeRules": {
       "kind": "generated",
       "models": [
@@ -1244,6 +1666,12 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * PayeeSummary totals the calling user's counted events with args.PayeeKey: per currency
+     * for all time and for the current year, and per month over the last twelve months ending
+     * with the current month in the viewer's time zone. An invalid payee key is refused. It
+     * only reads, through the Principal caller.
+     */
     "payeeSummary": {
       "invalidation": {
         "kind": "operation",
@@ -1259,6 +1687,11 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * RecurringEntries pages through the series listed by RecurringView for the same arguments,
+     * in group order and then by expected date, using keyset paging over request. A search over
+     * 80 characters is refused with INVALID_SEARCH. It only reads, through the Principal caller.
+     */
     "recurringEntries": {
       "invalidation": {
         "kind": "operation",
@@ -1283,6 +1716,12 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * RecurringList pages through the calling user's recurring series, most recently seen
+     * first with ID as the tie-break, using keyset paging over request. The arguments may
+     * restrict it to one series or one payee; an invalid payee key is refused. It only reads,
+     * through the Principal caller.
+     */
     "recurringList": {
       "invalidation": {
         "kind": "operation",
@@ -1307,6 +1746,12 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * RecurringPayments pages through the payments held by the recurring series
+     * request's SeriesID, as the transaction feed's events in feed order, using keyset paging.
+     * An unknown series, or one of another user, yields an empty page. It only reads, through
+     * the Principal caller.
+     */
     "recurringPayments": {
       "invalidation": {
         "kind": "operation",
@@ -1331,6 +1776,9 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * List matching RecurringSeries records visible to the caller.
+     */
     "recurringSeries": {
       "kind": "generated",
       "models": [
@@ -1339,6 +1787,9 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * Find a RecurringSeries by a unique selector.
+     */
     "recurringSeriesById": {
       "kind": "generated",
       "models": [
@@ -1347,6 +1798,13 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * RecurringSeriesOfEvent returns the recurring series of the calling user that holds the
+     * event args.EventID as one of its payments, or nil when the event is not a booked
+     * purchase or no series holds it. When several series hold it, an active series marked by
+     * the user wins over another active series, which wins over an inactive one. It only
+     * reads, through the Principal caller.
+     */
     "recurringSeriesOfEvent": {
       "invalidation": {
         "kind": "operation",
@@ -1359,6 +1817,11 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * RecurringView returns the grouping, summary and counts of the calling user's recurring
+     * series for args; the entries themselves come from RecurringEntries. A search over 80
+     * characters is refused with INVALID_SEARCH. It only reads, through the Principal caller.
+     */
     "recurringView": {
       "invalidation": {
         "kind": "operation",
@@ -1374,6 +1837,11 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * RemoveFromTab takes the events args.EventIDs out of the tab args.TabID by removing all of
+     * their records, and returns true. Limits, ownership and errors are as for AddToTab. It needs
+     * a read_write credential. Rows written: tab members are deleted.
+     */
     "removeFromTab": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1383,6 +1851,18 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * RequestSync asks for a sync of the caller's own bank connections: all of them, or the one named
+     * by args.BankSessionID. It needs a read_write credential and fails with the not-granted error
+     * otherwise.
+     *
+     * Inside one retried transaction it decides admission (decideSyncAdmission) and refuses with one
+     * of refuseNoCredentials, refuseNoActiveSession, refuseSyncCooldown or refuseDailyLimit. A single-
+     * bank request joins an all-banks run that is already queued. Otherwise it enqueues a deduplicated
+     * sync job and creates the queued SyncRun row for it, or returns the existing run of that job.
+     * When the caller's headers are captured they are stored on the queued run so the fetch is
+     * attended. It returns the run; the sync itself happens later in RunSync.
+     */
     "requestSync": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1394,6 +1874,13 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * ResetCategory undoes a manual category choice. For an event scope it deletes the
+     * category corrections of the event's records; for a payee scope it clears the category
+     * of the payee's rule. args.Scope must name exactly one of the two (INVALID_SCOPE), and a
+     * payee must have been paid (UNKNOWN_PAYEE). A ledger regroup follows. A failure
+     * after the commit is logged. It returns true on success and needs a read_write credential.
+     */
     "resetCategory": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1403,6 +1890,14 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * RestoreRecurring sets the recurring series args.SeriesID of the calling user to active,
+     * whatever its current status, and returns it. Recurring series are then recomputed; a
+     * series that the recomputation drops is refused with NO_LONGER_RECURRING. It needs a
+     * read_write credential. Rows written, in one transaction: the series status, series rows
+     * created, updated or deleted by the recompute, and price increase alerts raised or
+     * refreshed.
+     */
     "restoreRecurring": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1414,6 +1909,10 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * RevokeApiKey revokes an API key of the caller by id and returns it. It needs a
+     * read-write credential; revoking an already revoked key returns it unchanged.
+     */
     "revokeApiKey": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1425,6 +1924,12 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * RevokeInvite revokes an invite of the caller by id and returns it. It needs a
+     * read-write credential. Revoking an already revoked invite returns it unchanged; a
+     * used invite is refused with INVITE_USED. Only administrators may revoke, and only
+     * their own invites; for anyone else the invite is not found.
+     */
     "revokeInvite": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1436,6 +1941,11 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * RevokeOAuthGrant revokes one of the caller's OAuth grants by id, revokes its live
+     * tokens, and returns the grant. It needs a read-write credential. Revoking an
+     * already revoked grant returns it unchanged.
+     */
     "revokeOAuthGrant": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1447,6 +1957,13 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * SamePayee tells nabu that two payees are the same, so their transactions are
+     * grouped under the target. It needs a read_write credential and refuses with
+     * INVALID_PAYEE for malformed keys or a payee equated with itself, and with
+     * UNKNOWN_PAYEE for a key no payment of the caller goes to. It regroups like
+     * MergeRecords and returns true once saved.
+     */
     "samePayee": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1456,6 +1973,13 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * SendTestEmail sends a test message through the stored settings to the calling
+     * administrator's own email address and returns true. It needs a read-write
+     * administrator. It refuses with EMAIL_REQUIRED when the administrator has no email,
+     * MAIL_NOT_CONFIGURED when no settings exist, and MAIL_SEND_FAILED when delivery
+     * fails.
+     */
     "sendTestEmail": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1465,6 +1989,14 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * SetBankingCredentials stores or replaces the application's banking
+     * credentials, which every user's bank connections share. Only an administrator
+     * using a browser session may call it. It validates the app ID (1 to 100
+     * characters) and that the private key is PEM, seals the key and upserts the
+     * single credential row, returning it without the key. It refuses with
+     * INVALID_APP_ID or INVALID_PRIVATE_KEY.
+     */
     "setBankingCredentials": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1476,6 +2008,17 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * SetMerchantWebsite sets, or clears when args.Domain is null, the website of the merchant
+     * args.MerchantKey for the calling user, and returns true. A set website is recorded as
+     * chosen by the user and wins over automatically found domains. An empty or over-long key
+     * is refused with INVALID_MERCHANT_KEY; a key with no identity yet gets one created. A
+     * domain that is not a bare hostname
+     * with INVALID_DOMAIN. It needs a read_write credential, installed dependencies and a bound
+     * system. Rows written: the payee identity and a queued payee identification job, in one
+     * transaction; payees are then merged and the ledger regrouped, and a failure of that
+     * step after the commit is only reported to the log.
+     */
     "setMerchantWebsite": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1485,6 +2028,11 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * SetMyEmail changes the caller's email and returns the updated user. It needs a
+     * read-write credential and built-in sign-in. It refuses an invalid email and an
+     * email used by another account.
+     */
     "setMyEmail": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1496,6 +2044,12 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * SetupStatus tells any caller, including an anonymous one, what the sign-in screen
+     * needs: whether the first admin must still be created (built-in sign-in and no
+     * users), whether mail is configured, the auth mode, and the external provider's
+     * sign-in and sign-out URLs and name when set.
+     */
     "setupStatus": {
       "kind": "opaque",
       "models": [],
@@ -1507,6 +2061,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * SimilarPayees pages through the payees similar to request's PayeeKey, most paid first.
+     * Similar payees share the source payee's lookup name and have no category filed. When
+     * CategoryID is given, payees whose payments are mostly already in that category are left
+     * out. An invalid payee key is refused. It only reads, through the Principal caller, and
+     * returns ErrSystemNotBound when no system is bound.
+     */
     "similarPayees": {
       "invalidation": {
         "kind": "operation",
@@ -1529,6 +2090,12 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * SplitRecord keeps the caller's bank line apart from any other line it was
+     * merged with, replacing earlier merges of it. It needs a read_write credential,
+     * refuses with UNKNOWN_RECORD for a line that is not the caller's and regroups
+     * like MergeRecords. It returns true once saved.
+     */
     "splitRecord": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1538,6 +2105,16 @@ export const golemClientManifest = {
       "shape": "value",
       "nullable": false
     },
+    /**
+     * StartBankConnection begins linking a bank for the signed-in user. It needs a
+     * read_write credential and configured banking credentials. It validates the bank
+     * name and country, records a pending connection that lasts
+     * pendingConnectionLifetime, then asks the bank service for an authorisation URL
+     * carrying a fresh random state. It refuses with INVALID_BANK, INVALID_COUNTRY,
+     * NO_CREDENTIALS, BANK_REJECTED (the service answered 4xx) or
+     * BANK_CONNECTION_COOLDOWN (the user started one within BankConnectionCooldown).
+     * When the bank service fails, the pending connection is released again.
+     */
     "startBankConnection": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1552,6 +2129,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * SyncAvailability reports, without changing anything, whether the caller could start a sync now:
+     * the admission state (available, read-only, no credentials, no active session, cooldown, daily
+     * limit reached), when it next becomes available, and when balances of the scope were last
+     * fetched. args.BankSessionID narrows it to one bank connection. A read-only credential gets the
+     * read-only state rather than an error.
+     */
     "syncAvailability": {
       "invalidation": {
         "kind": "operation",
@@ -1567,6 +2151,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * SyncHistory returns one page of the caller's sync runs, newest first, folding
+     * consecutive scheduled runs that succeeded and found nothing into one entry. The
+     * cursor carries the position and an open fold, so a page ends and resumes
+     * without splitting one. It refuses with the invalid page cursor reason for a
+     * cursor it did not issue.
+     */
     "syncHistory": {
       "invalidation": {
         "kind": "operation",
@@ -1591,6 +2182,9 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * Find a SyncRun by a unique selector.
+     */
     "syncRun": {
       "kind": "generated",
       "models": [
@@ -1599,6 +2193,9 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * List matching SyncRun records visible to the caller.
+     */
     "syncRuns": {
       "kind": "generated",
       "models": [
@@ -1607,6 +2204,10 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * ViewTab returns the calling user's tab args.ID with its summary, or nil when there is no
+     * such tab. It only reads, through the Principal caller.
+     */
     "tab": {
       "invalidation": {
         "kind": "operation",
@@ -1622,6 +2223,11 @@ export const golemClientManifest = {
         "nullable": true
       }
     },
+    /**
+     * TabSuggestions pages through the calling user's events dated between args.From and args.To
+     * that are not in the tab args.TabID, as candidates to add. A tab that is not the caller's
+     * yields an empty page. It only reads, through the Principal caller.
+     */
     "tabSuggestions": {
       "invalidation": {
         "kind": "operation",
@@ -1646,6 +2252,10 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * TabTransactions pages through the events of the tab request's TabID in transaction feed
+     * order, using keyset paging over request. It only reads, through the Principal caller.
+     */
     "tabTransactions": {
       "invalidation": {
         "kind": "operation",
@@ -1670,6 +2280,11 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * ListTabs pages through the calling user's tabs, newest first with ID as the tie-break,
+     * each with its summary, using keyset paging over request. It only reads, through the
+     * Principal caller.
+     */
     "tabs": {
       "invalidation": {
         "kind": "operation",
@@ -1692,6 +2307,11 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * TransactionFeed returns one page of the caller's events matching the filter
+     * arguments, newest first. It writes nothing. It returns the filter errors of
+     * TransactionFeedFilter and the cursor error of TransactionFeedPage.
+     */
     "transactionFeed": {
       "invalidation": {
         "kind": "operation",
@@ -1716,6 +2336,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * UncategorisedPayees pages through the calling user's payees that have counted purchases
+     * without a category, most paid first (payee key as tie-break, purchases without a payee
+     * last as "Other payments"), using keyset paging over request. Each entry carries its
+     * payment count, per-currency totals, last booked date, name and logo. It only reads,
+     * through the Principal caller, and returns ErrSystemNotBound when no system is bound.
+     */
     "uncategorisedPayees": {
       "invalidation": {
         "kind": "operation",
@@ -1738,6 +2365,14 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * UpcomingBills totals, per currency, the bills the calling user's active recurring series
+     * will charge within the upcoming window (recurring.UpcomingWindowDays days from today in
+     * the viewer's time zone), and lists the paying accounts whose current balance would not
+     * cover them. Series in unusable currencies are skipped; at most 20 currencies are shown,
+     * the rest counted as omitted. It only reads, through the Principal caller, and returns
+     * ErrSystemNotBound when no system is bound.
+     */
     "upcomingBills": {
       "invalidation": {
         "kind": "operation",
@@ -1753,6 +2388,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * UpdateCategory renames and/or recolours the category args.ID for the calling user and
+     * returns the row. Only fields that are given change; a null name or colour is refused
+     * (INVALID_VALUE), a new name is validated as in CreateCategory, and with no changes the
+     * current row is returned unchanged. It needs a read_write credential. Rows written: the
+     * one category.
+     */
     "updateCategory": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1764,6 +2406,14 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": false
     },
+    /**
+     * UpdateDescriptorSettings stores args.APIKey, sealed, as the single descriptor settings
+     * row, or removes the key when it is null, and returns the new view with a live health
+     * check. Administrators on a browser session only (not-granted errors otherwise); an
+     * empty or over-long key is refused as INVALID_API_KEY. When a key is saved, one payee
+     * identification job is queued for every user in the same transaction as the row, so
+     * every user's payees are looked up again.
+     */
     "updateDescriptorSettings": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1778,6 +2428,13 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * UpdateLogoSettings stores args.APIKey, sealed, as the single logo settings row, or removes
+     * the key when it is null, and returns whether a key is now set. Administrators on a
+     * browser session only (not-granted errors otherwise); an empty or over-long key is
+     * refused as INVALID_API_KEY. When a key is saved, a payee identification job is queued
+     * for every user in the same transaction as the row.
+     */
     "updateLogoSettings": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1792,6 +2449,12 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * UpdateMailSettings creates or replaces the single mail settings row and returns its
+     * view. Only an administrator on a read-write browser session may call it. The
+     * fields are validated first; the password is sealed before storage and kept as is
+     * when the argument is omitted.
+     */
     "updateMailSettings": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1806,6 +2469,12 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * UpdateNotificationPreferences saves args.PriceAlertEmails as the calling user's
+     * preference, creating the row on first use, and returns the saved view. It needs a
+     * read_write credential (a not-granted error otherwise). Rows written: one
+     * notification preferences row.
+     */
     "updateNotificationPreferences": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1820,6 +2489,12 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * UpdateTab renames the calling user's tab args.ID and/or changes its note, and returns
+     * it with its summary. Validation is as in CreateTab; a null name is refused with
+     * INVALID_VALUE and a null or empty note clears the note. With no changes the tab is
+     * returned as is. It needs a read_write credential. Rows written: the one tab.
+     */
     "updateTab": {
       "mutationScope": {
         "kind": "unscoped"
@@ -1834,6 +2509,9 @@ export const golemClientManifest = {
         "nullable": false
       }
     },
+    /**
+     * Find a User by a unique selector.
+     */
     "user": {
       "kind": "generated",
       "models": [
@@ -1842,6 +2520,9 @@ export const golemClientManifest = {
       "shape": "row",
       "nullable": true
     },
+    /**
+     * List matching User records visible to the caller.
+     */
     "users": {
       "kind": "generated",
       "models": [
@@ -1850,6 +2531,9 @@ export const golemClientManifest = {
       "shape": "rows",
       "nullable": false
     },
+    /**
+     * Viewer returns the calling user's account, or nil for an unauthenticated caller.
+     */
     "viewer": {
       "kind": "opaque",
       "models": [

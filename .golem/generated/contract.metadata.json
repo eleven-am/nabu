@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "contract_metadata",
   "formatVersion": 1,
-  "modelFingerprint": "4122584bc155d5542a58494123d0929dbf95ff1515db13cf61b03a99b950f59e",
-  "contractFingerprint": "ed0f0a9a8271ef16b7ca255d7412899a97e71f4ac1f5302be525535301501a14",
-  "generationDigest": "37b8e89f5e90bd0d92444f47b0459c11f542e6b859bf9b775fbcfb474ea41ff5",
+  "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
+  "contractFingerprint": "de60bea84b5676fc4005e467401277c11c49ac967e14e30b1f293149f568bdd3",
+  "generationDigest": "579c08d4dd1912d581f28ed8f5330b8e37eb7f9f85f9b178b91d8a82c52470d6",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -11,7 +11,7 @@
       "kind": "provider",
       "version": 1
     },
-    "formatVersion": 8,
+    "formatVersion": 9,
     "graphqlAbiVersion": 6,
     "models": [
       {
@@ -920,7 +920,8 @@
             "graphqlName": "tabMembers",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "none"
           },
           {
             "fieldId": "64a583a8bae89bebe1ca0239a8315f5f",
@@ -948,7 +949,8 @@
             "graphqlName": "event",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "6f1b2397bf04536242b48186889538e7",
@@ -1026,7 +1028,8 @@
             "graphqlName": "account",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "ca469e3f039343b8ead68859e67ed40a",
@@ -1394,7 +1397,8 @@
             "graphqlName": "balances",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "none"
           },
           {
             "fieldId": "93f1ffd05a5370cd4a9777121ec4f77a",
@@ -1450,7 +1454,8 @@
             "graphqlName": "bankSession",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "fff53bbfecdb742d0242aae10a99b8a8",
@@ -1836,7 +1841,8 @@
             "graphqlName": "category",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "985d9f95cc6394ac32e769ba6abc6bc4",
@@ -1941,7 +1947,8 @@
             "graphqlName": "series",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "21f5264d8146ff11bd6ea4c569ea30b7",
@@ -3321,7 +3328,8 @@
             "graphqlName": "category",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "268d03c78d8b5c252a97928812b3c75c",
@@ -3491,7 +3499,8 @@
             "graphqlName": "records",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "none"
           }
         ],
         "hookOwnedCreateFields": [],
@@ -4152,7 +4161,8 @@
             "graphqlName": "account",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "35773c5024429bde2e3318afbd09933f",
@@ -4174,7 +4184,8 @@
             "graphqlName": "category",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "5a0d4c22a0f1cba789923ced72ed19d3",
@@ -4460,7 +4471,8 @@
             "graphqlName": "account",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "654a8b68075953ca692607390ed04c15",
@@ -5252,14 +5264,16 @@
             "graphqlName": "record",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "138743e7749d3ad3ae9b585f906bf3bd",
             "graphqlName": "tab",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "34ad4d142d5fb90e73ef5ec890928525",
@@ -5498,7 +5512,8 @@
             "graphqlName": "user",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "acc50fba3cddd9d0a5d9eccf4a90caba",
@@ -5856,7 +5871,8 @@
             "graphqlName": "members",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "none"
           },
           {
             "fieldId": "c15a45ec9b5ed127cb1325f797090cc6",
@@ -6445,7 +6461,8 @@
             "graphqlName": "accounts",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "none"
           },
           {
             "fieldId": "a45379cbc0b780c38c9b3e1d1523f267",

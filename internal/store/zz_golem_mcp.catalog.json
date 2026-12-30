@@ -1,0 +1,985 @@
+{"_golemGenerated":"golem:p1:artifact:v1",
+  "formatVersion": 2,
+  "tools": [
+    {
+      "title": "List categories",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "list_categories",
+      "description": "List the caller's spending categories in name order.",
+      "operation": "query",
+      "operationDigest": "sha256:ca8208b25e1a5b5e3ac726ef75bbe414fc09ee2cba54bdb6e7511af2257c3543",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "List matching Category records visible to the caller.",
+            "items": {
+              "additionalProperties": false,
+              "description": "Category is a label a user files events under, such as groceries or rent. Each user has their own set: the built-in defaults are copied into the user's categories the first time they are needed, and the user can rename, recolour, delete or add to them.\n\nNames are unique per user, and so is the built-in key.",
+              "properties": {
+                "builtin_key": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "BuiltinKey is the key of the built-in default this category was created from, which lets automatic categorisation target it even after a rename; null for a category the user created."
+                },
+                "color": {
+                  "anyOf": [
+                    {
+                      "description": "CategoryColor is a swatch from the fixed category palette. The interface maps each name to the actual shades, so the stored value stays valid across theme changes.",
+                      "enum": [
+                        "amber",
+                        "ash",
+                        "cobalt",
+                        "dusk",
+                        "eucalyptus",
+                        "forest",
+                        "ink",
+                        "lagoon",
+                        "lavender",
+                        "moss",
+                        "mulberry",
+                        "ochre",
+                        "olive",
+                        "oxblood",
+                        "pewter",
+                        "rose",
+                        "sand",
+                        "slate",
+                        "stone",
+                        "terracotta",
+                        "umber"
+                      ],
+                      "oneOf": [
+                        {
+                          "const": "amber",
+                          "description": "ColorAmber is the amber swatch."
+                        },
+                        {
+                          "const": "ash",
+                          "description": "ColorAsh is the ash swatch."
+                        },
+                        {
+                          "const": "cobalt",
+                          "description": "ColorCobalt is the cobalt swatch."
+                        },
+                        {
+                          "const": "dusk",
+                          "description": "ColorDusk is the dusk swatch."
+                        },
+                        {
+                          "const": "eucalyptus",
+                          "description": "ColorEucalyptus is the eucalyptus swatch."
+                        },
+                        {
+                          "const": "forest",
+                          "description": "ColorForest is the forest swatch."
+                        },
+                        {
+                          "const": "ink",
+                          "description": "ColorInk is the ink swatch."
+                        },
+                        {
+                          "const": "lagoon",
+                          "description": "ColorLagoon is the lagoon swatch."
+                        },
+                        {
+                          "const": "lavender",
+                          "description": "ColorLavender is the lavender swatch."
+                        },
+                        {
+                          "const": "moss",
+                          "description": "ColorMoss is the moss swatch."
+                        },
+                        {
+                          "const": "mulberry",
+                          "description": "ColorMulberry is the mulberry swatch."
+                        },
+                        {
+                          "const": "ochre",
+                          "description": "ColorOchre is the ochre swatch."
+                        },
+                        {
+                          "const": "olive",
+                          "description": "ColorOlive is the olive swatch."
+                        },
+                        {
+                          "const": "oxblood",
+                          "description": "ColorOxblood is the oxblood swatch."
+                        },
+                        {
+                          "const": "pewter",
+                          "description": "ColorPewter is the pewter swatch."
+                        },
+                        {
+                          "const": "rose",
+                          "description": "ColorRose is the rose swatch."
+                        },
+                        {
+                          "const": "sand",
+                          "description": "ColorSand is the sand swatch."
+                        },
+                        {
+                          "const": "slate",
+                          "description": "ColorSlate is the slate swatch."
+                        },
+                        {
+                          "const": "stone",
+                          "description": "ColorStone is the stone swatch."
+                        },
+                        {
+                          "const": "terracotta",
+                          "description": "ColorTerracotta is the terracotta swatch."
+                        },
+                        {
+                          "const": "umber",
+                          "description": "ColorUmber is the umber swatch."
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Color is the palette swatch used to draw the category."
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "ID identifies this category."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Name is the label shown to the user; unique per user."
+                }
+              },
+              "required": [
+                "builtin_key",
+                "color",
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "List transactions",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "list_transactions",
+      "description": "List the caller's transactions over an inclusive date range, newest first.",
+      "operation": "query",
+      "operationDigest": "sha256:d33f28ce5cc6abf78f257ab4a9e51bc6cd8f8bfac407c79696083da0dc59ebb7",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Restrict results to transactions with a bank line on this account."
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spending category ID, or none for uncategorised transactions."
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Continuation from a preceding response with the same filters and caller."
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "description": "Direction says whether money entered or left an account, using the ISO 20022 credit and debit indicators the bank reports. Amounts in nabu are stored as positive magnitudes and Direction carries the sign.",
+                "enum": [
+                  "CRDT",
+                  "DBIT"
+                ],
+                "oneOf": [
+                  {
+                    "const": "CRDT",
+                    "description": "DirectionCredit is money arriving in the account."
+                  },
+                  {
+                    "const": "DBIT",
+                    "description": "DirectionDebit is money leaving the account."
+                  }
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Select incoming or outgoing transactions, relative to the selected account."
+          },
+          "from": {
+            "description": "First transaction date to include.",
+            "format": "date",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 50,
+            "description": "Maximum number of transactions in one page."
+          },
+          "max_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Largest included transaction amount."
+          },
+          "min_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Smallest included transaction amount."
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Payee name or key."
+          },
+          "to": {
+            "description": "Last transaction date to include.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "transaction_feed": {
+            "additionalProperties": false,
+            "description": "TransactionFeed returns one page of the caller's events matching the filter\narguments, newest first. It writes nothing. It returns the filter errors of\nTransactionFeedFilter and the cursor error of TransactionFeedPage.\n\nA page of results with a cursor for continuing the query.",
+            "properties": {
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The opaque cursor to pass as after for the next page, or null when traversal is complete."
+              },
+              "transactions": {
+                "description": "The results returned on this page.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "Event is what the user sees as one real-world occurrence: a purchase, a payment received, a refund or a move between accounts. It groups one or more Records, for example a card payment and its copy on the settling account, and it holds the classification and the figures that totals and charts are computed from.\n\nEvents are derived data. Regrouping builds them from records and user decisions. Category assignments also project their saved choice onto affected events in the same transaction.",
+                  "properties": {
+                    "account_direction": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "ShownDirection is the value of the Event shownDirection field: the direction\nan event has when seen from the viewed account.",
+                          "properties": {
+                            "direction": {
+                              "description": "Direction is the direction from the selected account’s perspective.\n\nDirection says whether money entered or left an account, using the ISO 20022 credit and debit indicators the bank reports. Amounts in nabu are stored as positive magnitudes and Direction carries the sign.",
+                              "enum": [
+                                "CRDT",
+                                "DBIT"
+                              ],
+                              "oneOf": [
+                                {
+                                  "const": "CRDT",
+                                  "description": "DirectionCredit is money arriving in the account."
+                                },
+                                {
+                                  "const": "DBIT",
+                                  "description": "DirectionDebit is money leaving the account."
+                                }
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "direction"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "ShownDirection resolves the Event shownDirection field. A non-move event shows\nits own direction. A move shows the direction from the viewed account's side,\nreversed for the counter side. It returns nil when no account is viewed or the\nmove does not touch it, and errIncompleteRow when the kind or direction was not\nselected."
+                    },
+                    "account_id": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "AccountID is the account of the face record."
+                    },
+                    "account_name": {
+                      "description": "LoadEventAccountNames is the batched loader of the Event accountName GraphQL\nfield. It returns the display name of the account each requested event belongs\nto.",
+                      "type": "string"
+                    },
+                    "amount": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Amount is the event's amount as a positive magnitude in Currency."
+                    },
+                    "bank_lines": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "Record is one line of a bank statement as the bank reported it, kept with the account. Records are never edited by the user; sync inserts them, updates them when the bank changes a line, and marks pending lines that disappear. A record is deleted when the bank re-issues the same line under a new ID, after its tab memberships and corrections are carried over to the replacement. Records are grouped into Events, which are what the user sees and totals are computed from.\n\nA record is unique per account and identity key, so fetching the same line again updates it instead of adding a copy.",
+                            "properties": {
+                              "account_id": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "AccountID is the account the line belongs to."
+                              },
+                              "account_name": {
+                                "description": "LoadRecordAccountNames is the batched loader of the Record accountName GraphQL\nfield. It returns the display name of the account each requested record\nbelongs to.",
+                                "type": "string"
+                              },
+                              "amount": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Amount is the line's amount as a positive magnitude in Currency; Direction gives the sign."
+                              },
+                              "currency": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Currency is the ISO 4217 currency of Amount."
+                              },
+                              "date": {
+                                "anyOf": [
+                                  {
+                                    "format": "date",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "EffectiveDate is the day nabu places the line on: the booking date, else the value date, else the transaction date."
+                              },
+                              "direction": {
+                                "anyOf": [
+                                  {
+                                    "description": "Direction says whether money entered or left an account, using the ISO 20022 credit and debit indicators the bank reports. Amounts in nabu are stored as positive magnitudes and Direction carries the sign.",
+                                    "enum": [
+                                      "CRDT",
+                                      "DBIT"
+                                    ],
+                                    "oneOf": [
+                                      {
+                                        "const": "CRDT",
+                                        "description": "DirectionCredit is money arriving in the account."
+                                      },
+                                      {
+                                        "const": "DBIT",
+                                        "description": "DirectionDebit is money leaving the account."
+                                      }
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Direction is whether the line is money in or money out."
+                              },
+                              "id": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "ID identifies this bank record."
+                              },
+                              "remittance_information": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "RemittanceInformation is the free text the bank shows for the line."
+                              }
+                            },
+                            "required": [
+                              "account_id",
+                              "account_name",
+                              "amount",
+                              "currency",
+                              "date",
+                              "direction",
+                              "id",
+                              "remittance_information"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Records are the lines grouped into the event."
+                    },
+                    "category": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "Category is a label a user files events under, such as groceries or rent. Each user has their own set: the built-in defaults are copied into the user's categories the first time they are needed, and the user can rename, recolour, delete or add to them.\n\nNames are unique per user, and so is the built-in key.",
+                          "properties": {
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Name is the label shown to the user; unique per user."
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Category is the event's category."
+                    },
+                    "category_id": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "CategoryID is the event's category; null when uncategorised. Deleting the category clears it."
+                    },
+                    "category_reason": {
+                      "anyOf": [
+                        {
+                          "description": "CategoryReason records why an Event has the category it has, or why it has none. The first two reasons are the user's own decisions and are never overridden by automatic rules; the others name the automatic rule that applied.",
+                          "enum": [
+                            "bankWording",
+                            "cardCategory",
+                            "descriptorCategory",
+                            "income",
+                            "manual",
+                            "merchantHistory",
+                            "none",
+                            "person"
+                          ],
+                          "oneOf": [
+                            {
+                              "const": "bankWording",
+                              "description": "CategoryReasonBankWording is a category read from the bank's wording of the line, such as a loan or tax payment."
+                            },
+                            {
+                              "const": "cardCategory",
+                              "description": "CategoryReasonCardCategory is a category derived from a card merchant category code."
+                            },
+                            {
+                              "const": "descriptorCategory",
+                              "description": "CategoryReasonDescriptorCategory is the category given by the merchant descriptor lookup."
+                            },
+                            {
+                              "const": "income",
+                              "description": "CategoryReasonIncome is an income event."
+                            },
+                            {
+                              "const": "manual",
+                              "description": "CategoryReasonManual is a category the user chose on the payment itself."
+                            },
+                            {
+                              "const": "merchantHistory",
+                              "description": "CategoryReasonMerchantHistory is the user's category for the payee."
+                            },
+                            {
+                              "const": "none",
+                              "description": "CategoryReasonNone means no rule applied and the event is uncategorised."
+                            },
+                            {
+                              "const": "person",
+                              "description": "CategoryReasonPerson is a transfer to a person rather than a business."
+                            }
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "CategoryReason is why the event has its category, or why it has none."
+                    },
+                    "counter_account_id": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "CounterAccountID is the user's other account on a move; null otherwise or when the other side is unknown."
+                    },
+                    "counter_account_name": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "AccountRef is an account's id and display name.",
+                          "properties": {
+                            "name": {
+                              "description": "Name is the referenced account’s display label.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "LoadEventCounterAccounts is the batched loader of the Event counterAccount\nGraphQL field. It returns the counter account of each requested event as a\nreference with its display name, or nil when the event has no counter account."
+                    },
+                    "counter_amount": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "CounterAmount is the amount received on the other side of a currency conversion; null otherwise."
+                    },
+                    "counter_currency": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "CounterCurrency is the currency of CounterAmount; null otherwise."
+                    },
+                    "counter_label": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "CounterLabel is the text naming the other side of a move, such as the account or party name; empty when there is none."
+                    },
+                    "currency": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Currency is the ISO 4217 currency of Amount."
+                    },
+                    "date": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Date is the day the event is placed on, taken from its face record."
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Description is the wording of the event's records, one per line."
+                    },
+                    "direction": {
+                      "anyOf": [
+                        {
+                          "description": "Direction says whether money entered or left an account, using the ISO 20022 credit and debit indicators the bank reports. Amounts in nabu are stored as positive magnitudes and Direction carries the sign.",
+                          "enum": [
+                            "CRDT",
+                            "DBIT"
+                          ],
+                          "oneOf": [
+                            {
+                              "const": "CRDT",
+                              "description": "DirectionCredit is money arriving in the account."
+                            },
+                            {
+                              "const": "DBIT",
+                              "description": "DirectionDebit is money leaving the account."
+                            }
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Direction is whether the face record is money in or money out."
+                    },
+                    "doubt": {
+                      "anyOf": [
+                        {
+                          "description": "EventDoubt flags an Event whose grouping or classification nabu is unsure of, so the interface can ask the user to confirm.",
+                          "enum": [
+                            "billOrRefund",
+                            "none",
+                            "otherSideUnknown",
+                            "possibleDuplicate",
+                            "possibleMove"
+                          ],
+                          "oneOf": [
+                            {
+                              "const": "billOrRefund",
+                              "description": "DoubtBillOrRefund means an incoming line on a card account from a payee the user has never paid, which could be a refund or a bill payment."
+                            },
+                            {
+                              "const": "none",
+                              "description": "DoubtNone means nabu is confident."
+                            },
+                            {
+                              "const": "otherSideUnknown",
+                              "description": "DoubtOtherSideUnknown means the event reads as a move but the user's other account could not be identified."
+                            },
+                            {
+                              "const": "possibleDuplicate",
+                              "description": "DoubtPossibleDuplicate means the event's lines may be copies of another line, such as a card payment and its copy on the settling account, that could not be paired with certainty."
+                            },
+                            {
+                              "const": "possibleMove",
+                              "description": "DoubtPossibleMove means the event looks like a move between the user's accounts; it is left out of totals until the user decides."
+                            }
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Doubt is what nabu is unsure about, if anything."
+                    },
+                    "event_id": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "ID identifies this ledger event."
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "description": "EventKind says what an Event is for the user's finances.",
+                          "enum": [
+                            "income",
+                            "move",
+                            "purchase",
+                            "refund"
+                          ],
+                          "oneOf": [
+                            {
+                              "const": "income",
+                              "description": "EventIncome is money received from outside the user's accounts; it counts toward income."
+                            },
+                            {
+                              "const": "move",
+                              "description": "EventMove is money moved between the user's own accounts or settling a card; it counts toward neither spending nor income."
+                            },
+                            {
+                              "const": "purchase",
+                              "description": "EventPurchase is money spent on something; it counts toward spending."
+                            },
+                            {
+                              "const": "refund",
+                              "description": "EventRefund is money returned for an earlier purchase; it reduces spending."
+                            }
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Kind is whether the event is a purchase, income, refund or move."
+                    },
+                    "move_kind": {
+                      "anyOf": [
+                        {
+                          "description": "MoveKind says what sort of move an EventMove is.",
+                          "enum": [
+                            "cardBill",
+                            "exchange",
+                            "none",
+                            "returnedDebit",
+                            "topUp",
+                            "transfer"
+                          ],
+                          "oneOf": [
+                            {
+                              "const": "cardBill",
+                              "description": "MoveCardBill is a payment that settles a card account's bill."
+                            },
+                            {
+                              "const": "exchange",
+                              "description": "MoveExchange is a conversion between currencies."
+                            },
+                            {
+                              "const": "none",
+                              "description": "MoveNone is the value for an event that is not a move."
+                            },
+                            {
+                              "const": "returnedDebit",
+                              "description": "MoveReturnedDebit is a payment together with the line that returned it."
+                            },
+                            {
+                              "const": "topUp",
+                              "description": "MoveTopUp is money added to a prepaid or wallet account."
+                            },
+                            {
+                              "const": "transfer",
+                              "description": "MoveTransfer is a transfer between two of the user's own accounts."
+                            }
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "MoveKind is the sort of move; MoveNone unless Kind is EventMove."
+                    },
+                    "payee_key": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "PayeeKey is the normalised identity of the other party, shared by every event with the same payee and used to look up payee rules and identities; empty when there is no payee."
+                    },
+                    "payee_name": {
+                      "description": "LoadEventPayeeNames is the batch loader for an event's payee name: for each event ID it\nreturns the identified payee name, or the bank's own name when the payee has not been\nidentified. Every requested ID has an entry. It reads as the System and returns\nErrSystemNotBound when none is bound. The args are unused.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "account_direction",
+                    "account_id",
+                    "account_name",
+                    "amount",
+                    "bank_lines",
+                    "category",
+                    "category_id",
+                    "category_reason",
+                    "counter_account_id",
+                    "counter_account_name",
+                    "counter_amount",
+                    "counter_currency",
+                    "counter_label",
+                    "currency",
+                    "date",
+                    "description",
+                    "direction",
+                    "doubt",
+                    "event_id",
+                    "kind",
+                    "move_kind",
+                    "payee_key",
+                    "payee_name"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "type": "array"
+              }
+            },
+            "required": [
+              "next_cursor",
+              "transactions"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "transaction_feed"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    }
+  ]
+}
