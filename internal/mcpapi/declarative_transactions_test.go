@@ -1,7 +1,6 @@
 package mcpapi_test
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -18,9 +17,9 @@ type declaredTransactionResult struct {
 			AccountDirection struct {
 				Direction string `json:"direction"`
 			} `json:"account_direction"`
-			BankLines []struct {
-				ID string `json:"id"`
-			} `json:"bank_lines"`
+			BankLineCount struct {
+				Records int `json:"records"`
+			} `json:"bank_line_count"`
 		} `json:"transactions"`
 		NextCursor *string `json:"next_cursor"`
 	} `json:"transaction_feed"`
@@ -41,7 +40,7 @@ func TestDeclaredListTransactionsUsesAccountDirectionAndBoundCursor(t *testing.T
 	savings.post(t, env, booking{external: "move-in", date: "2026-11-03", amount: "200.00", direction: store.DirectionCredit, merchant: "Me"})
 	current.post(t, env, booking{external: "debit", date: "2026-11-01", amount: "2.00", direction: store.DirectionDebit, merchant: "Shop"})
 	principal := apiKeyPrincipal(t, env, alice, store.ScopeRead)
-	declared, backend := connectDeclaredMCP(t, env, principal)
+	declared := connectDeclaredMCP(t, env, principal)
 	legacy := connectPrincipal(t, env, principal)
 
 	args := map[string]any{
@@ -50,21 +49,17 @@ func TestDeclaredListTransactionsUsesAccountDirectionAndBoundCursor(t *testing.T
 	}
 	want := transactionsOn(t, legacy, args)
 	require.Len(t, want.Transactions, 1)
-	probe := backend.ExecuteMCPTool(t.Context(), principal, "list_transactions", map[string]any{
-		"from": args["from"], "to": args["to"], "account_id": args["account_id"],
-		"direction": "DBIT", "limit": json.Number("1"),
-	})
-	require.Empty(t, probe.Errors)
 	var got declaredTransactionResult
 	declared.succeed(t, "list_transactions", args, &got)
 	require.Len(t, got.Feed.Transactions, 1)
 	move := got.Feed.Transactions[0]
 	require.Equal(t, want.Transactions[0].EventID, move.EventID)
 	require.Equal(t, "DBIT", move.AccountDirection.Direction)
-	require.Len(t, move.BankLines, 2)
+	require.Equal(t, 2, move.BankLineCount.Records)
+	checkDeclaredBankLines(t, declared, move.EventID, want)
 	require.NotNil(t, got.Feed.NextCursor)
 
-	other, _ := connectDeclaredMCP(t, env, apiKeyPrincipal(t, env, bob, store.ScopeRead))
+	other := connectDeclaredMCP(t, env, apiKeyPrincipal(t, env, bob, store.ScopeRead))
 	args["cursor"] = *got.Feed.NextCursor
 	require.True(t, other.call(t, "list_transactions", args).failed)
 	var next declaredTransactionResult
@@ -83,4 +78,29 @@ func TestDeclaredListTransactionsUsesAccountDirectionAndBoundCursor(t *testing.T
 	require.Len(t, credit.Feed.Transactions, 1)
 	require.Equal(t, move.EventID, credit.Feed.Transactions[0].EventID)
 	require.Equal(t, "CRDT", credit.Feed.Transactions[0].AccountDirection.Direction)
+}
+
+type declaredBankLineResult struct {
+	Page struct {
+		Lines []struct {
+			ID string `json:"id"`
+		} `json:"bank_lines"`
+		Next *string `json:"next_cursor"`
+	} `json:"bank_line_page"`
+}
+
+func checkDeclaredBankLines(t *testing.T, declared *client, eventID string, want transactionPage) {
+	t.Helper()
+	args := map[string]any{"event_id": eventID, "limit": 1}
+	var first, last declaredBankLineResult
+	declared.succeed(t, "list_transaction_bank_lines", args, &first)
+	require.Len(t, first.Page.Lines, 1)
+	require.NotNil(t, first.Page.Next)
+	args["cursor"] = *first.Page.Next
+	declared.succeed(t, "list_transaction_bank_lines", args, &last)
+	require.Len(t, last.Page.Lines, 1)
+	require.Nil(t, last.Page.Next)
+	require.Len(t, want.Transactions[0].BankLines, 2)
+	require.Equal(t, want.Transactions[0].BankLines[0].ID, first.Page.Lines[0].ID)
+	require.Equal(t, want.Transactions[0].BankLines[1].ID, last.Page.Lines[0].ID)
 }

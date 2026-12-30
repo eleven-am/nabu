@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "de60bea84b5676fc4005e467401277c11c49ac967e14e30b1f293149f568bdd3",
+  "contract": "5ec99112cb18b6dd67b1766bfaac37f3a5899e71d9c60079e72c808f4a05950a",
   "models": {
     /**
      * Account is one bank account of a user. It outlives the BankSession that exposed it: reconnecting the bank moves the same account onto the new session, found again by AccountKey, so its records and balances stay attached.
@@ -946,6 +946,29 @@ export const golemClientManifest = {
       ],
       "shape": "row",
       "nullable": true
+    },
+    /**
+     * CategoryPage lists the caller's categories in name and ID order with a continuation.
+     */
+    "categoryPage": {
+      "pagination": {
+        "kind": "continuation",
+        "takeArgument": "take",
+        "afterArgument": "after",
+        "itemsField": "items",
+        "nextField": "next"
+      },
+      "kind": "opaque",
+      "models": [
+        "Category"
+      ],
+      "shape": "object",
+      "nullable": false,
+      "result": {
+        "kind": "object",
+        "name": "CategoryPagePage",
+        "nullable": false
+      }
     },
     /**
      * CategoryTotals returns the calling user's spending in args.Currency between args.From
@@ -2786,6 +2809,26 @@ export const golemClientManifest = {
           "kind": "scalar",
           "name": "Decimal",
           "nullable": false
+        }
+      }
+    },
+    "CategoryPagePage": {
+      "kind": "object",
+      "fields": {
+        "items": {
+          "kind": "list",
+          "nullable": false,
+          "element": {
+            "kind": "model",
+            "name": "Category",
+            "nullable": false
+          },
+          "maxItems": 100
+        },
+        "next": {
+          "kind": "scalar",
+          "name": "String",
+          "nullable": true
         }
       }
     },

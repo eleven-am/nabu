@@ -12,191 +12,431 @@
       "name": "list_categories",
       "description": "List the caller's spending categories in name order.",
       "operation": "query",
-      "operationDigest": "sha256:ca8208b25e1a5b5e3ac726ef75bbe414fc09ee2cba54bdb6e7511af2257c3543",
+      "operationDigest": "sha256:3cfebb462d68335edcfb1e78b9795219bfd78941a9a6f6dea20c7a0d98d96130",
       "inputSchema": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Continuation from a preceding response for the same caller."
+          }
+        },
         "type": "object"
       },
       "outputSchema": {
         "additionalProperties": false,
         "properties": {
-          "categories": {
-            "description": "List matching Category records visible to the caller.",
-            "items": {
-              "additionalProperties": false,
-              "description": "Category is a label a user files events under, such as groceries or rent. Each user has their own set: the built-in defaults are copied into the user's categories the first time they are needed, and the user can rename, recolour, delete or add to them.\n\nNames are unique per user, and so is the built-in key.",
-              "properties": {
-                "builtin_key": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "BuiltinKey is the key of the built-in default this category was created from, which lets automatic categorisation target it even after a rename; null for a category the user created."
-                },
-                "color": {
-                  "anyOf": [
-                    {
-                      "description": "CategoryColor is a swatch from the fixed category palette. The interface maps each name to the actual shades, so the stored value stays valid across theme changes.",
-                      "enum": [
-                        "amber",
-                        "ash",
-                        "cobalt",
-                        "dusk",
-                        "eucalyptus",
-                        "forest",
-                        "ink",
-                        "lagoon",
-                        "lavender",
-                        "moss",
-                        "mulberry",
-                        "ochre",
-                        "olive",
-                        "oxblood",
-                        "pewter",
-                        "rose",
-                        "sand",
-                        "slate",
-                        "stone",
-                        "terracotta",
-                        "umber"
-                      ],
-                      "oneOf": [
+          "category_page": {
+            "additionalProperties": false,
+            "description": "CategoryPage lists the caller's categories in name and ID order with a continuation.\n\nA page of results with a cursor for continuing the query.",
+            "properties": {
+              "categories": {
+                "description": "The results returned on this page.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "Category is a label a user files events under, such as groceries or rent. Each user has their own set: the built-in defaults are copied into the user's categories the first time they are needed, and the user can rename, recolour, delete or add to them.\n\nNames are unique per user, and so is the built-in key.",
+                  "properties": {
+                    "builtin_key": {
+                      "anyOf": [
                         {
-                          "const": "amber",
-                          "description": "ColorAmber is the amber swatch."
+                          "type": "string"
                         },
                         {
-                          "const": "ash",
-                          "description": "ColorAsh is the ash swatch."
-                        },
-                        {
-                          "const": "cobalt",
-                          "description": "ColorCobalt is the cobalt swatch."
-                        },
-                        {
-                          "const": "dusk",
-                          "description": "ColorDusk is the dusk swatch."
-                        },
-                        {
-                          "const": "eucalyptus",
-                          "description": "ColorEucalyptus is the eucalyptus swatch."
-                        },
-                        {
-                          "const": "forest",
-                          "description": "ColorForest is the forest swatch."
-                        },
-                        {
-                          "const": "ink",
-                          "description": "ColorInk is the ink swatch."
-                        },
-                        {
-                          "const": "lagoon",
-                          "description": "ColorLagoon is the lagoon swatch."
-                        },
-                        {
-                          "const": "lavender",
-                          "description": "ColorLavender is the lavender swatch."
-                        },
-                        {
-                          "const": "moss",
-                          "description": "ColorMoss is the moss swatch."
-                        },
-                        {
-                          "const": "mulberry",
-                          "description": "ColorMulberry is the mulberry swatch."
-                        },
-                        {
-                          "const": "ochre",
-                          "description": "ColorOchre is the ochre swatch."
-                        },
-                        {
-                          "const": "olive",
-                          "description": "ColorOlive is the olive swatch."
-                        },
-                        {
-                          "const": "oxblood",
-                          "description": "ColorOxblood is the oxblood swatch."
-                        },
-                        {
-                          "const": "pewter",
-                          "description": "ColorPewter is the pewter swatch."
-                        },
-                        {
-                          "const": "rose",
-                          "description": "ColorRose is the rose swatch."
-                        },
-                        {
-                          "const": "sand",
-                          "description": "ColorSand is the sand swatch."
-                        },
-                        {
-                          "const": "slate",
-                          "description": "ColorSlate is the slate swatch."
-                        },
-                        {
-                          "const": "stone",
-                          "description": "ColorStone is the stone swatch."
-                        },
-                        {
-                          "const": "terracotta",
-                          "description": "ColorTerracotta is the terracotta swatch."
-                        },
-                        {
-                          "const": "umber",
-                          "description": "ColorUmber is the umber swatch."
+                          "type": "null"
                         }
                       ],
-                      "type": "string"
+                      "description": "BuiltinKey is the key of the built-in default this category was created from, which lets automatic categorisation target it even after a rename; null for a category the user created."
                     },
-                    {
-                      "type": "null"
+                    "color": {
+                      "anyOf": [
+                        {
+                          "description": "CategoryColor is a swatch from the fixed category palette. The interface maps each name to the actual shades, so the stored value stays valid across theme changes.",
+                          "enum": [
+                            "amber",
+                            "ash",
+                            "cobalt",
+                            "dusk",
+                            "eucalyptus",
+                            "forest",
+                            "ink",
+                            "lagoon",
+                            "lavender",
+                            "moss",
+                            "mulberry",
+                            "ochre",
+                            "olive",
+                            "oxblood",
+                            "pewter",
+                            "rose",
+                            "sand",
+                            "slate",
+                            "stone",
+                            "terracotta",
+                            "umber"
+                          ],
+                          "oneOf": [
+                            {
+                              "const": "amber",
+                              "description": "ColorAmber is the amber swatch."
+                            },
+                            {
+                              "const": "ash",
+                              "description": "ColorAsh is the ash swatch."
+                            },
+                            {
+                              "const": "cobalt",
+                              "description": "ColorCobalt is the cobalt swatch."
+                            },
+                            {
+                              "const": "dusk",
+                              "description": "ColorDusk is the dusk swatch."
+                            },
+                            {
+                              "const": "eucalyptus",
+                              "description": "ColorEucalyptus is the eucalyptus swatch."
+                            },
+                            {
+                              "const": "forest",
+                              "description": "ColorForest is the forest swatch."
+                            },
+                            {
+                              "const": "ink",
+                              "description": "ColorInk is the ink swatch."
+                            },
+                            {
+                              "const": "lagoon",
+                              "description": "ColorLagoon is the lagoon swatch."
+                            },
+                            {
+                              "const": "lavender",
+                              "description": "ColorLavender is the lavender swatch."
+                            },
+                            {
+                              "const": "moss",
+                              "description": "ColorMoss is the moss swatch."
+                            },
+                            {
+                              "const": "mulberry",
+                              "description": "ColorMulberry is the mulberry swatch."
+                            },
+                            {
+                              "const": "ochre",
+                              "description": "ColorOchre is the ochre swatch."
+                            },
+                            {
+                              "const": "olive",
+                              "description": "ColorOlive is the olive swatch."
+                            },
+                            {
+                              "const": "oxblood",
+                              "description": "ColorOxblood is the oxblood swatch."
+                            },
+                            {
+                              "const": "pewter",
+                              "description": "ColorPewter is the pewter swatch."
+                            },
+                            {
+                              "const": "rose",
+                              "description": "ColorRose is the rose swatch."
+                            },
+                            {
+                              "const": "sand",
+                              "description": "ColorSand is the sand swatch."
+                            },
+                            {
+                              "const": "slate",
+                              "description": "ColorSlate is the slate swatch."
+                            },
+                            {
+                              "const": "stone",
+                              "description": "ColorStone is the stone swatch."
+                            },
+                            {
+                              "const": "terracotta",
+                              "description": "ColorTerracotta is the terracotta swatch."
+                            },
+                            {
+                              "const": "umber",
+                              "description": "ColorUmber is the umber swatch."
+                            }
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Color is the palette swatch used to draw the category."
+                    },
+                    "id": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "ID identifies this category."
+                    },
+                    "name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Name is the label shown to the user; unique per user."
                     }
+                  },
+                  "required": [
+                    "builtin_key",
+                    "color",
+                    "id",
+                    "name"
                   ],
-                  "description": "Color is the palette swatch used to draw the category."
+                  "type": "object"
                 },
-                "id": {
-                  "anyOf": [
-                    {
-                      "format": "uuid",
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "ID identifies this category."
-                },
-                "name": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "Name is the label shown to the user; unique per user."
-                }
+                "maxItems": 100,
+                "type": "array"
               },
-              "required": [
-                "builtin_key",
-                "color",
-                "id",
-                "name"
-              ],
-              "type": "object"
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The opaque cursor to pass as after for the next page, or null when traversal is complete."
+              }
             },
-            "maxItems": 500,
-            "type": "array"
+            "required": [
+              "categories",
+              "next_cursor"
+            ],
+            "type": "object"
           }
         },
         "required": [
-          "categories"
+          "category_page"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "List transaction bank lines",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "list_transaction_bank_lines",
+      "description": "List the caller-visible bank lines for one transaction, oldest first.",
+      "operation": "query",
+      "operationDigest": "sha256:13f3683a2c25013eef6504ad234eff35753de606cdd00897706514d4fee3fead",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Continuation from a preceding response for the same transaction and caller."
+          },
+          "event_id": {
+            "description": "Transaction ID returned by list_transactions.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 50,
+            "description": "Maximum number of bank lines to return."
+          }
+        },
+        "required": [
+          "event_id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_line_page": {
+            "additionalProperties": false,
+            "description": "EventRecords returns one page of the caller's records that belong to an event,\noldest effective date first and by ID within a day, with the columns the event\nview shows.\n\nA page of results with a cursor for continuing the query.",
+            "properties": {
+              "bank_lines": {
+                "description": "The results returned on this page.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "Record is one line of a bank statement as the bank reported it, kept with the account. Records are never edited by the user; sync inserts them, updates them when the bank changes a line, and marks pending lines that disappear. A record is deleted when the bank re-issues the same line under a new ID, after its tab memberships and corrections are carried over to the replacement. Records are grouped into Events, which are what the user sees and totals are computed from.\n\nA record is unique per account and identity key, so fetching the same line again updates it instead of adding a copy.",
+                  "properties": {
+                    "account_id": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "AccountID is the account the line belongs to."
+                    },
+                    "account_name": {
+                      "description": "LoadRecordAccountNames is the batched loader of the Record accountName GraphQL\nfield. It returns the display name of the account each requested record\nbelongs to.",
+                      "type": "string"
+                    },
+                    "amount": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Amount is the line's amount as a positive magnitude in Currency; Direction gives the sign."
+                    },
+                    "currency": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Currency is the ISO 4217 currency of Amount."
+                    },
+                    "date": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "EffectiveDate is the day nabu places the line on: the booking date, else the value date, else the transaction date."
+                    },
+                    "direction": {
+                      "anyOf": [
+                        {
+                          "description": "Direction says whether money entered or left an account, using the ISO 20022 credit and debit indicators the bank reports. Amounts in nabu are stored as positive magnitudes and Direction carries the sign.",
+                          "enum": [
+                            "CRDT",
+                            "DBIT"
+                          ],
+                          "oneOf": [
+                            {
+                              "const": "CRDT",
+                              "description": "DirectionCredit is money arriving in the account."
+                            },
+                            {
+                              "const": "DBIT",
+                              "description": "DirectionDebit is money leaving the account."
+                            }
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Direction is whether the line is money in or money out."
+                    },
+                    "id": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "ID identifies this bank record."
+                    },
+                    "remittance_information": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "RemittanceInformation is the free text the bank shows for the line."
+                    }
+                  },
+                  "required": [
+                    "account_id",
+                    "account_name",
+                    "amount",
+                    "currency",
+                    "date",
+                    "direction",
+                    "id",
+                    "remittance_information"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The opaque cursor to pass as after for the next page, or null when traversal is complete."
+              }
+            },
+            "required": [
+              "bank_lines",
+              "next_cursor"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "bank_line_page"
         ],
         "type": "object"
       },
@@ -211,9 +451,9 @@
         "openWorldHint": false
       },
       "name": "list_transactions",
-      "description": "List the caller's transactions over an inclusive date range, newest first.",
+      "description": "List the caller's transactions over an inclusive date range, newest first. Use list_transaction_bank_lines to page through an event's bank lines.",
       "operation": "query",
-      "operationDigest": "sha256:d33f28ce5cc6abf78f257ab4a9e51bc6cd8f8bfac407c79696083da0dc59ebb7",
+      "operationDigest": "sha256:68e26a21cc4d6a507b675f379d05209f974abdee57df6589ec4fa50b27dd80c7",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -431,134 +671,36 @@
                       ],
                       "description": "Amount is the event's amount as a positive magnitude in Currency."
                     },
-                    "bank_lines": {
+                    "bank_line_count": {
                       "anyOf": [
                         {
-                          "items": {
-                            "additionalProperties": false,
-                            "description": "Record is one line of a bank statement as the bank reported it, kept with the account. Records are never edited by the user; sync inserts them, updates them when the bank changes a line, and marks pending lines that disappear. A record is deleted when the bank re-issues the same line under a new ID, after its tab memberships and corrections are carried over to the replacement. Records are grouped into Events, which are what the user sees and totals are computed from.\n\nA record is unique per account and identity key, so fetching the same line again updates it instead of adding a copy.",
-                            "properties": {
-                              "account_id": {
-                                "anyOf": [
-                                  {
-                                    "format": "uuid",
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ],
-                                "description": "AccountID is the account the line belongs to."
-                              },
-                              "account_name": {
-                                "description": "LoadRecordAccountNames is the batched loader of the Record accountName GraphQL\nfield. It returns the display name of the account each requested record\nbelongs to.",
-                                "type": "string"
-                              },
-                              "amount": {
-                                "anyOf": [
-                                  {
-                                    "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ],
-                                "description": "Amount is the line's amount as a positive magnitude in Currency; Direction gives the sign."
-                              },
-                              "currency": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ],
-                                "description": "Currency is the ISO 4217 currency of Amount."
-                              },
-                              "date": {
-                                "anyOf": [
-                                  {
-                                    "format": "date",
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ],
-                                "description": "EffectiveDate is the day nabu places the line on: the booking date, else the value date, else the transaction date."
-                              },
-                              "direction": {
-                                "anyOf": [
-                                  {
-                                    "description": "Direction says whether money entered or left an account, using the ISO 20022 credit and debit indicators the bank reports. Amounts in nabu are stored as positive magnitudes and Direction carries the sign.",
-                                    "enum": [
-                                      "CRDT",
-                                      "DBIT"
-                                    ],
-                                    "oneOf": [
-                                      {
-                                        "const": "CRDT",
-                                        "description": "DirectionCredit is money arriving in the account."
-                                      },
-                                      {
-                                        "const": "DBIT",
-                                        "description": "DirectionDebit is money leaving the account."
-                                      }
-                                    ],
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ],
-                                "description": "Direction is whether the line is money in or money out."
-                              },
-                              "id": {
-                                "anyOf": [
-                                  {
-                                    "format": "uuid",
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ],
-                                "description": "ID identifies this bank record."
-                              },
-                              "remittance_information": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ],
-                                "description": "RemittanceInformation is the free text the bank shows for the line."
-                              }
-                            },
-                            "required": [
-                              "account_id",
-                              "account_name",
-                              "amount",
-                              "currency",
-                              "date",
-                              "direction",
-                              "id",
-                              "remittance_information"
-                            ],
-                            "type": "object"
+                          "additionalProperties": false,
+                          "description": "Counts of related records visible to the caller.",
+                          "properties": {
+                            "records": {
+                              "anyOf": [
+                                {
+                                  "maximum": 2147483647,
+                                  "minimum": -2147483648,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Counts related records visible to the caller."
+                            }
                           },
-                          "maxItems": 500,
-                          "type": "array"
+                          "required": [
+                            "records"
+                          ],
+                          "type": "object"
                         },
                         {
                           "type": "null"
                         }
                       ],
-                      "description": "Records are the lines grouped into the event."
+                      "description": "Counts the visible records in each selected relation."
                     },
                     "category": {
                       "anyOf": [
@@ -941,7 +1083,7 @@
                     "account_id",
                     "account_name",
                     "amount",
-                    "bank_lines",
+                    "bank_line_count",
                     "category",
                     "category_id",
                     "category_reason",

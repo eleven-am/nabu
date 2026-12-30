@@ -1,4 +1,4 @@
-# List the caller's transactions over an inclusive date range, newest first.
+# List the caller's transactions over an inclusive date range, newest first. Use list_transaction_bank_lines to page through an event's bank lines.
 query ListTransactions(
   # First transaction date to include.
   $from: Date!
@@ -56,16 +56,7 @@ query ListTransactions(
       category_reason: categoryReason
       doubt
       description
-      bank_lines: records(orderBy: [{effectiveDate: asc}, {id: asc}], take: 5) {
-        id
-        account_id: accountID
-        date: effectiveDate
-        account_name: accountName
-        amount
-        currency
-        direction
-        remittance_information: remittanceInformation
-      }
+      bank_line_count: _count { records }
     }
     next_cursor: next
   }

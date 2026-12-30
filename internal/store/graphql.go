@@ -1184,6 +1184,9 @@ func DefineGraphQL(graphql *golem.GraphQLSchema) {
 		golem.InvalidateRows[RecurringSeries]("series", WatchOwnFeedSeries, RecurringSerieses.PayeeKey, RecurringSerieses.Currency, RecurringSerieses.Frequency, RecurringSerieses.AnchorOn, RecurringSerieses.AnchorAmount, RecurringSerieses.Pricing, RecurringSerieses.Status, RecurringSerieses.Origin, RecurringSerieses.LastSeen),
 		golem.InvalidateRows[Account]("accounts", WatchOwnFeedAccounts, Accounts.Name, Accounts.IBAN, Accounts.BankSessionID, Accounts.Currency, Accounts.AccountType),
 		golem.InvalidateRows[BankSession]("sessions", WatchOwnFeedBankSessions, BankSessions.AspspName))
+	golem.PageQuery(graphql, "categoryPage", CategoryPage,
+		golem.PageLimits(listPageDefaultTake, listPageMaxTake, listPageMaxCandidates),
+		golem.PageRevision("name-id-asc-1"))
 	golem.PageQuery(graphql, "eventRecords", EventRecords,
 		golem.PageLimits(listPageDefaultTake, listPageMaxTake, listPageMaxCandidates),
 		golem.PageRevision(eventRecordsRevision),

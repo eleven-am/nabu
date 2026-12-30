@@ -1,9 +1,15 @@
 # List the caller's spending categories in name order.
-query ListCategories {
-  categories(orderBy: [{name: asc}, {id: asc}], take: 100) {
-    id
-    name
-    color
-    builtin_key: builtinKey
+query ListCategories(
+  # Continuation from a preceding response for the same caller.
+  $cursor: String
+) {
+  category_page: categoryPage(after: $cursor, take: 100) {
+    categories: items {
+      id
+      name
+      color
+      builtin_key: builtinKey
+    }
+    next_cursor: next
   }
 }

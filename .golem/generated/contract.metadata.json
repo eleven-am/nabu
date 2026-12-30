@@ -2,8 +2,8 @@
   "kind": "contract_metadata",
   "formatVersion": 1,
   "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
-  "contractFingerprint": "de60bea84b5676fc4005e467401277c11c49ac967e14e30b1f293149f568bdd3",
-  "generationDigest": "579c08d4dd1912d581f28ed8f5330b8e37eb7f9f85f9b178b91d8a82c52470d6",
+  "contractFingerprint": "5ec99112cb18b6dd67b1766bfaac37f3a5899e71d9c60079e72c808f4a05950a",
+  "generationDigest": "e13ee6491ffba9547666d4a83b28fdb5d8ff4aa6a0cc7e7094d7c1b1db0e4afd",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -10583,6 +10583,55 @@
         "capability": "callerOnly"
       },
       {
+        "pagination": {
+          "defaultTake": 50,
+          "maxTake": 100,
+          "maxCandidates": 101,
+          "revision": "name-id-asc-1",
+          "item": {
+            "kind": "model",
+            "name": "Category",
+            "nullable": false
+          }
+        },
+        "extensionId": "6d7be9abfc4e7d889e2cb11d714e0881",
+        "operation": "query",
+        "name": "categoryPage",
+        "arguments": [
+          {
+            "name": "after",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
+            }
+          },
+          {
+            "name": "take",
+            "type": {
+              "kind": "scalar",
+              "name": "Int",
+              "nullable": true
+            }
+          }
+        ],
+        "result": {
+          "kind": "object",
+          "name": "CategoryPagePage",
+          "nullable": false
+        },
+        "resolver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "receiver": {
+            "packagePath": "",
+            "name": ""
+          },
+          "name": "CategoryPage",
+          "kind": "customquery"
+        },
+        "capability": "callerOnly"
+      },
+      {
         "invalidation": {
           "subscriptionField": "categoryTotalsChanges",
           "dependencies": [
@@ -15487,6 +15536,40 @@
               "kind": "scalar",
               "name": "Decimal",
               "nullable": false
+            }
+          }
+        ]
+      },
+      {
+        "page": true,
+        "kind": "object",
+        "name": "CategoryPagePage",
+        "go": {
+          "packagePath": "",
+          "name": ""
+        },
+        "fields": [
+          {
+            "name": "items",
+            "goName": "Items",
+            "type": {
+              "kind": "list",
+              "nullable": false,
+              "element": {
+                "kind": "model",
+                "name": "Category",
+                "nullable": false
+              },
+              "maxItems": 100
+            }
+          },
+          {
+            "name": "next",
+            "goName": "Next",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
             }
           }
         ]

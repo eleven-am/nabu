@@ -17,4 +17,10 @@ func DefineOperations(operations *golem.Operations) {
 			IdempotentHint: true, OpenWorldHint: false,
 		}),
 	)
+	golem.MCPDocument(operations, "internal/store/tools/list_transaction_bank_lines.graphql", "ListTransactionBankLines",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "List transaction bank lines", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}),
+	)
 }
