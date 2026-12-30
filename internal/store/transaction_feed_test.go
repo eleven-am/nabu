@@ -363,20 +363,20 @@ func TestTransactionFeedPagesThroughEverythingOnceInStableOrder(t *testing.T) {
 	require.Nil(t, whole.Next)
 
 	var walked []feedItem
-	variables := map[string]any{"take": 4}
+	variables := map[string]any{"take": 3}
 	for pages := 0; ; pages++ {
 		require.Less(t, pages, 10, "traversal did not end")
 		page := fetchFeedPage(t, fixture.env, fixture.user, variables)
-		require.Len(t, page.Items, 4)
-		require.Equal(t, page.Items[0].Date, page.Items[3].Date)
-		if len(walked) > 0 {
-			require.Less(t, page.Items[0].Date, walked[len(walked)-1].Date)
+		require.Len(t, page.Items, 3)
+		if pages == 1 {
+			require.Equal(t, walked[len(walked)-1].Date, page.Items[0].Date)
+			require.Less(t, page.Items[2].Date, page.Items[0].Date)
 		}
 		walked = append(walked, page.Items...)
 		if page.Next == nil {
 			break
 		}
-		variables = map[string]any{"take": 4, "after": *page.Next}
+		variables["after"] = *page.Next
 	}
 
 	assert.Equal(t, whole.Items, walked)

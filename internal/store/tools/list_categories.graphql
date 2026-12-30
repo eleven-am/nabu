@@ -3,6 +3,7 @@ query ListCategories(
   # Continuation from a preceding response for the same caller.
   $cursor: String
 ) {
+  # Match store.MaxCategories so ordinary accounts fit on one page.
   category_page: categoryPage(after: $cursor, take: 100) {
     categories: items {
       id
