@@ -7,7 +7,7 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "name": "list_banks",
       "description": "List the banks that can be connected in a country.",

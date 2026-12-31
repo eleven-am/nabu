@@ -67,6 +67,13 @@ func TestDeclaredListBanksMatchesLegacyTool(t *testing.T) {
 	principal := apiKeyPrincipal(t, env, member, store.ScopeRead)
 	declared := connectDeclaredMCP(t, env, principal)
 	legacy := connectPrincipal(t, env, principal)
+	tools, err := declared.session.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	index := slices.IndexFunc(tools.Tools, func(tool *mcp.Tool) bool { return tool.Name == "list_banks" })
+	require.NotEqual(t, -1, index)
+	require.NotNil(t, tools.Tools[index].Annotations)
+	require.NotNil(t, tools.Tools[index].Annotations.OpenWorldHint)
+	require.True(t, *tools.Tools[index].Annotations.OpenWorldHint)
 	var want, got struct {
 		Banks []struct{ Name, Country string }
 	}

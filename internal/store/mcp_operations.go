@@ -2,6 +2,16 @@ package store
 
 import "github.com/eleven-am/golem/go/golem"
 
+var mcpAdminTools = map[string]struct{}{
+	"list_invites": {},
+}
+
+// MCPToolRequiresAdmin reports which declared tools require admin at discovery and call.
+func MCPToolRequiresAdmin(name string) bool {
+	_, required := mcpAdminTools[name]
+	return required
+}
+
 // DefineOperations registers the fixed operations that nabu exposes through MCP.
 func DefineOperations(operations *golem.Operations) {
 	golem.MCPDocument(operations, "internal/store/tools/list_categories.graphql", "ListCategories",
@@ -26,9 +36,10 @@ func DefineOperations(operations *golem.Operations) {
 	golem.MCPDocument(operations, "internal/store/tools/list_banks.graphql", "ListBanks",
 		golem.MCPMetadata(golem.MCPToolMetadata{
 			Title: "List banks", ReadOnlyHint: true, DestructiveHint: false,
-			IdempotentHint: true, OpenWorldHint: false,
+			IdempotentHint: true, OpenWorldHint: true,
 		}),
 	)
+	// JSON wire enforces the declared minimum and maximum of the optional limit.
 	golem.MCPDocument(operations, "internal/store/tools/sync_status.graphql", "SyncStatus",
 		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{
 			Title: "Sync status", ReadOnlyHint: true, DestructiveHint: false,

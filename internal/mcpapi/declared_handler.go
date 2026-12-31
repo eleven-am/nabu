@@ -39,7 +39,7 @@ func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger) (http
 			if principal.Scope != store.ScopeRead && principal.Scope != store.ScopeReadWrite {
 				return false
 			}
-			if tool.Name == "list_invites" {
+			if store.MCPToolRequiresAdmin(tool.Name) {
 				actor, err := store.ResolveActor(ctx, app.System(), principal)
 				return err == nil && actor.Role == store.RoleAdmin
 			}
