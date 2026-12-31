@@ -13,6 +13,7 @@ func MCPToolRequiresAdmin(name string) bool {
 }
 
 // DefineOperations registers the fixed operations that nabu exposes through MCP.
+// Sync status uses JSON wire to enforce the bounds of its optional integer limit.
 func DefineOperations(operations *golem.Operations) {
 	golem.MCPDocument(operations, "internal/store/tools/list_categories.graphql", "ListCategories",
 		golem.MCPMetadata(golem.MCPToolMetadata{
@@ -39,7 +40,6 @@ func DefineOperations(operations *golem.Operations) {
 			IdempotentHint: true, OpenWorldHint: true,
 		}),
 	)
-	// JSON wire enforces the declared minimum and maximum of the optional limit.
 	golem.MCPDocument(operations, "internal/store/tools/sync_status.graphql", "SyncStatus",
 		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{
 			Title: "Sync status", ReadOnlyHint: true, DestructiveHint: false,
