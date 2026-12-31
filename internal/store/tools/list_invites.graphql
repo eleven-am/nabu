@@ -1,0 +1,11 @@
+# List the latest invites created by the calling administrator.
+query ListInvites {
+  invites(orderBy: [{createdAt: desc}, {id: desc}], take: 100) {
+    id
+    email
+    created_at: createdAt
+    expires_at: expiresAt
+    used_at: usedAt
+    revoked_at: revokedAt
+  }
+}

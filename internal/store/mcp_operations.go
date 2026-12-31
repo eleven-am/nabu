@@ -23,4 +23,24 @@ func DefineOperations(operations *golem.Operations) {
 			IdempotentHint: true, OpenWorldHint: false,
 		}),
 	)
+	golem.MCPDocument(operations, "internal/store/tools/list_banks.graphql", "ListBanks",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "List banks", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/sync_status.graphql", "SyncStatus",
+		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Sync status", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}),
+			golem.MCPJSONWire(), golem.MCPIntegerRange("limit", 1, 20),
+		),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/list_invites.graphql", "ListInvites",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "List invites", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}),
+	)
 }

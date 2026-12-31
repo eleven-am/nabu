@@ -2,6 +2,66 @@
   "formatVersion": 2,
   "tools": [
     {
+      "title": "List banks",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "list_banks",
+      "description": "List the banks that can be connected in a country.",
+      "operation": "query",
+      "operationDigest": "sha256:cfe56cef19fd51a94e4539db303bc7ea14d9b2d52d6a7c0834a67f714d6fd834",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "description": "Two-letter country code, such as FI.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "country"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "banks": {
+            "description": "Banks lists the banks the bank service offers in a country, optionally\nfiltered by a search text. It needs a signed-in user and configured banking\ncredentials; it writes nothing. It refuses with INVALID_COUNTRY, INVALID_SEARCH\n(a search over 80 characters), NO_CREDENTIALS or BANK_REJECTED.",
+            "items": {
+              "additionalProperties": false,
+              "description": "Bank is a bank of the banking provider's catalogue: its name and country code.",
+              "properties": {
+                "country": {
+                  "description": "Country is the country where the bank can be connected.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Name is the display name returned by the bank provider.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "country",
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 2000,
+            "type": "array"
+          }
+        },
+        "required": [
+          "banks"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
       "title": "List categories",
       "annotations": {
         "readOnlyHint": true,
@@ -231,6 +291,125 @@
         },
         "required": [
           "category_page"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "List invites",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "list_invites",
+      "description": "List the latest invites created by the calling administrator.",
+      "operation": "query",
+      "operationDigest": "sha256:39158a06f54d8bfb581e5c53b5e9cf57e12769f8674946d5d454bfc83099ff64",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "invites": {
+            "description": "List matching Invite records visible to the caller.",
+            "items": {
+              "additionalProperties": false,
+              "description": "Invite is a one-time code an admin issues so that a new person can sign up. Only the hash of the code is stored; the code itself is shown once at creation.\n\nAn invite is open until it is used, revoked or past its expiry.",
+              "properties": {
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "CreatedAt is when this invitation was created."
+                },
+                "email": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Email, when present, restricts the invite to that address and is where the code is mailed; null for an unrestricted invite."
+                },
+                "expires_at": {
+                  "anyOf": [
+                    {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "ExpiresAt is the instant after which the invite can no longer be redeemed."
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "ID identifies this invitation."
+                },
+                "revoked_at": {
+                  "anyOf": [
+                    {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "RevokedAt is when the invite was revoked by its admin or locked by too many wrong codes; null while not revoked."
+                },
+                "used_at": {
+                  "anyOf": [
+                    {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "UsedAt is when the invite was redeemed; null while unused."
+                }
+              },
+              "required": [
+                "created_at",
+                "email",
+                "expires_at",
+                "id",
+                "revoked_at",
+                "used_at"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": [
+          "invites"
         ],
         "type": "object"
       },
@@ -1122,6 +1301,186 @@
         "type": "object"
       },
       "writableFields": []
+    },
+    {
+      "title": "Sync status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "sync_status",
+      "description": "Show the latest synchronisation runs with their status and counts.",
+      "operation": "query",
+      "operationDigest": "sha256:d7ff92464f21d231763d39aa6328fb14fdb7eebf61511b6cbb4957198a15c4be",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 5,
+            "description": "Number of runs to return, from 1 to 20.",
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer",
+            "x-golem-integer-range": true
+          }
+        },
+        "type": "object",
+        "x-golem-argument-order": [
+          "limit"
+        ]
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "runs": {
+            "description": "List matching SyncRun records visible to the caller.",
+            "items": {
+              "additionalProperties": false,
+              "description": "SyncRun is one attempt to fetch a user's accounts, balances and transactions from their banks. It is created queued, picked up by a background worker, and finished with counts and, on failure, an error code. Runs are kept as the user's sync history until PurgeOldSyncRuns removes old ones.",
+              "properties": {
+                "accounts_failed": {
+                  "description": "AccountsFailed is how many accounts could not be read.",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer",
+                  "x-golem-omit-null": true
+                },
+                "accounts_synced": {
+                  "description": "AccountsSynced is how many accounts were read successfully.",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer",
+                  "x-golem-omit-null": true
+                },
+                "entries_skipped": {
+                  "description": "EntriesSkipped is how many bank lines or balances were ignored because they could not be read.",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer",
+                  "x-golem-omit-null": true
+                },
+                "error_code": {
+                  "description": "ErrorCode is a short machine-readable reason the run failed or fell short; null when nothing went wrong.",
+                  "type": "string",
+                  "x-golem-omit-null": true
+                },
+                "finished_at": {
+                  "description": "FinishedAt is when the run ended; null until it does.",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-golem-omit-null": true
+                },
+                "id": {
+                  "description": "ID identifies this sync run.",
+                  "format": "uuid",
+                  "type": "string",
+                  "x-golem-omit-null": true
+                },
+                "requested_at": {
+                  "description": "RequestedAt is when the run was queued.",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-golem-omit-null": true
+                },
+                "started_at": {
+                  "description": "StartedAt is when a worker began the run; null while queued.",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-golem-omit-null": true
+                },
+                "status": {
+                  "description": "Status is the run's progress.\n\nSyncStatus is the progress of a SyncRun.",
+                  "enum": [
+                    "queued",
+                    "running",
+                    "succeeded",
+                    "partial",
+                    "failed"
+                  ],
+                  "oneOf": [
+                    {
+                      "const": "queued",
+                      "description": "SyncQueued is a run waiting for a worker."
+                    },
+                    {
+                      "const": "running",
+                      "description": "SyncRunning is a run a worker has picked up."
+                    },
+                    {
+                      "const": "succeeded",
+                      "description": "SyncSucceeded is a run that read every account without failures."
+                    },
+                    {
+                      "const": "partial",
+                      "description": "SyncPartial is a run that did some of its work but stopped short, for example at a bank's daily limit, or skipped lines it could not read."
+                    },
+                    {
+                      "const": "failed",
+                      "description": "SyncFailed is a run that ended in an error, such as a refused bank access, before finishing its work."
+                    }
+                  ],
+                  "type": "string",
+                  "x-golem-enum-wire": {
+                    "failed": "failed",
+                    "partial": "partial",
+                    "queued": "queued",
+                    "running": "running",
+                    "succeeded": "succeeded"
+                  },
+                  "x-golem-omit-null": true
+                },
+                "transactions_ingested": {
+                  "description": "TransactionsIngested is how many bank lines were stored or updated.",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer",
+                  "x-golem-omit-null": true
+                },
+                "trigger": {
+                  "description": "Trigger is what started the run.\n\nSyncTrigger says what started a SyncRun.",
+                  "enum": [
+                    "manual",
+                    "scheduled",
+                    "connection"
+                  ],
+                  "oneOf": [
+                    {
+                      "const": "manual",
+                      "description": "TriggerManual is a sync the user asked for."
+                    },
+                    {
+                      "const": "scheduled",
+                      "description": "TriggerScheduled is a sync started by the recurring schedule while the user is away."
+                    },
+                    {
+                      "const": "connection",
+                      "description": "TriggerConnection is the first sync after a bank was connected."
+                    }
+                  ],
+                  "type": "string",
+                  "x-golem-enum-wire": {
+                    "connection": "connection",
+                    "manual": "manual",
+                    "scheduled": "scheduled"
+                  },
+                  "x-golem-omit-null": true
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs"
+        ],
+        "type": "object"
+      },
+      "writableFields": [],
+      "jsonWire": true
     }
   ]
 }

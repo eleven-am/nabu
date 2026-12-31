@@ -8,12 +8,15 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
-	golemgraphql "github.com/eleven-am/golem/go/graphql"
-	golemmcp "github.com/eleven-am/golem/go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/auth"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleven-am/nabu/internal/httpapi"
+	"github.com/eleven-am/nabu/internal/mcpapi"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
@@ -114,21 +117,15 @@ func TestDeclaredMCPHidesReadToolsWithoutReadScope(t *testing.T) {
 
 func connectDeclaredMCP(t *testing.T, env *storetest.Env, principal store.Principal) *client {
 	t.Helper()
-	backend, err := env.App.MCP(golemgraphql.Config[store.Principal]{
-		ReportInternalError: func(ctx context.Context, err error) {
-			slog.ErrorContext(ctx, "MCP pilot execution failed", "error", err)
-		},
-	})
+	handler, err := mcpapi.NewDeclaredHandler(env.App, slog.Default())
 	require.NoError(t, err)
-	handler, err := golemmcp.New(golemmcp.Config[store.Principal]{
-		Backend: backend, Name: "nabu", Version: "test",
-		ResolvePrincipal: func(*http.Request) (store.Principal, error) { return principal, nil },
-		Eligible: func(_ context.Context, principal store.Principal, _ golemmcp.Tool) bool {
-			return principal.Authenticated && (principal.Scope == store.ScopeRead || principal.Scope == store.ScopeReadWrite)
-		},
-	})
-	require.NoError(t, err)
-	host := httptest.NewServer(handler)
+	verified := auth.RequireBearerToken(func(context.Context, string, *http.Request) (*auth.TokenInfo, error) {
+		return httpapi.TokenInfoFor(principal, time.Now().Add(time.Minute)), nil
+	}, nil)(handler)
+	host := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		request.Header.Set("Authorization", "Bearer fixture")
+		verified.ServeHTTP(writer, request)
+	}))
 	t.Cleanup(host.Close)
 	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil)
 	session, err := mcpClient.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: host.URL}, nil)
