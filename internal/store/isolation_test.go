@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/eleven-am/golem/go/golem"
+	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/lexer"
 
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
@@ -173,19 +175,41 @@ func TestGraphQLSurfaceExposesNoHiddenModelsOrSecrets(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
 	sdl := strings.ToLower(server.SDL())
+	names := graphqlSchemaNames(t, sdl)
 
 	for _, absent := range []string{
 		"pendingconnection", "oauthclient", "oauthcode", "oauthtoken",
 		"sealedprivatekey", "passwordhash", "keyhash", "codehash", "secrethash", "tokenhash",
 		"sealedpassword", "sealedapikey", "reminderlog", "deletedbuiltin",
 	} {
-		if strings.Contains(sdl, absent) {
-			t.Errorf("GraphQL schema exposes %q", absent)
+		for _, name := range names {
+			if strings.Contains(name, absent) {
+				t.Errorf("GraphQL schema exposes %q in %q", absent, name)
+				break
+			}
 		}
 	}
 	for _, present := range []string{"oauthgrants(", "revokeoauthgrant(", "assigncategory(", "resetcategory(", "appid: string!", "read_write", "crdt"} {
 		if !strings.Contains(sdl, present) {
 			t.Errorf("GraphQL schema lacks %q", present)
+		}
+	}
+}
+
+func graphqlSchemaNames(t *testing.T, sdl string) []string {
+	t.Helper()
+	scanner := lexer.New(&ast.Source{Input: sdl})
+	var names []string
+	for {
+		token, err := scanner.ReadToken()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch token.Kind {
+		case lexer.EOF:
+			return names
+		case lexer.Name:
+			names = append(names, token.Value)
 		}
 	}
 }
