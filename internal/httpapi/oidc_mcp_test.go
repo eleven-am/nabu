@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleven-am/nabu/internal/config"
+	"github.com/eleven-am/nabu/internal/store"
 )
 
 func TestTheProtectedResourceMetadataNamesTheIssuerAndTheScopes(t *testing.T) {
@@ -106,16 +107,16 @@ func (f oidcFixture) connectMCP(token string) *mcp.ClientSession {
 func TestTheReadScopeCannotWriteButTheWriteScopeCan(t *testing.T) {
 	f := newOIDCFixture(t, "")
 	f.signedIn()
-	arguments := map[string]any{"name": "Pets", "color": "amber"}
+	arguments := map[string]any{"name": "Pets", "color": "amber", store.MCPRequestID: "oidc-fixture-write"}
 
 	reader := f.connectMCP(f.provider.accessToken(jwt.MapClaims{"scope": "nabu:read"}, "at+jwt"))
-	denied, err := reader.CallTool(t.Context(), &mcp.CallToolParams{Name: "create_category", Arguments: arguments})
-	require.NoError(t, err)
-	require.True(t, denied.IsError)
+	_, err := reader.CallTool(t.Context(), &mcp.CallToolParams{Name: "create_category", Arguments: arguments})
+	require.ErrorContains(t, err, "unknown tool")
 	require.Zero(t, categoryCount(t, f.fixture))
 
 	writer := f.connectMCP(f.provider.accessToken(jwt.MapClaims{"scope": "nabu:read nabu:write"}, "at+jwt"))
 	created, err := writer.CallTool(t.Context(), &mcp.CallToolParams{Name: "create_category", Arguments: arguments})
 	require.NoError(t, err)
 	require.False(t, created.IsError, "%+v", created.Content)
+	require.EqualValues(t, 1, categoryCount(t, f.fixture))
 }
