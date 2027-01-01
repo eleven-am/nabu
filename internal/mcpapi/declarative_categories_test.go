@@ -119,6 +119,11 @@ func connectDeclaredMCP(t *testing.T, env *storetest.Env, principal store.Princi
 	t.Helper()
 	handler, err := mcpapi.NewDeclaredHandler(env.App, slog.Default())
 	require.NoError(t, err)
+	return connectDeclaredHandler(t, handler, principal)
+}
+
+func connectDeclaredHandler(t *testing.T, handler http.Handler, principal store.Principal) *client {
+	t.Helper()
 	verified := auth.RequireBearerToken(func(context.Context, string, *http.Request) (*auth.TokenInfo, error) {
 		return httpapi.TokenInfoFor(principal, time.Now().Add(time.Minute)), nil
 	}, nil)(handler)

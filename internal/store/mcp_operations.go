@@ -1,6 +1,15 @@
 package store
 
-import "github.com/eleven-am/golem/go/golem"
+import (
+	"slices"
+
+	"github.com/eleven-am/golem/go/golem"
+)
+
+var mcpWriteTools = []string{"create_category"}
+
+// MCPWriteToolNames returns the declared mutations that require consent and write scope.
+func MCPWriteToolNames() []string { return slices.Clone(mcpWriteTools) }
 
 var mcpAdminTools = map[string]struct{}{
 	"list_invites": {},

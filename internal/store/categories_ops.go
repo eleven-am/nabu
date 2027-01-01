@@ -182,31 +182,29 @@ func CreateCategory(ctx context.Context, caller *Caller[Principal], args CreateC
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var created golem.Row[Category]
-	write := func(ctx context.Context, tx *CallerTx[Principal]) error {
-		if err := lockCategoryNames(ctx, tx, userID); err != nil {
-			return err
-		}
-		if err := requireFreeCategoryName(ctx, tx, createCategoryOperation, name, golem.Null[golem.UUID]{}); err != nil {
-			return err
-		}
-		if err := requireCategorySlot(ctx, tx, userID); err != nil {
-			return err
-		}
-		var createErr error
-		created, createErr = tx.Categories.Create(ctx, Categories.Create(
-			Categories.UserID.Create(userID),
-			Categories.Name.Create(name),
-			Categories.Color.Create(args.Color),
-		), categoryReturned())
-		return createErr
-	}
-	if joined, err := caller.JoinMCPTransaction(ctx, write); joined || err != nil {
-		return created, err
-	}
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
-		return write(ctx, tx)
+	err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
+		var err error
+		created, err = insertCategory(ctx, tx, userID, name, args.Color)
+		return err
 	}, golem.RetryConflicts(categoryConflictRetries))
 	return created, err
+}
+
+func insertCategory(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, name string, color CategoryColor) (golem.Row[Category], error) {
+	if err := lockCategoryNames(ctx, tx, userID); err != nil {
+		return golem.Row[Category]{}, err
+	}
+	if err := requireFreeCategoryName(ctx, tx, createCategoryOperation, name, golem.Null[golem.UUID]{}); err != nil {
+		return golem.Row[Category]{}, err
+	}
+	if err := requireCategorySlot(ctx, tx, userID); err != nil {
+		return golem.Row[Category]{}, err
+	}
+	return tx.Categories.Create(ctx, Categories.Create(
+		Categories.UserID.Create(userID),
+		Categories.Name.Create(name),
+		Categories.Color.Create(color),
+	), categoryReturned())
 }
 
 // UpdateCategory renames and/or recolours the category args.ID for the calling user and

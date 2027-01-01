@@ -12,22 +12,34 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
-const declaredServerVersion = "1.0.0"
+const (
+	declaredServerVersion = "1.0.0"
+	writeKeyMetadataField = "nabu/write-key"
+)
 
 // NewDeclaredHandler serves the generated catalog after the host verifies the request.
-func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger) (http.Handler, error) {
+// Writes are enabled only when the caller provides durable consent and receipt hooks.
+func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger, writes ...golemgraphql.MCPWriteHooks[store.Principal, *store.CallerTx[store.Principal]]) (http.Handler, error) {
 	backend, err := app.MCP(golemgraphql.Config[store.Principal]{
 		ReportInternalError: func(ctx context.Context, err error) {
 			log.ErrorContext(ctx, "MCP execution failed", "error", err)
 		},
-	})
+	}, writes...)
 	if err != nil {
 		return nil, err
 	}
+	var writeKeys map[string]golemmcp.WriteKeySource
+	if len(writes) != 0 {
+		writeKeys = make(map[string]golemmcp.WriteKeySource)
+		for _, name := range store.MCPWriteToolNames() {
+			writeKeys[name] = golemmcp.WriteKeySource{Location: golemmcp.WriteKeyMetadata, Field: writeKeyMetadataField}
+		}
+	}
 	handler, err := golemmcp.New(golemmcp.Config[store.Principal]{
-		Backend: backend,
-		Name:    serverName,
-		Version: declaredServerVersion,
+		Backend:   backend,
+		Name:      serverName,
+		Version:   declaredServerVersion,
+		WriteKeys: writeKeys,
 		ResolvePrincipal: func(request *http.Request) (store.Principal, error) {
 			principal, ok := principalOf(request)
 			if !ok {
@@ -37,6 +49,9 @@ func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger) (http
 		},
 		Eligible: func(ctx context.Context, principal store.Principal, tool golemmcp.Tool) bool {
 			if principal.Scope != store.ScopeRead && principal.Scope != store.ScopeReadWrite {
+				return false
+			}
+			if _, writes := writeKeys[tool.Name]; writes && principal.Scope != store.ScopeReadWrite {
 				return false
 			}
 			if store.MCPToolRequiresAdmin(tool.Name) {
