@@ -48,3 +48,7 @@ func declaredRecurringWrite(t *testing.T, client *client, name, key string, args
 	require.NoError(t, json.Unmarshal(data, &output))
 	return output.Charge
 }
+
+type markedCharge struct {
+	Charge recurringCharge `json:"charge"`
+}

@@ -1,7 +1,6 @@
 package mcpapi_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/eleven-am/nabu/internal/store"
