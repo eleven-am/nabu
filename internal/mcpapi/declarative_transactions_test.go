@@ -1,10 +1,12 @@
 package mcpapi_test
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/eleven-am/golem/go/golem"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -153,10 +155,25 @@ func connectMountedMCP(t *testing.T, endpoint string, env *storetest.Env, user s
 		Name: "mounted tool fixture", Scope: golem.InputValueOf(store.ScopeRead),
 	})
 	require.NoError(t, err)
+	httpClient := &http.Client{Transport: mountedMCPBearer(created.Key)}
+	checkStatelessMCPGet(t, httpClient, endpoint)
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{
-		Endpoint: endpoint, HTTPClient: &http.Client{Transport: mountedMCPBearer(created.Key)}, DisableStandaloneSSE: true,
+		Endpoint: endpoint, HTTPClient: httpClient, DisableStandaloneSSE: true,
 	}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = session.Close() })
 	return &client{session: session}
+}
+
+func checkStatelessMCPGet(t *testing.T, client *http.Client, endpoint string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	require.NoError(t, err)
+	request.Header.Set("Accept", "text/event-stream")
+	response, err := client.Do(request)
+	require.NoError(t, err)
+	defer response.Body.Close()
+	require.Equal(t, http.StatusMethodNotAllowed, response.StatusCode)
 }
