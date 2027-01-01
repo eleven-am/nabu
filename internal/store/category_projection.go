@@ -25,7 +25,7 @@ func projectPayeeCategory(ctx context.Context, tx *CallerTx[Principal], payeeKey
 	}
 	ids := make([]golem.UUID, len(rows))
 	for i, row := range rows {
-		id, err := bankingValue(row, Events.ID)
+		id, err := selectedValue(row, Events.ID)
 		if err != nil {
 			return err
 		}
@@ -39,7 +39,7 @@ func projectPayeeCategory(ctx context.Context, tx *CallerTx[Principal], payeeKey
 	var category eventCategory
 	for i, row := range rows {
 		id := ids[i]
-		kind, err := bankingValue(row, Events.Kind)
+		kind, err := selectedValue(row, Events.Kind)
 		if err != nil {
 			return err
 		}
@@ -74,7 +74,7 @@ func categoryEventMembers(ctx context.Context, tx *CallerTx[Principal], eventID 
 	}
 	members := make([]golem.UUID, len(rows))
 	for i, row := range rows {
-		if members[i], err = bankingValue(row, Records.ID); err != nil {
+		if members[i], err = selectedValue(row, Records.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -91,7 +91,7 @@ func eventsWithCategoryChoices(ctx context.Context, tx *CallerTx[Principal], eve
 				Records.Select(Records.ID, Records.EventID),
 			}, after...)...)
 		},
-		func(row golem.Row[Record]) (golem.UUID, error) { return bankingValue(row, Records.ID) },
+		func(row golem.Row[Record]) (golem.UUID, error) { return selectedValue(row, Records.ID) },
 		Records.ByID.Value,
 		func(page []golem.Row[Record]) error { return addEventsWithCategoryChoices(ctx, tx, page, protected) },
 	)
@@ -119,11 +119,11 @@ func addEventsWithCategoryChoices(ctx context.Context, tx *CallerTx[Principal], 
 				Corrections.Select(Corrections.ID, Corrections.RecordID),
 			}, after...)...)
 		},
-		func(row golem.Row[Correction]) (golem.UUID, error) { return bankingValue(row, Corrections.ID) },
+		func(row golem.Row[Correction]) (golem.UUID, error) { return selectedValue(row, Corrections.ID) },
 		Corrections.ByID.Value,
 		func(page []golem.Row[Correction]) error {
 			for _, row := range page {
-				id, err := bankingValue(row, Corrections.RecordID)
+				id, err := selectedValue(row, Corrections.RecordID)
 				if err != nil {
 					return err
 				}

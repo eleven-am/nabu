@@ -183,7 +183,7 @@ func payeeKeysNamed(ctx context.Context, caller *Caller[Principal], text string)
 	}
 	keys := make([]string, len(rows))
 	for i, row := range rows {
-		if keys[i], err = bankingValue(row, PayeeIdentities.PayeeKey); err != nil {
+		if keys[i], err = selectedValue(row, PayeeIdentities.PayeeKey); err != nil {
 			return nil, err
 		}
 	}

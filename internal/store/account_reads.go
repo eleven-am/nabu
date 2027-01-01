@@ -11,6 +11,7 @@ import (
 const (
 	balanceHistoryMaxDays      = 366
 	balanceHistoryMaxRows      = 2000
+	balanceHistoryOperation    = "accountBalanceHistory"
 	bankConnectionPageRevision = "bank-name-id-asc-1"
 )
 
@@ -50,13 +51,12 @@ type BalanceHistoryArgs struct {
 // ReadBalanceHistory returns the reported balances for one account, ordered by
 // day and balance type. It refuses ranges over 366 days or 2,000 balances.
 func ReadBalanceHistory(ctx context.Context, caller *Caller[Principal], args BalanceHistoryArgs) ([]golem.Row[Balance], error) {
-	const operation = "get_balance_history"
 	start, end := dayOf(args.From), dayOf(args.To)
 	if end.Before(start) {
-		return nil, golem.InputError(golem.ReasonInvalidValue, operation, "to", "to must not be before from", nil)
+		return nil, golem.InputError(golem.ReasonInvalidValue, balanceHistoryOperation, "to", "to must not be before from", nil)
 	}
 	if !end.Before(start.AddDate(0, 0, balanceHistoryMaxDays)) {
-		return nil, golem.InputError(golem.ReasonInvalidValue, operation, "to", "the date range must not exceed 366 days", nil)
+		return nil, golem.InputError(golem.ReasonInvalidValue, balanceHistoryOperation, "to", "the date range must not exceed 366 days", nil)
 	}
 	rows, err := caller.Balances.FindMany(ctx,
 		Balances.Where(Balances.AccountID.Eq(args.AccountID).And(Balances.AsOf.GTE(args.From), Balances.AsOf.LTE(args.To))),
@@ -68,14 +68,18 @@ func ReadBalanceHistory(ctx context.Context, caller *Caller[Principal], args Bal
 		return nil, err
 	}
 	if len(rows) > balanceHistoryMaxRows {
-		return nil, golem.InputError(golem.ReasonInvalidValue, operation, "to", "the date range holds too many balances; use a shorter range", nil)
+		return nil, golem.InputError(golem.ReasonInvalidValue, balanceHistoryOperation, "to", "the date range holds too many balances; use a shorter range", nil)
 	}
 	return rows, nil
 }
 
 const (
-	visibleAccountLimit      = 500
-	latestBalanceTypeLimit   = 100
+	visibleAccountLimit         = 500
+	latestBalanceTypeLimit      = 100
+	balanceHistoryMCPComplexity = 10000
+
+	// accountListMCPComplexity covers 500 accounts with up to 100 balances
+	// of four fields each, plus the account and bank connection fields.
 	accountListMCPComplexity = 205000
 )
 
@@ -106,7 +110,7 @@ func VisibleAccounts(ctx context.Context, caller *Caller[Principal], args Visibl
 		}
 		filtered := rows[:0]
 		for _, row := range rows {
-			id, err := bankingValue(row, Accounts.BankSessionID)
+			id, err := selectedValue(row, Accounts.BankSessionID)
 			if err != nil {
 				return nil, err
 			}
@@ -120,11 +124,24 @@ func VisibleAccounts(ctx context.Context, caller *Caller[Principal], args Visibl
 	if err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(rows, func(a, b golem.Row[Account]) int {
-		left, _ := golem.Value(a, Accounts.ID).Get()
-		right, _ := golem.Value(b, Accounts.ID).Get()
-		return cmp.Compare(names[left].DisplayName, names[right].DisplayName)
+	type namedAccount struct {
+		row  golem.Row[Account]
+		name string
+	}
+	named := make([]namedAccount, 0, len(rows))
+	for _, row := range rows {
+		id, err := selectedValue(row, Accounts.ID)
+		if err != nil {
+			return nil, err
+		}
+		named = append(named, namedAccount{row: row, name: names[id].DisplayName})
+	}
+	slices.SortStableFunc(named, func(a, b namedAccount) int {
+		return cmp.Compare(a.name, b.name)
 	})
+	for i, account := range named {
+		rows[i] = account.row
+	}
 	return rows, nil
 }
 
@@ -152,7 +169,7 @@ func LatestReportedBalances(ctx context.Context, balances balanceReader, account
 		return nil, err
 	}
 	for _, row := range rows {
-		id, err := bankingValue(row, Balances.AccountID)
+		id, err := selectedValue(row, Balances.AccountID)
 		if err != nil {
 			return nil, err
 		}

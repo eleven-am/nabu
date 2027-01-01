@@ -9,6 +9,14 @@ import (
 
 var errCategoryFieldUnselected = errors.New("category row is missing a selected field")
 
+func selectedValue[M, V any](row golem.Row[M], field golem.ScalarColumn[M, V]) (V, error) {
+	value, ok := golem.Value(row, field).Get()
+	if !ok {
+		return value, errors.New("row does not carry a selected field")
+	}
+	return value, nil
+}
+
 func nullableValue[M, V any](row golem.Row[M], field golem.ScalarColumn[M, V]) (golem.Null[V], error) {
 	cell := golem.Value(row, field)
 	if !cell.IsSelected() {
@@ -24,7 +32,7 @@ type rowFields[M any] struct {
 }
 
 func required[M, V any](fields *rowFields[M], field golem.ScalarColumn[M, V]) V {
-	value, err := bankingValue(fields.row, field)
+	value, err := selectedValue(fields.row, field)
 	if err != nil && fields.err == nil {
 		fields.err = err
 	}

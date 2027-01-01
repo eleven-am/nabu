@@ -245,16 +245,16 @@ func tabViewsOf(ctx context.Context, caller *Caller[Principal], rows []golem.Row
 func tabViewOf(ctx context.Context, caller *Caller[Principal], row golem.Row[Tab]) (TabView, error) {
 	var view TabView
 	var err error
-	if view.ID, err = bankingValue(row, Tabs.ID); err != nil {
+	if view.ID, err = selectedValue(row, Tabs.ID); err != nil {
 		return TabView{}, err
 	}
-	if view.Name, err = bankingValue(row, Tabs.Name); err != nil {
+	if view.Name, err = selectedValue(row, Tabs.Name); err != nil {
 		return TabView{}, err
 	}
-	if view.CreatedAt, err = bankingValue(row, Tabs.CreatedAt); err != nil {
+	if view.CreatedAt, err = selectedValue(row, Tabs.CreatedAt); err != nil {
 		return TabView{}, err
 	}
-	if view.UpdatedAt, err = bankingValue(row, Tabs.UpdatedAt); err != nil {
+	if view.UpdatedAt, err = selectedValue(row, Tabs.UpdatedAt); err != nil {
 		return TabView{}, err
 	}
 	note, err := nullableValue(row, Tabs.Note)

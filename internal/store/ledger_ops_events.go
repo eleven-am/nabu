@@ -147,7 +147,7 @@ func storedEventsOf(ctx context.Context, tx *SystemTx[Principal], userID golem.U
 				Events.Where(Events.UserID.Eq(userID)), Events.OrderBy(Events.ID.Asc()), Events.Take(ledgerPageSize), Events.Select(storedEventColumns...),
 			}, after...)...)
 		},
-		func(row golem.Row[Event]) (golem.UUID, error) { return bankingValue(row, Events.ID) },
+		func(row golem.Row[Event]) (golem.UUID, error) { return selectedValue(row, Events.ID) },
 		Events.ByID.Value,
 		func(page []golem.Row[Event]) error {
 			for _, row := range page {
@@ -456,7 +456,7 @@ func insertEvent(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID
 	if err != nil {
 		return golem.UUID{}, err
 	}
-	return bankingValue(created, Events.ID)
+	return selectedValue(created, Events.ID)
 }
 
 // updateEvent overwrites every derived column of the stored event with row.

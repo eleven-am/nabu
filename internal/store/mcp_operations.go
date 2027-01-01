@@ -136,7 +136,7 @@ func DefineOperations(operations *golem.Operations) {
 		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{
 			Title: "Get balance history", ReadOnlyHint: true, DestructiveHint: false,
 			IdempotentHint: true, OpenWorldHint: false,
-		}), golem.MCPReadComplexity(10000)),
+		}), golem.MCPReadComplexity(balanceHistoryMCPComplexity)),
 	)
 	golem.MCPDocument(operations, "internal/store/tools/list_accounts.graphql", "ListAccounts",
 		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{

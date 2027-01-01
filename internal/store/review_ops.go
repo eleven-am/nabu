@@ -344,7 +344,7 @@ func filedPayeeKeys(ctx context.Context, rules payeeRuleReader) (map[string]bool
 	}
 	filed := make(map[string]bool, len(rows))
 	for _, row := range rows {
-		payeeKey, err := bankingValue(row, PayeeRules.PayeeKey)
+		payeeKey, err := selectedValue(row, PayeeRules.PayeeKey)
 		if err != nil {
 			return nil, err
 		}

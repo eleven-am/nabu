@@ -68,7 +68,7 @@ func vanishedPendingLinesHoldingUserData(ctx context.Context, tx *SystemTx[Princ
 	}
 	gone := make([]golem.UUID, len(rows))
 	for i, row := range rows {
-		if gone[i], err = bankingValue(row, Records.ID); err != nil {
+		if gone[i], err = selectedValue(row, Records.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -96,7 +96,7 @@ func vanishedPendingLinesHoldingUserData(ctx context.Context, tx *SystemTx[Princ
 		}
 	}
 	for _, row := range members {
-		recordID, err := bankingValue(row, TabMembers.RecordID)
+		recordID, err := selectedValue(row, TabMembers.RecordID)
 		if err != nil {
 			return nil, err
 		}

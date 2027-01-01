@@ -1185,7 +1185,7 @@ func DefineGraphQL(graphql *golem.GraphQLSchema) {
 		golem.InvalidateRows[Account]("accounts", WatchOwnFeedAccounts, Accounts.Name, Accounts.IBAN, Accounts.BankSessionID, Accounts.Currency, Accounts.AccountType),
 		golem.InvalidateRows[BankSession]("sessions", WatchOwnFeedBankSessions, BankSessions.AspspName))
 	golem.Query(graphql, "visibleAccounts", VisibleAccounts, golem.MaxItems(visibleAccountLimit))
-	golem.Query(graphql, "accountBalanceHistory", ReadBalanceHistory, golem.MaxItems(balanceHistoryMaxRows))
+	golem.Query(graphql, balanceHistoryOperation, ReadBalanceHistory, golem.MaxItems(balanceHistoryMaxRows))
 	golem.PageQuery(graphql, "bankConnectionPage", BankConnectionPage,
 		golem.PageLimits(listPageDefaultTake, listPageMaxTake, listPageMaxCandidates),
 		golem.PageRevision(bankConnectionPageRevision))

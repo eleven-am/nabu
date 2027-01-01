@@ -59,7 +59,7 @@ func ensuredBuiltinIDs(ctx context.Context, tx *SystemTx[Principal], userID gole
 		if err != nil {
 			return nil, err
 		}
-		if ids[builtin.Key], err = bankingValue(created, Categories.ID); err != nil {
+		if ids[builtin.Key], err = selectedValue(created, Categories.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -75,11 +75,11 @@ func existingBuiltinIDs(ctx context.Context, tx *SystemTx[Principal], userID gol
 	}
 	ids := make(map[string]golem.UUID, len(rows))
 	for _, row := range rows {
-		key, err := bankingValue(row, Categories.BuiltinKey)
+		key, err := selectedValue(row, Categories.BuiltinKey)
 		if err != nil {
 			return nil, err
 		}
-		if ids[key], err = bankingValue(row, Categories.ID); err != nil {
+		if ids[key], err = selectedValue(row, Categories.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -95,7 +95,7 @@ func retiredBuiltinKeys(ctx context.Context, tx *SystemTx[Principal], userID gol
 	}
 	retired := make(map[string]bool, len(rows))
 	for _, row := range rows {
-		key, err := bankingValue(row, DeletedBuiltinCategories.BuiltinKey)
+		key, err := selectedValue(row, DeletedBuiltinCategories.BuiltinKey)
 		if err != nil {
 			return nil, err
 		}
@@ -146,11 +146,11 @@ func requireFreeCategoryName(ctx context.Context, tx *CallerTx[Principal], opera
 		return err
 	}
 	for _, row := range rows {
-		id, err := bankingValue(row, Categories.ID)
+		id, err := selectedValue(row, Categories.ID)
 		if err != nil {
 			return err
 		}
-		existing, err := bankingValue(row, Categories.Name)
+		existing, err := selectedValue(row, Categories.Name)
 		if err != nil {
 			return err
 		}
@@ -379,7 +379,7 @@ func payeeKeyCandidates(ctx context.Context, tx *CallerTx[Principal], name strin
 	}
 	candidates := make([]string, 0, len(rows)+1)
 	for _, row := range rows {
-		key, err := bankingValue(row, PayeeIdentities.PayeeKey)
+		key, err := selectedValue(row, PayeeIdentities.PayeeKey)
 		if err != nil {
 			return nil, err
 		}

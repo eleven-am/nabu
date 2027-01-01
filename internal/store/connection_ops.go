@@ -258,7 +258,7 @@ func PurgeExpiredConnections(ctx context.Context, system System[Principal], deps
 		}
 		states := make([]string, len(page))
 		for i, row := range page {
-			state, err := bankingValue(row, PendingConnections.State)
+			state, err := selectedValue(row, PendingConnections.State)
 			if err != nil {
 				return err
 			}
@@ -496,27 +496,19 @@ func claimPendingConnection(ctx context.Context, system System[Principal], now t
 }
 
 func pendingConnectionOf(row golem.Row[PendingConnection]) (pendingConnection, error) {
-	userID, err := bankingValue(row, PendingConnections.UserID)
+	userID, err := selectedValue(row, PendingConnections.UserID)
 	if err != nil {
 		return pendingConnection{}, err
 	}
-	name, err := bankingValue(row, PendingConnections.AspspName)
+	name, err := selectedValue(row, PendingConnections.AspspName)
 	if err != nil {
 		return pendingConnection{}, err
 	}
-	country, err := bankingValue(row, PendingConnections.AspspCountry)
+	country, err := selectedValue(row, PendingConnections.AspspCountry)
 	if err != nil {
 		return pendingConnection{}, err
 	}
 	return pendingConnection{userID: userID, bank: Bank{Name: name, Country: country}}, nil
-}
-
-func bankingValue[M, V any](row golem.Row[M], field golem.ScalarColumn[M, V]) (V, error) {
-	value, ok := golem.Value(row, field).Get()
-	if !ok {
-		return value, errors.New("row does not carry a selected field")
-	}
-	return value, nil
 }
 
 // newBankLink validates a bank session response and derives the account identity
@@ -592,7 +584,7 @@ func createBankSession(ctx context.Context, tx *SystemTx[Principal], link bankLi
 	if err != nil {
 		return golem.UUID{}, fmt.Errorf("create bank session row: %w", err)
 	}
-	return bankingValue(row, BankSessions.ID)
+	return selectedValue(row, BankSessions.ID)
 }
 
 // linkAccount stores one account of a new session. It reuses the row of an account
@@ -713,7 +705,7 @@ func replaceEmptySessions(ctx context.Context, tx *SystemTx[Principal], userID, 
 	}
 	ids := make([]golem.UUID, len(rows))
 	for i, row := range rows {
-		if ids[i], err = bankingValue(row, BankSessions.ID); err != nil {
+		if ids[i], err = selectedValue(row, BankSessions.ID); err != nil {
 			return err
 		}
 	}
