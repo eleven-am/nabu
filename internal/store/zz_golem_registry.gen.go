@@ -7270,6 +7270,21 @@ func golemGeneratedOperationTx[P any](inner *golemruntime.CallerTx[P, Actor]) *C
 	return result
 }
 
+// JoinMCPTransaction runs callback on the admitted MCP mutation transaction.
+// Ordinary callers return false and do not run callback.
+func (caller *Caller[P]) JoinMCPTransaction(ctx context.Context, callback func(context.Context, *CallerTx[P]) error) (bool, error) {
+	var inner *golemruntime.Caller[P, Actor]
+	if caller != nil {
+		inner = caller.runtime
+	}
+	if callback == nil {
+		return golemruntime.JoinCallerMCPTransaction(ctx, inner, nil)
+	}
+	return golemruntime.JoinCallerMCPTransaction(ctx, inner, func(ctx context.Context, tx *golemruntime.CallerTx[P, Actor]) error {
+		return callback(ctx, golemGeneratedOperationTx(tx))
+	})
+}
+
 func (app *App[P]) System() System[P] {
 	inner := app.runtime.System()
 	result := System[P]{runtime: inner}

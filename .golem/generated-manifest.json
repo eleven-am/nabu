@@ -350,7 +350,7 @@
     {
       "path": "internal/store/zz_golem_registry.gen.go",
       "kind": "registry_go",
-      "contentSha256": "c722c0dcaf3edbb27a60ebf2ceee7e447c665509a5727d04f2f2000e0854e9d8",
+      "contentSha256": "e3c7dd145771e7589b162386caa256d032297d0a0bf6113fc9628c5f666643f0",
       "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
       "generationDigest": "e13ee6491ffba9547666d4a83b28fdb5d8ff4aa6a0cc7e7094d7c1b1db0e4afd",
       "generatorVersion": "p1-v1",
