@@ -181,3 +181,16 @@ Your data stays on your server. nabu talks only to Enable Banking, to the option
 Logos are fetched by the server, never by your browser: bank logos from the logo addresses in Enable Banking's catalogue, and payee logos from Logo.dev when you add a Logo.dev key. nabu only downloads them over `https` from public addresses, never following a redirect to plain `http`. Logo downloads don't go through an `HTTP_PROXY` or `HTTPS_PROXY`, because the public-address check dials the host directly.
 
 Emails nabu sends use the Geist font, so recipients' mail clients load it from Google Fonts when the message is opened.
+
+### MCP write approval and receipts
+
+Nabu serves one tool catalog at `/mcp`. Read calls use the usual MCP protocol. Each write needs a write-scoped MCP credential and approval from the same Nabu user's signed-in browser.
+
+1. With the MCP credential, send `POST /mcp?action=prepare` with a JSON object containing `tool` and `arguments`. Nabu validates against the MCP catalog and returns `approval_url`, `receipt` and `write_key`.
+2. Open `approval_url` in the user's browser, review the arguments and approve the write within 15 minutes.
+3. Call the tool through MCP with the same arguments and `_meta["nabu/write-key"]` set to the returned key. Keep the key private. Changing the tool, arguments, or credential requires another approval.
+4. Use `GET /mcp?receipt=<receipt>` with the original MCP credential to check whether the write committed. Retrying an identical committed call returns its receipt without applying another write. The receipt is a record of the committed write and does not cache the tool's result body.
+
+`start_bank_connection` commits a queued request and returns its `request_id`. Call `bank_connection_status` with that ID and the write credential to get the authorization URL when it is ready. Omitting the ID looks up the caller's latest unexpired request if the initial response was lost. A provider outcome can remain unknown after a lost response. Nabu makes at most one provider attempt for each queued request.
+
+When upgrading from the classic MCP catalog, rediscover the tools and start with fresh cursors. The transaction feed uses Golem's page envelope and a maximum page size of 100. Bank lines are available through `list_transaction_bank_lines`. Tab membership writes return an `applied` flag. Use `list_tabs` for current summaries.

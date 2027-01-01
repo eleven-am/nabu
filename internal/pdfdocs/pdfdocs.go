@@ -29,10 +29,7 @@ func nothingToPrint(operation, message string) error {
 }
 
 // File is a rendered PDF and the file name it should be downloaded as.
-type File struct {
-	Name    string
-	Content []byte
-}
+type File = store.PDFFile
 
 // Receipt renders the receipt of the transaction eventID as the caller sees it: a
 // payment, refund, income or transfer between the caller's own accounts. It fails

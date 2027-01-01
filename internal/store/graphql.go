@@ -996,6 +996,7 @@ func DefineGraphQL(graphql *golem.GraphQLSchema) {
 	golem.Output[CategorySpending](graphql, "CategorySpending", golem.ObjectFieldMaxItems("Categories", maxFlowGroups))
 	golem.Output[InviteCodeFormatView](graphql, "InviteCodeFormat")
 	golem.Output[ShownDirection](graphql, "ShownDirection")
+	golem.Output[EventRecurringLink](graphql, "EventRecurringLink")
 	golem.Output[TabTotal](graphql, "TabTotal")
 	golem.Output[TabView](graphql, "TabView", golem.ObjectFieldMaxItems("Totals", maxSummaryCurrencies))
 
@@ -1356,6 +1357,8 @@ func (Event) DefineGraphQL(graphql *golem.GraphQLModel[Event]) {
 		golem.Requires(Events.UserID, Events.PayeeKey, Events.FaceRecordID))
 	golem.BatchedComputedField(graphql, "recurringOffer", golem.GraphQLOutput[RecurringOffer]().NonNull(), Events.ID, LoadEventRecurringOffers, 100,
 		golem.Requires(Events.UserID, Events.Kind, Events.Status, Events.PayeeKey, Events.Currency, Events.Date, Events.Amount))
+	golem.BatchedComputedField(graphql, "recurring", golem.GraphQLOutput[*EventRecurringLink](), Events.ID, LoadEventRecurringLinks, 100,
+		golem.Requires(Events.ID, Events.UserID))
 	golem.ComputedField(graphql, "shownDirection", golem.GraphQLOutput[*ShownDirection](), Event{}.ShownDirection,
 		golem.Requires(Events.Kind, Events.Direction, Events.AccountID, Events.CounterAccountID))
 	golem.BatchedComputedField(graphql, "accountName", golem.GraphQLString().NonNull(), Events.ID, LoadEventAccountNames, 100,

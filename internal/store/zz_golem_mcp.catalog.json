@@ -2,6 +2,189 @@
   "formatVersion": 2,
   "tools": [
     {
+      "title": "Add transactions to tab",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "add_to_tab",
+      "description": "Add caller-owned transactions to a tab. Existing memberships are kept.",
+      "operation": "mutation",
+      "operationDigest": "sha256:9b5c3b2e7d9f036dc504be248a12d0cfd20697c04066bf8f4bcec09d966f84b8",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "event_ids": {
+            "description": "Transaction identifiers from list_transactions. At most 500.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tab_id": {
+            "description": "Tab identifier from list_tabs.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_ids",
+          "tab_id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "description": "AddToTab puts the events args.EventIDs into the tab args.TabID by adding all of their\nrecords, skipping records already in the tab, and returns true. At most 500 events can be\nchanged at once (TOO_MANY_EVENTS) and every event must be the caller's (EVENT_NOT_FOUND).\nThe tab must be the caller's. It needs a read_write credential. Rows written: tab members,\nin one transaction under a per-tab lock with conflict retries.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applied"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "Assign category",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "assign_category",
+      "description": "Assign a category to a caller-owned transaction or paid payee.",
+      "operation": "mutation",
+      "operationDigest": "sha256:6e3f457234e58d20e7fbefc6a3eea11b726207c35c8d0a3b403f00d457aca278",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CategoryID selects the category. A payee assignment requires it."
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "EventID identifies the transaction."
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Payee identifies the paid payee by name or key."
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "appliedAssigned": {
+            "description": "MCPAssignCategory applies the category and its immediate ledger projection.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "appliedAssigned"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "Check bank connection request",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "bank_connection_status",
+      "description": "Check a bank authorization request and retrieve its address when ready.",
+      "operation": "query",
+      "operationDigest": "sha256:2e28a1d50e69c45b1a8bd84a05d28ec6a95af119df91a9f34d53a206cab7f2f7",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "RequestID identifies a request. Omit it to recover the newest request."
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "description": "MCPBankConnectionStatus reads the authorization result of a caller-owned request.\n\nMCPBankStatus reports the provider attempt, including its URL once available.",
+        "properties": {
+          "authorization_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AuthorizationURL can be opened by the user when state is ready."
+          },
+          "request_id": {
+            "description": "RequestID identifies the matching request.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "description": "State is queued, unknown, refused or ready.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url",
+          "request_id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "writableFields": [],
+      "flatRoot": "bankAuthorization"
+    },
+    {
       "title": "Create category",
       "annotations": {
         "readOnlyHint": false,
@@ -464,6 +647,47 @@
       "writableFields": []
     },
     {
+      "title": "Delete category",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "name": "delete_category",
+      "description": "Delete a spending category and queue its ledger regroup.",
+      "operation": "mutation",
+      "operationDigest": "sha256:a4a2cc7bf51b0414dceb496e2b9a2ce873481c8b5c345cce4dc36d44d62bbbd3",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Category identifier from list_categories.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "description": "DeleteCategory removes the category args.ID of the calling user, then queues and runs\na ledger regroup so events lose the category. Deleting a built-in category records it\nas retired so EnsureBuiltinCategories never brings it back. It returns true on\nsuccess, even when the regroup after the commit fails; that failure is only logged. It\nneeds a read_write credential.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
       "title": "Dismiss recurring charge",
       "annotations": {
         "readOnlyHint": false,
@@ -842,6 +1066,192 @@
       },
       "writableFields": [],
       "readComplexity": 10000
+    },
+    {
+      "title": "Get transaction receipt",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "get_receipt",
+      "description": "Render a caller-owned transaction receipt as an embedded PDF.",
+      "operation": "query",
+      "operationDigest": "sha256:7f455b0af71a1ea3e61282edcb8e37dc4b8ca14c9786e97b46ecd84579546c67",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "description": "EventID is the transaction from list_transactions.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "description": "MCPReceipt renders a PDF receipt for a caller-visible transaction.\n\nMCPDocument describes a rendered PDF and its embedded content.",
+        "properties": {
+          "filename": {
+            "description": "Filename is the suggested download name.",
+            "type": "string"
+          },
+          "mime_type": {
+            "description": "MIMEType is the media type of the file.",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "SizeBytes is the decoded file length.",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "mime_type",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "writableFields": [],
+      "flatRoot": "transactionPDF",
+      "embeddedResourceMimeType": "application/pdf"
+    },
+    {
+      "title": "Get account statement",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "get_statement",
+      "description": "Render a statement for one or all caller-owned accounts as an embedded PDF.",
+      "operation": "query",
+      "operationDigest": "sha256:ad21dfd1b4791f6049f5b2923cc0f836c37f35dd4f3532d0ec2c4f074f343716",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AccountID restricts the statement to one account when supplied."
+          },
+          "from": {
+            "description": "From is the first day of the statement.",
+            "format": "date",
+            "type": "string"
+          },
+          "to": {
+            "description": "To is the last day of the statement.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "description": "MCPStatement renders a PDF statement for one or all caller-visible accounts.\n\nMCPDocument describes a rendered PDF and its embedded content.",
+        "properties": {
+          "filename": {
+            "description": "Filename is the suggested download name.",
+            "type": "string"
+          },
+          "mime_type": {
+            "description": "MIMEType is the media type of the file.",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "SizeBytes is the decoded file length.",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "mime_type",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "writableFields": [],
+      "flatRoot": "statementPDF",
+      "embeddedResourceMimeType": "application/pdf"
+    },
+    {
+      "title": "Get tab PDF",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "get_tab_pdf",
+      "description": "Render a caller-owned tab and its transactions as an embedded PDF.",
+      "operation": "query",
+      "operationDigest": "sha256:71072c18f612a92c2474c83d00c98b588e2428e534a3e6723e472e173b58ffd6",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "tab_id": {
+            "description": "TabID is the tab from list_tabs.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tab_id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "description": "MCPTabPDF renders the caller's tab as a PDF.\n\nMCPDocument describes a rendered PDF and its embedded content.",
+        "properties": {
+          "filename": {
+            "description": "Filename is the suggested download name.",
+            "type": "string"
+          },
+          "mime_type": {
+            "description": "MIMEType is the media type of the file.",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "SizeBytes is the decoded file length.",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "mime_type",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "writableFields": [],
+      "flatRoot": "tabPDF",
+      "embeddedResourceMimeType": "application/pdf"
     },
     {
       "title": "Link payees",
@@ -2094,7 +2504,7 @@
       "name": "list_transactions",
       "description": "List the caller's transactions over an inclusive date range, newest first. Use list_transaction_bank_lines to page through an event's bank lines.",
       "operation": "query",
-      "operationDigest": "sha256:68e26a21cc4d6a507b675f379d05209f974abdee57df6589ec4fa50b27dd80c7",
+      "operationDigest": "sha256:f62ceb799356814e35d1fa3cfcba5e520a7c257ff39afa67da4193a2a610ef76",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2657,6 +3067,33 @@
                       ],
                       "description": "Kind is whether the event is a purchase, income, refund or move."
                     },
+                    "logo": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "MerchantLogoRef points at a stored merchant logo: the URL serving it and the\nmerchant's website domain.",
+                          "properties": {
+                            "url": {
+                              "description": "URL is the address that serves the logo image.",
+                              "type": "string"
+                            },
+                            "website": {
+                              "description": "Website is the merchant website domain associated with the logo.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "website"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "LoadEventLogos is the batch loader for an event's merchant logo: for each event ID it\nreturns a reference to the logo image of the event's payee, or nil when there is none.\nEvery requested ID has an entry. It reads as the System and returns ErrSystemNotBound\nwhen none is bound. The args are unused."
+                    },
                     "move_kind": {
                       "anyOf": [
                         {
@@ -2717,6 +3154,58 @@
                     "payee_name": {
                       "description": "LoadEventPayeeNames is the batch loader for an event's payee name: for each event ID it\nreturns the identified payee name, or the bank's own name when the payee has not been\nidentified. Every requested ID has an entry. It reads as the System and returns\nErrSystemNotBound when none is bound. The args are unused.",
                       "type": "string"
+                    },
+                    "recurring": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "EventRecurringLink identifies the recurring charge that owns a transaction.",
+                          "properties": {
+                            "frequency": {
+                              "description": "Frequency is the tracked recurrence.\n\nRecurringFrequency is how often a recurring payment is taken.",
+                              "enum": [
+                                "monthly",
+                                "quarterly",
+                                "yearly"
+                              ],
+                              "oneOf": [
+                                {
+                                  "const": "monthly",
+                                  "description": "RecurringMonthly is a payment taken every month."
+                                },
+                                {
+                                  "const": "quarterly",
+                                  "description": "RecurringQuarterly is a payment taken every three months."
+                                },
+                                {
+                                  "const": "yearly",
+                                  "description": "RecurringYearly is a payment taken once a year."
+                                }
+                              ],
+                              "type": "string"
+                            },
+                            "id": {
+                              "description": "ID is the recurring series identifier.",
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "name": {
+                              "description": "Name is the series display name.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "frequency",
+                            "id",
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "LoadEventRecurringLinks batches the series lookup for already authorised event IDs."
                     }
                   },
                   "required": [
@@ -2740,9 +3229,11 @@
                     "doubt",
                     "event_id",
                     "kind",
+                    "logo",
                     "move_kind",
                     "payee_key",
-                    "payee_name"
+                    "payee_name",
+                    "recurring"
                   ],
                   "type": "object"
                 },
@@ -3538,6 +4029,356 @@
       "writableFields": []
     },
     {
+      "title": "Remove transactions from tab",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "remove_from_tab",
+      "description": "Remove memberships from a tab while keeping the transactions.",
+      "operation": "mutation",
+      "operationDigest": "sha256:a83db9cf1ad6fca9aab3113c565a243605e43e52aa8835bfe3d7a59dd536808a",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "event_ids": {
+            "description": "Transaction identifiers from list_transactions. At most 500.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tab_id": {
+            "description": "Tab identifier from list_tabs.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_ids",
+          "tab_id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "description": "RemoveFromTab takes the events args.EventIDs out of the tab args.TabID by removing all of\ntheir records, and returns true. Limits, ownership and errors are as for AddToTab. It needs\na read_write credential. Rows written: tab members are deleted.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applied"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "Request bank synchronisation",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "name": "request_sync",
+      "description": "Queue a synchronisation and return the recorded run.",
+      "operation": "mutation",
+      "operationDigest": "sha256:29a61df14217a24b036b911f0ddc880b76adf964edb9a3780a0a257f4fb729f5",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional connection identifier from list_bank_connections."
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "run": {
+            "additionalProperties": false,
+            "description": "RequestSync asks for a sync of the caller's own bank connections: all of them, or the one named\nby args.BankSessionID. It needs a read_write credential and fails with the not-granted error\notherwise.\n\nInside one retried transaction it decides admission (decideSyncAdmission) and refuses with one\nof refuseNoCredentials, refuseNoActiveSession, refuseSyncCooldown or refuseDailyLimit. A single-\nbank request joins an all-banks run that is already queued. Otherwise it enqueues a deduplicated\nsync job and creates the queued SyncRun row for it, or returns the existing run of that job.\nWhen the caller's headers are captured they are stored on the queued run so the fetch is\nattended. It returns the run; the sync itself happens later in RunSync.\n\nSyncRun is one attempt to fetch a user's accounts, balances and transactions from their banks. It is created queued, picked up by a background worker, and finished with counts and, on failure, an error code. Runs are kept as the user's sync history until PurgeOldSyncRuns removes old ones.",
+            "properties": {
+              "accounts_failed": {
+                "anyOf": [
+                  {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "AccountsFailed is how many accounts could not be read."
+              },
+              "accounts_synced": {
+                "anyOf": [
+                  {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "AccountsSynced is how many accounts were read successfully."
+              },
+              "entries_skipped": {
+                "anyOf": [
+                  {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "EntriesSkipped is how many bank lines or balances were ignored because they could not be read."
+              },
+              "error_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ErrorCode is a short machine-readable reason the run failed or fell short; null when nothing went wrong."
+              },
+              "finished_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "FinishedAt is when the run ended; null until it does."
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ID identifies this sync run."
+              },
+              "requested_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "RequestedAt is when the run was queued."
+              },
+              "started_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "StartedAt is when a worker began the run; null while queued."
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "description": "SyncStatus is the progress of a SyncRun.",
+                    "enum": [
+                      "failed",
+                      "partial",
+                      "queued",
+                      "running",
+                      "succeeded"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "failed",
+                        "description": "SyncFailed is a run that ended in an error, such as a refused bank access, before finishing its work."
+                      },
+                      {
+                        "const": "partial",
+                        "description": "SyncPartial is a run that did some of its work but stopped short, for example at a bank's daily limit, or skipped lines it could not read."
+                      },
+                      {
+                        "const": "queued",
+                        "description": "SyncQueued is a run waiting for a worker."
+                      },
+                      {
+                        "const": "running",
+                        "description": "SyncRunning is a run a worker has picked up."
+                      },
+                      {
+                        "const": "succeeded",
+                        "description": "SyncSucceeded is a run that read every account without failures."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Status is the run's progress."
+              },
+              "transactions_ingested": {
+                "anyOf": [
+                  {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "TransactionsIngested is how many bank lines were stored or updated."
+              },
+              "trigger": {
+                "anyOf": [
+                  {
+                    "description": "SyncTrigger says what started a SyncRun.",
+                    "enum": [
+                      "connection",
+                      "manual",
+                      "scheduled"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "connection",
+                        "description": "TriggerConnection is the first sync after a bank was connected."
+                      },
+                      {
+                        "const": "manual",
+                        "description": "TriggerManual is a sync the user asked for."
+                      },
+                      {
+                        "const": "scheduled",
+                        "description": "TriggerScheduled is a sync started by the recurring schedule while the user is away."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Trigger is what started the run."
+              }
+            },
+            "required": [
+              "accounts_failed",
+              "accounts_synced",
+              "entries_skipped",
+              "error_code",
+              "finished_at",
+              "id",
+              "requested_at",
+              "started_at",
+              "status",
+              "transactions_ingested",
+              "trigger"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "Reset category",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "reset_category",
+      "description": "Restore automatic categorisation for a caller-owned transaction or payee.",
+      "operation": "mutation",
+      "operationDigest": "sha256:edb96dd684e2c2440204bcfe8c0f3c2308dc947a3335e7a75799a4b2409d4ec0",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "EventID identifies the transaction."
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Payee identifies the paid payee by name or key."
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "appliedReset": {
+            "description": "MCPResetCategory clears a category choice and schedules a ledger regroup.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "appliedReset"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
       "title": "Restore recurring charge",
       "annotations": {
         "readOnlyHint": false,
@@ -3921,6 +4762,52 @@
         },
         "required": [
           "invite"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "Start bank connection",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "name": "start_bank_connection",
+      "description": "Queue a bank authorization. Use bank_connection_status with the returned request ID to retrieve the address.",
+      "operation": "mutation",
+      "operationDigest": "sha256:353533c67660a480c3bea50b9c5ebd21931c2a49c658950e2bd3a19142642701",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspsp_name": {
+            "description": "AspspName is the bank name from list_banks.",
+            "type": "string"
+          },
+          "country": {
+            "description": "Country is the bank's two-letter country code.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aspsp_name",
+          "country"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "description": "MCPStartBankConnection queues the provider call under the approved MCP write.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
         ],
         "type": "object"
       },

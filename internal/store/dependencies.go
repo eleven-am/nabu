@@ -123,6 +123,7 @@ type Dependencies struct {
 	PayeeIdentifyJob queue.Type[PayeeIdentifyPayload]
 	InviteEmailJob   queue.Type[InviteEmailPayload]
 	RegroupJob       queue.Type[RegroupPayload]
+	MCPBankJob       queue.Type[MCPBankPayload]
 	Notifications    bool
 	Now              func() time.Time
 	Zone             *time.Location

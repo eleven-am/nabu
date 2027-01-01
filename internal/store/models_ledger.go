@@ -372,5 +372,6 @@ func (Event) DefinePolicy(rules *golem.Rules[Event], actor Actor) {
 	rules.CanRead(own)
 	if writable(actor) {
 		golem.Within(rules, AssignCategory).CanUpdateFields(own, Events.CategoryID, Events.CategoryReason)
+		golem.Within(rules, MCPAssignCategory).CanUpdateFields(own, Events.CategoryID, Events.CategoryReason)
 	}
 }

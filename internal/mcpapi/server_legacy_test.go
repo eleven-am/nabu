@@ -1,38 +1,12 @@
-// Package mcpapi serves nabu's Model Context Protocol endpoint: a set of tools
-// through which an MCP client reads and manages the finances of the signed-in user.
-//
-// NewHandler returns the streamable-HTTP handler. It is stateless: every request
-// builds a fresh tool server for the principal supplied by the verifier. Built-in
-// mode accepts OAuth tokens and API keys. Proxy mode uses the gateway assertion,
-// and OIDC mode uses the identity provider's access token. Requests without a
-// usable principal are refused. Each tool calls the store as that principal.
-//
-// Tools are grouped by file: accounts and bank connections, transactions,
-// categories, recurring charges, payees, insights, bank sync, invites, documents
-// and tabs. A tool not marked write is annotated read-only for the client. The
-// package does not check scope itself: the store refuses a write by a credential
-// of read scope, and the package only turns that refusal into a clear message.
-//
-// Failures reach the client as plain messages: validation, not-found, conflict and
-// limit errors keep their meaning with field names rewritten to the tool's
-// snake_case input names, and anything unexpected is logged and reported only as
-// an internal error.
 package mcpapi
 
 import (
 	"context"
 	"log/slog"
-	"net/http"
 
-	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/store"
-)
-
-const (
-	serverName = "nabu"
 )
 
 // toolSpec names an MCP tool, describes it to the client, and states whether it
@@ -50,22 +24,6 @@ type server struct {
 	principal store.Principal
 	log       *slog.Logger
 	tools     *mcp.Server
-}
-
-// NewHandler returns the http.Handler of the MCP endpoint. It is stateless and
-// builds a tool server per request for the principal carried by the request's
-// verified token (see the package comment for what that is in each mode); a request
-// without a usable principal gets no server and is
-// refused. It does not verify the token itself: the bearer-token middleware in
-// front of it must have done so.
-func NewHandler(app *store.App[store.Principal], log *slog.Logger) http.Handler {
-	return mcp.NewStreamableHTTPHandler(func(request *http.Request) *mcp.Server {
-		principal, ok := principalOf(request)
-		if !ok {
-			return nil
-		}
-		return NewServer(app, principal, log)
-	}, &mcp.StreamableHTTPOptions{Stateless: true})
 }
 
 // NewServer builds the MCP server for one principal with every nabu tool
@@ -88,12 +46,6 @@ func NewServer(app *store.App[store.Principal], principal store.Principal, log *
 	s.addDocumentTools()
 	s.addTabTools()
 	return s.tools
-}
-
-// principalOf extracts the store principal from the verified token attached to the
-// request context; ok is false when the token carries none.
-func principalOf(request *http.Request) (store.Principal, bool) {
-	return httpapi.PrincipalOfToken(auth.TokenInfoFromContext(request.Context()))
 }
 
 // operation is the body of a tool: it receives the principal-bound caller and the

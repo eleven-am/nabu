@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "78bfdc8a01f54049ddde79388b0d5ffdb5d39d973b6e2546a79ced0d34353bdf",
+  "contract": "29852e7989ca689e8b5388d8e7445334774da1087318d3d761bdaa0fcbf0b40f",
   "models": {
     /**
      * Account is one bank account of a user. It outlives the BankSession that exposed it: reconnecting the bank moves the same account onto the new session, found again by AccountKey, so its records and balances stay attached.
@@ -223,6 +223,7 @@ export const golemClientManifest = {
         "logo": [],
         "payeeMerge": [],
         "payeeName": [],
+        "recurring": [],
         "recurringOffer": [],
         "shownDirection": []
       },
@@ -240,6 +241,11 @@ export const golemClientManifest = {
         "payeeMerge": {
           "kind": "object",
           "name": "PayeeMerge",
+          "nullable": true
+        },
+        "recurring": {
+          "kind": "object",
+          "name": "EventRecurringLink",
           "nullable": true
         },
         "recurringOffer": {
@@ -293,6 +299,26 @@ export const golemClientManifest = {
       "computed": {}
     },
     "LogoSettings": {
+      "primaryKey": [
+        "id"
+      ],
+      "cursorSelector": "ID",
+      "uniqueInput": null,
+      "events": null,
+      "relations": {},
+      "computed": {}
+    },
+    "MCPApproval": {
+      "primaryKey": [
+        "id"
+      ],
+      "cursorSelector": "ID",
+      "uniqueInput": null,
+      "events": null,
+      "relations": {},
+      "computed": {}
+    },
+    "MCPBankRequest": {
       "primaryKey": [
         "id"
       ],
@@ -3139,6 +3165,26 @@ export const golemClientManifest = {
           "kind": "scalar",
           "name": "String",
           "nullable": true
+        }
+      }
+    },
+    "EventRecurringLink": {
+      "kind": "object",
+      "fields": {
+        "frequency": {
+          "kind": "enum",
+          "name": "RecurringFrequency",
+          "nullable": false
+        },
+        "id": {
+          "kind": "scalar",
+          "name": "UUID",
+          "nullable": false
+        },
+        "name": {
+          "kind": "scalar",
+          "name": "String",
+          "nullable": false
         }
       }
     },

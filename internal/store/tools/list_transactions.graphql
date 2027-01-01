@@ -51,6 +51,8 @@ query ListTransactions(
       counter_currency: counterCurrency
       payee_key: payeeKey
       payee_name: payeeName
+      logo { url website }
+      recurring { id name frequency }
       category_id: categoryID
       category { name }
       category_reason: categoryReason

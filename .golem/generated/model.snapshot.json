@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "model_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "79d6188a3ab6e8d4260bbb16a5484ddfffbf5212f2fa2dc1a03d378d6ebe1272",
-  "contractFingerprint": "78bfdc8a01f54049ddde79388b0d5ffdb5d39d973b6e2546a79ced0d34353bdf",
-  "generationDigest": "ed438c62733a3ea39e01a21797fdf9687c9ba300ca4ea091f9b2e37977c865f1",
+  "modelFingerprint": "ef87b9f9622313ecb2d25151fbc0d78d3787569443756be37b189dca94a38df9",
+  "contractFingerprint": "29852e7989ca689e8b5388d8e7445334774da1087318d3d761bdaa0fcbf0b40f",
+  "generationDigest": "ff733f46ee3f1099a936533cad0797f9293fab5d1dd41b846769f749c65e3f10",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -1321,6 +1321,284 @@
             "fieldId": "2e0fb952476a8b78a6d25e38cdba2f27",
             "kind": "key",
             "keyId": "b76d3fa1a2e7c4f5e7e87e5d06ee8e70"
+          }
+        ]
+      },
+      {
+        "id": "0872ebbf882be4d167debda925af33cf",
+        "canonicalIdentity": "nabu.MCPApproval",
+        "go": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "MCPApproval"
+        },
+        "logicalName": "MCPApproval",
+        "table": {
+          "physicalName": "mcp_approvals"
+        },
+        "fields": [
+          {
+            "id": "26b61eed13451b2509b8afcb9c6eda2b",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000ExpiresAt",
+            "goName": "ExpiresAt",
+            "logicalName": "ExpiresAt",
+            "declarationOrder": 7,
+            "kind": "scalar",
+            "scalar": {
+              "column": "expires_at",
+              "type": {
+                "kind": "dateTime",
+                "precision": 6
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "3c651a1b7e675bb79505ed53c9c2f250",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000UserID",
+            "goName": "UserID",
+            "logicalName": "UserID",
+            "declarationOrder": 1,
+            "kind": "scalar",
+            "scalar": {
+              "column": "user_id",
+              "type": {
+                "kind": "uuid"
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "3f63755f00906d19ac941de888e3081c",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Binding",
+            "goName": "Binding",
+            "logicalName": "Binding",
+            "declarationOrder": 3,
+            "kind": "scalar",
+            "scalar": {
+              "column": "binding",
+              "type": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "4203c420223b3609b2b5bf573eb510ef",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000ID",
+            "goName": "ID",
+            "logicalName": "ID",
+            "declarationOrder": 0,
+            "kind": "scalar",
+            "scalar": {
+              "column": "id",
+              "type": {
+                "kind": "uuid"
+              },
+              "nullable": false,
+              "default": {
+                "kind": "uuid",
+                "producer": "application"
+              },
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "615253f7ff962b7332892e2722ad8a73",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000KeyHash",
+            "goName": "KeyHash",
+            "logicalName": "KeyHash",
+            "declarationOrder": 2,
+            "kind": "scalar",
+            "scalar": {
+              "column": "key_hash",
+              "type": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "76e1de7bae331abbf65aef33a49b789d",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000User",
+            "goName": "User",
+            "logicalName": "User",
+            "declarationOrder": 10,
+            "kind": "relation",
+            "relation": {
+              "relationId": "1cfd917590e83816fca4995e0fe7ad08",
+              "role": "source",
+              "kind": "belongsTo"
+            }
+          },
+          {
+            "id": "77e8e818b928a51e0427427ed847e43b",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Approved",
+            "goName": "Approved",
+            "logicalName": "Approved",
+            "declarationOrder": 8,
+            "kind": "scalar",
+            "scalar": {
+              "column": "approved",
+              "type": {
+                "kind": "bool"
+              },
+              "nullable": false,
+              "default": {
+                "kind": "literal",
+                "producer": "database",
+                "literal": {
+                  "kind": "bool",
+                  "canonical": "false"
+                }
+              },
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "807126ce41d254c5712208f4508dfbfd",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Committed",
+            "goName": "Committed",
+            "logicalName": "Committed",
+            "declarationOrder": 9,
+            "kind": "scalar",
+            "scalar": {
+              "column": "committed",
+              "type": {
+                "kind": "bool"
+              },
+              "nullable": false,
+              "default": {
+                "kind": "literal",
+                "producer": "database",
+                "literal": {
+                  "kind": "bool",
+                  "canonical": "false"
+                }
+              },
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "97393184c2952649279402825fd82e30",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000SealedArguments",
+            "goName": "SealedArguments",
+            "logicalName": "SealedArguments",
+            "declarationOrder": 6,
+            "kind": "scalar",
+            "scalar": {
+              "column": "sealed_arguments",
+              "type": {
+                "kind": "bytes"
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "ce12f4d3391009fad944759aed7db402",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Tool",
+            "goName": "Tool",
+            "logicalName": "Tool",
+            "declarationOrder": 5,
+            "kind": "scalar",
+            "scalar": {
+              "column": "tool",
+              "type": {
+                "kind": "string",
+                "maxLength": 128
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "d20b47fda15794c5fa7d9af61508c16f",
+            "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Credential",
+            "goName": "Credential",
+            "logicalName": "Credential",
+            "declarationOrder": 4,
+            "kind": "scalar",
+            "scalar": {
+              "column": "credential",
+              "type": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          }
+        ],
+        "primaryKey": {
+          "id": "96a134418ac01d21457e4ac3ef342ad8",
+          "kind": "primary",
+          "logicalName": "primary",
+          "physicalName": "pk_mcp_approvals",
+          "fields": [
+            "4203c420223b3609b2b5bf573eb510ef"
+          ]
+        },
+        "uniques": [
+          {
+            "id": "d35a9f6696c23ee2487b92c8a23f9932",
+            "kind": "unique",
+            "logicalName": "KeyHash",
+            "physicalName": "uq_mcp_approvals_key",
+            "fields": [
+              "615253f7ff962b7332892e2722ad8a73"
+            ]
+          }
+        ],
+        "indexes": [
+          {
+            "id": "73a87aa57190659943c3460928095a17",
+            "modelId": "0872ebbf882be4d167debda925af33cf",
+            "physicalName": "idx_mcp_approvals_user_id",
+            "unique": false,
+            "method": "btree",
+            "keys": [
+              {
+                "column": "3c651a1b7e675bb79505ed53c9c2f250",
+                "direction": "asc",
+                "nulls": "default"
+              }
+            ],
+            "include": [],
+            "provider": "portable"
+          }
+        ],
+        "checks": [],
+        "equalityIndexes": [
+          {
+            "fieldId": "3c651a1b7e675bb79505ed53c9c2f250",
+            "kind": "index",
+            "indexId": "73a87aa57190659943c3460928095a17"
+          },
+          {
+            "fieldId": "4203c420223b3609b2b5bf573eb510ef",
+            "kind": "key",
+            "keyId": "96a134418ac01d21457e4ac3ef342ad8"
+          },
+          {
+            "fieldId": "615253f7ff962b7332892e2722ad8a73",
+            "kind": "key",
+            "keyId": "d35a9f6696c23ee2487b92c8a23f9932"
           }
         ]
       },
@@ -7351,6 +7629,201 @@
         ]
       },
       {
+        "id": "ab24f823f31562bebc7240cdc62efcb7",
+        "canonicalIdentity": "nabu.MCPBankRequest",
+        "go": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "MCPBankRequest"
+        },
+        "logicalName": "MCPBankRequest",
+        "table": {
+          "physicalName": "mcp_bank_requests"
+        },
+        "fields": [
+          {
+            "id": "0b9634369108f05e8a131a504e35b9f6",
+            "canonicalIdentity": "ab24f823f31562bebc7240cdc62efcb7\u0000Country",
+            "goName": "Country",
+            "logicalName": "Country",
+            "declarationOrder": 3,
+            "kind": "scalar",
+            "scalar": {
+              "column": "country",
+              "type": {
+                "kind": "string",
+                "maxLength": 2
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "15f45f3bab556e2a7562fe6eb381a2e5",
+            "canonicalIdentity": "ab24f823f31562bebc7240cdc62efcb7\u0000ExpiresAt",
+            "goName": "ExpiresAt",
+            "logicalName": "ExpiresAt",
+            "declarationOrder": 6,
+            "kind": "scalar",
+            "scalar": {
+              "column": "expires_at",
+              "type": {
+                "kind": "dateTime",
+                "precision": 6
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "25f1d34c66505edbcc519ccffceff53c",
+            "canonicalIdentity": "ab24f823f31562bebc7240cdc62efcb7\u0000Bank",
+            "goName": "Bank",
+            "logicalName": "Bank",
+            "declarationOrder": 2,
+            "kind": "scalar",
+            "scalar": {
+              "column": "bank",
+              "type": {
+                "kind": "string",
+                "maxLength": 200
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "39a85d18934687e145cd2b5152c6d773",
+            "canonicalIdentity": "ab24f823f31562bebc7240cdc62efcb7\u0000ID",
+            "goName": "ID",
+            "logicalName": "ID",
+            "declarationOrder": 0,
+            "kind": "scalar",
+            "scalar": {
+              "column": "id",
+              "type": {
+                "kind": "uuid"
+              },
+              "nullable": false,
+              "default": {
+                "kind": "uuid",
+                "producer": "application"
+              },
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "478f0bf966277161fad0f96776b97ca8",
+            "canonicalIdentity": "ab24f823f31562bebc7240cdc62efcb7\u0000UserID",
+            "goName": "UserID",
+            "logicalName": "UserID",
+            "declarationOrder": 1,
+            "kind": "scalar",
+            "scalar": {
+              "column": "user_id",
+              "type": {
+                "kind": "uuid"
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "6e34d97813f13f7a1c7013c8144b3d96",
+            "canonicalIdentity": "ab24f823f31562bebc7240cdc62efcb7\u0000User",
+            "goName": "User",
+            "logicalName": "User",
+            "declarationOrder": 7,
+            "kind": "relation",
+            "relation": {
+              "relationId": "44df76e8e31956e47fc93cd7e137ca08",
+              "role": "source",
+              "kind": "belongsTo"
+            }
+          },
+          {
+            "id": "b11f85e42da81b66f97615892be2835b",
+            "canonicalIdentity": "ab24f823f31562bebc7240cdc62efcb7\u0000SealedURL",
+            "goName": "SealedURL",
+            "logicalName": "SealedURL",
+            "declarationOrder": 5,
+            "kind": "scalar",
+            "scalar": {
+              "column": "sealed_url",
+              "type": {
+                "kind": "bytes"
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "b986a955c597c71afd42adf6b2f3daa4",
+            "canonicalIdentity": "ab24f823f31562bebc7240cdc62efcb7\u0000State",
+            "goName": "State",
+            "logicalName": "State",
+            "declarationOrder": 4,
+            "kind": "scalar",
+            "scalar": {
+              "column": "state",
+              "type": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          }
+        ],
+        "primaryKey": {
+          "id": "970cc85405e14c4c27910a8f852195cf",
+          "kind": "primary",
+          "logicalName": "primary",
+          "physicalName": "pk_mcp_bank_requests",
+          "fields": [
+            "39a85d18934687e145cd2b5152c6d773"
+          ]
+        },
+        "uniques": [],
+        "indexes": [
+          {
+            "id": "4b10ab7060a91dab683498d8b00f5313",
+            "modelId": "ab24f823f31562bebc7240cdc62efcb7",
+            "physicalName": "idx_mcp_bank_requests_user_id",
+            "unique": false,
+            "method": "btree",
+            "keys": [
+              {
+                "column": "478f0bf966277161fad0f96776b97ca8",
+                "direction": "asc",
+                "nulls": "default"
+              }
+            ],
+            "include": [],
+            "provider": "portable"
+          }
+        ],
+        "checks": [],
+        "equalityIndexes": [
+          {
+            "fieldId": "39a85d18934687e145cd2b5152c6d773",
+            "kind": "key",
+            "keyId": "970cc85405e14c4c27910a8f852195cf"
+          },
+          {
+            "fieldId": "478f0bf966277161fad0f96776b97ca8",
+            "kind": "index",
+            "indexId": "4b10ab7060a91dab683498d8b00f5313"
+          }
+        ]
+      },
+      {
         "id": "b0ca9a1079b4b8d9b4832c541c293909",
         "canonicalIdentity": "nabu.LedgerRevision",
         "go": {
@@ -9758,6 +10231,28 @@
         }
       },
       {
+        "id": "1cfd917590e83816fca4995e0fe7ad08",
+        "name": "User",
+        "sourceModel": "0872ebbf882be4d167debda925af33cf",
+        "targetModel": "5851e2b9eb6243d6f4f746c1cd4c244e",
+        "sourceField": "76e1de7bae331abbf65aef33a49b789d",
+        "cardinality": "many",
+        "localFields": [
+          "3c651a1b7e675bb79505ed53c9c2f250"
+        ],
+        "remoteFields": [
+          "11763e1fcf65b453e8f0d770efa15a41"
+        ],
+        "foreignKey": {
+          "id": "0d93d96f8270aecce9953cc65c92165d",
+          "physicalName": "fk_mcp_approvals_user_id",
+          "onUpdate": "noAction",
+          "onDelete": "cascade",
+          "match": "simple",
+          "deferrable": "notDeferrable"
+        }
+      },
+      {
         "id": "3ecbcb64103a64c6b5c7cad4a7b2e71e",
         "name": "Category",
         "sourceModel": "92bc892f97e275bfe83bc4016affe64e",
@@ -9775,6 +10270,28 @@
           "physicalName": "fk_payee_rules_category_id",
           "onUpdate": "noAction",
           "onDelete": "setNull",
+          "match": "simple",
+          "deferrable": "notDeferrable"
+        }
+      },
+      {
+        "id": "44df76e8e31956e47fc93cd7e137ca08",
+        "name": "User",
+        "sourceModel": "ab24f823f31562bebc7240cdc62efcb7",
+        "targetModel": "5851e2b9eb6243d6f4f746c1cd4c244e",
+        "sourceField": "6e34d97813f13f7a1c7013c8144b3d96",
+        "cardinality": "many",
+        "localFields": [
+          "478f0bf966277161fad0f96776b97ca8"
+        ],
+        "remoteFields": [
+          "11763e1fcf65b453e8f0d770efa15a41"
+        ],
+        "foreignKey": {
+          "id": "9cbe8e4fb959054df6ec5501b903e47f",
+          "physicalName": "fk_mcp_bank_requests_user_id",
+          "onUpdate": "noAction",
+          "onDelete": "cascade",
           "match": "simple",
           "deferrable": "notDeferrable"
         }

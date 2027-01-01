@@ -9,10 +9,13 @@ import (
 	golemmcp "github.com/eleven-am/golem/go/mcp"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
+	"github.com/eleven-am/nabu/internal/httpapi"
+	"github.com/eleven-am/nabu/internal/pdfdocs"
 	"github.com/eleven-am/nabu/internal/store"
 )
 
 const (
+	serverName            = "nabu"
 	declaredServerVersion = "1.0.0"
 	writeKeyMetadataField = "nabu/write-key"
 )
@@ -20,13 +23,21 @@ const (
 // NewDeclaredHandler serves the generated catalog after the host verifies the request.
 // Writes are enabled only when the caller provides durable consent and receipt hooks.
 func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger, writes ...golemgraphql.MCPWriteHooks[store.Principal, *store.CallerTx[store.Principal]]) (http.Handler, error) {
+	config, err := declaredConfig(app, log, writes...)
+	if err != nil {
+		return nil, err
+	}
+	return declaredTransport(config)
+}
+
+func declaredConfig(app *store.App[store.Principal], log *slog.Logger, writes ...golemgraphql.MCPWriteHooks[store.Principal, *store.CallerTx[store.Principal]]) (golemmcp.Config[store.Principal], error) {
 	backend, err := app.MCP(golemgraphql.Config[store.Principal]{
 		ReportInternalError: func(ctx context.Context, err error) {
 			log.ErrorContext(ctx, "MCP execution failed", "error", err)
 		},
 	}, writes...)
 	if err != nil {
-		return nil, err
+		return golemmcp.Config[store.Principal]{}, err
 	}
 	var writeKeys map[string]golemmcp.WriteKeySource
 	if len(writes) != 0 {
@@ -35,8 +46,8 @@ func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger, write
 			writeKeys[name] = golemmcp.WriteKeySource{Location: golemmcp.WriteKeyMetadata, Field: writeKeyMetadataField}
 		}
 	}
-	handler, err := golemmcp.New(golemmcp.Config[store.Principal]{
-		Backend:   backend,
+	return golemmcp.Config[store.Principal]{
+		Backend:   declaredBackend{backend},
 		Name:      serverName,
 		Version:   declaredServerVersion,
 		WriteKeys: writeKeys,
@@ -51,7 +62,8 @@ func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger, write
 			if principal.Scope != store.ScopeRead && principal.Scope != store.ScopeReadWrite {
 				return false
 			}
-			if _, writes := writeKeys[tool.Name]; writes && principal.Scope != store.ScopeReadWrite {
+			_, writes := writeKeys[tool.Name]
+			if (writes || tool.Name == "bank_connection_status") && principal.Scope != store.ScopeReadWrite {
 				return false
 			}
 			if store.MCPToolRequiresAdmin(tool.Name) {
@@ -60,7 +72,11 @@ func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger, write
 			}
 			return true
 		},
-	})
+	}, nil
+}
+
+func declaredTransport(config golemmcp.Config[store.Principal]) (http.Handler, error) {
+	handler, err := golemmcp.New(config)
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +87,11 @@ func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger, write
 			defer cancel()
 			request = request.WithContext(ctx)
 		}
-		handler.ServeHTTP(writer, request)
+		ctx := store.WithMCPDocumentRenderer(request.Context(), store.MCPDocumentRenderer{Receipt: pdfdocs.Receipt, Tab: pdfdocs.Tab, AccountStatement: pdfdocs.AccountStatement, AllAccountsStatement: pdfdocs.AllAccountsStatement})
+		handler.ServeHTTP(writer, request.WithContext(ctx))
 	}), nil
+}
+
+func principalOf(request *http.Request) (store.Principal, bool) {
+	return httpapi.PrincipalOfToken(auth.TokenInfoFromContext(request.Context()))
 }

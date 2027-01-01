@@ -1,0 +1,9 @@
+# Add caller-owned transactions to a tab. Existing memberships are kept.
+mutation AddToTab(
+  # Tab identifier from list_tabs.
+  $tab_id: UUID!
+  # Transaction identifiers from list_transactions. At most 500.
+  $event_ids: [UUID!]!
+) {
+  applied: addToTab(tabId: $tab_id, eventIds: $event_ids)
+}

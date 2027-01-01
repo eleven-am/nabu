@@ -95,6 +95,9 @@ func TestMountedDeclaredTransactionsUseAccountDirectionAndBoundCursor(t *testing
 	require.Len(t, credit.Feed.Transactions, 1)
 	require.Equal(t, move.EventID, credit.Feed.Transactions[0].EventID)
 	require.Equal(t, "CRDT", credit.Feed.Transactions[0].AccountDirection.Direction)
+	args["from"], args["to"] = "2024-01-01", "2026-11-30"
+	require.True(t, declared.call(t, "list_transactions", args).failed, "the MCP date range is bounded")
+
 }
 
 type declaredBankLineResult struct {

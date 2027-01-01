@@ -66,7 +66,9 @@ func newProxyFixture(t *testing.T, auth config.Auth, trusted []netip.Prefix, lif
 		c.Assertions = assertions
 		c.Proxy = config.Proxy{AssertionHeader: assertionHeader, SocketLifetime: lifetime, AuthorizationServer: ""}
 		c.TrustedProxies = trusted
-		c.MCP = mcpapi.NewHandler(c.App, c.Logger)
+		declared, approval, err := mcpapi.NewCutoverHandlers(c.App, c.Deps, c.Logger)
+		require.NoError(t, err)
+		c.MCP, c.MCPApproval = declared, approval
 	})
 	return proxyFixture{fixture: f, assertions: assertions}
 }
@@ -344,15 +346,27 @@ func TestMCPTakesItsPrincipalAndScopeFromTheAssertion(t *testing.T) {
 
 	reader, err := connectMCP(t, f, "read")
 	require.NoError(t, err)
-	denied, err := reader.CallTool(t.Context(), &mcp.CallToolParams{Name: "create_category", Arguments: map[string]any{"name": "Pets", "color": "amber"}})
+	readTools, err := reader.ListTools(t.Context(), nil)
 	require.NoError(t, err)
-	require.True(t, denied.IsError, "a read scope must not run a write tool")
+	for _, tool := range readTools.Tools {
+		require.NotEqual(t, "create_category", tool.Name)
+	}
 
 	author, err := connectMCP(t, f, "write")
 	require.NoError(t, err)
-	created, err := author.CallTool(t.Context(), &mcp.CallToolParams{Name: "create_category", Arguments: map[string]any{"name": "Pets", "color": "amber"}})
+	writeTools, err := author.ListTools(t.Context(), nil)
 	require.NoError(t, err)
-	require.False(t, created.IsError, "a write scope runs a write tool: %+v", created.Content)
+	foundWrite := false
+	for _, tool := range writeTools.Tools {
+		foundWrite = foundWrite || tool.Name == "create_category"
+	}
+	require.True(t, foundWrite)
+	unapproved, err := author.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: "create_category", Arguments: map[string]any{"name": "Pets", "color": "amber"},
+		Meta: mcp.Meta{"nabu/write-key": "unapproved-fixture"},
+	})
+	require.NoError(t, err)
+	require.True(t, unapproved.IsError)
 
 	_, err = connectMCP(t, f, "browser")
 	require.Error(t, err, "an assertion with no scope claim is not enough for mcp")

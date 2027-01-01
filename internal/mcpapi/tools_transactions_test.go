@@ -1,6 +1,7 @@
 package mcpapi_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -113,6 +114,19 @@ func TestListTransactionsLinksAPaymentToItsRecurringCharge(t *testing.T) {
 	if links["bakery"].Recurring != nil {
 		t.Fatalf("one-off purchase carries a recurring link: %+v", links["bakery"].Recurring)
 	}
+
+	declared := connectDeclaredMCP(t, env, apiKeyPrincipal(t, env, alice, store.ScopeRead))
+	var page struct {
+		Feed namedTransactionPage `json:"transaction_feed"`
+	}
+	declared.succeed(t, "list_transactions", map[string]any{"from": "2026-11-01", "to": "2026-11-30"}, &page)
+	for _, transaction := range page.Feed.Transactions {
+		want := links[transaction.PayeeKey].Recurring
+		if !reflect.DeepEqual(want, transaction.Recurring) {
+			t.Errorf("recurring link for %q = %+v, want %+v", transaction.PayeeKey, transaction.Recurring, want)
+		}
+	}
+
 }
 
 func TestLinkPayeeFilesAPayeeUnderAnotherPayee(t *testing.T) {

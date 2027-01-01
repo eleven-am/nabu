@@ -60,6 +60,7 @@ type jobTypes struct {
 	inviteEmail   queue.Type[store.InviteEmailPayload]
 	payeeIdentify queue.Type[store.PayeeIdentifyPayload]
 	regroup       queue.Type[store.RegroupPayload]
+	mcpBank       queue.Type[store.MCPBankPayload]
 }
 
 func (p *process) registerJobs(pushover *notify.Pushover) (jobTypes, error) {
@@ -98,8 +99,25 @@ func (p *process) registerBackgroundJobs(jobs *jobTypes) error {
 	if jobs.payeeIdentify, err = queue.Register(jobs.registry, p.payeeIdentifyDefinition()); err != nil {
 		return err
 	}
-	jobs.regroup, err = queue.Register(jobs.registry, p.regroupDefinition())
+	if jobs.regroup, err = queue.Register(jobs.registry, p.regroupDefinition()); err != nil {
+		return err
+	}
+	jobs.mcpBank, err = queue.Register(jobs.registry, queue.Definition[store.MCPBankPayload]{
+		Type: "bank.mcp_authorize", MaxAttempts: 1, Timeout: mailJobTimeout,
+		ExclusiveBy: func(payload store.MCPBankPayload) string { return payload.UserID },
+		Handle: func(ctx context.Context, job queue.Job[store.MCPBankPayload]) error {
+			return store.RunMCPBankStart(ctx, p.app.System(), p.deps, job.Payload, p.startMCPBankConnection)
+		},
+	})
 	return err
+}
+
+func (p *process) startMCPBankConnection(ctx context.Context, principal store.Principal, args store.StartBankConnectionArgs) (store.BankAuthorization, error) {
+	caller, err := p.app.ForPrincipal(ctx, principal)
+	if err != nil {
+		return store.BankAuthorization{}, err
+	}
+	return store.Mutate(ctx, caller, store.StartBankConnection, args)
 }
 
 func (p *process) syncDefinition(jobType string) queue.Definition[store.SyncPayload] {

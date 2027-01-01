@@ -498,6 +498,12 @@ directive @oneOf on INPUT_OBJECT
   "The opaque cursor to pass as after for the next page, or null when traversal is complete." next: String
 }
 
+"EventRecurringLink identifies the recurring charge that owns a transaction." type EventRecurringLink {
+  "Frequency is the tracked recurrence." frequency: RecurringFrequency!
+  "ID is the recurring series identifier." id: UUID!
+  "Name is the series display name." name: String!
+}
+
 "A page of results with a cursor for continuing the query." type EventsToCheckPage {
   "The results returned on this page." items: [Event!]!
   "The opaque cursor to pass as after for the next page, or null when traversal is complete." next: String
@@ -1167,6 +1173,7 @@ directive @oneOf on INPUT_OBJECT
   "LoadEventLogos is the batch loader for an event's merchant logo: for each event ID it\nreturns a reference to the logo image of the event's payee, or nil when there is none.\nEvery requested ID has an entry. It reads as the System and returns ErrSystemNotBound\nwhen none is bound. The args are unused." logo: LogoRef
   "LoadEventPayeeMerges is the batch loader for an event's payee merge: for an event whose\npayee was merged into another payee it returns that payee's key, name and the source of\nthe merge; for every other event the entry is nil. Every requested ID has an entry. It\nreads as the System and returns ErrSystemNotBound when none is bound. The args are\nunused." payeeMerge: PayeeMerge
   "LoadEventPayeeNames is the batch loader for an event's payee name: for each event ID it\nreturns the identified payee name, or the bank's own name when the payee has not been\nidentified. Every requested ID has an entry. It reads as the System and returns\nErrSystemNotBound when none is bound. The args are unused." payeeName: String!
+  "LoadEventRecurringLinks batches the series lookup for already authorised event IDs." recurring: EventRecurringLink
   "LoadEventRecurringOffers is the batch loader for an event's recurring offer: for each\nevent ID it returns whether the event can be marked as recurring and whether it may be\ntracked beside an existing series. Events that are not booked counted purchases, and\nevents already held by a series, get the empty offer. Every requested ID has an entry.\nIt reads as the System and returns ErrSystemNotBound when none is bound. The args are\nunused." recurringOffer: RecurringOffer!
   "ShownDirection resolves the Event shownDirection field. A non-move event shows\nits own direction. A move shows the direction from the viewed account's side,\nreversed for the counter side. It returns nil when no account is viewed or the\nmove does not touch it, and errIncompleteRow when the kind or direction was not\nselected." shownDirection("Account selects the account from whose perspective direction is shown." account: UUID): ShownDirection
   "Counts the visible records in each selected relation." _count: EventCountOutput

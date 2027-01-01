@@ -216,7 +216,7 @@ func RequestSync(ctx context.Context, caller *Caller[Principal], args RequestSyn
 	actor := golem.ActorFrom[Actor](ctx)
 	scope := syncScopeOf(args.BankSessionID)
 	var run golem.Row[SyncRun]
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	_, err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		admission, err := decideSyncAdmission(ctx, tx, deps, present, scope)
 		if err != nil {
 			return err

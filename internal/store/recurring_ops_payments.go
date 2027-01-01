@@ -131,6 +131,7 @@ func RecurringSeriesOfEvent(ctx context.Context, caller *Caller[Principal], args
 }
 
 type chargedPayee struct {
+	userID   golem.UUID
 	payeeKey string
 	currency string
 }
@@ -139,11 +140,15 @@ type chargedPayee struct {
 // series that holds it, under the ranking described for RecurringSeriesOfEvent. Events held
 // by no series are absent from the result. It only reads, through the Principal caller.
 func SeriesHoldingEvents(ctx context.Context, caller *Caller[Principal], eventIDs []golem.UUID) (map[golem.UUID]golem.UUID, error) {
+	return seriesHoldingEvents(ctx, caller.Events, caller.RecurringSerieses, eventIDs)
+}
+
+func seriesHoldingEvents(ctx context.Context, events eventFinder, series seriesFinder, eventIDs []golem.UUID) (map[golem.UUID]golem.UUID, error) {
 	holding := make(map[golem.UUID]golem.UUID, len(eventIDs))
 	if len(eventIDs) == 0 {
 		return holding, nil
 	}
-	rows, err := caller.Events.FindMany(ctx, Events.Where(Events.ID.In(eventIDs...).And(bookedPurchases())), Events.Select(Events.ID, Events.PayeeKey, Events.Currency, Events.Date, Events.Amount))
+	rows, err := events.FindMany(ctx, Events.Where(Events.ID.In(eventIDs...).And(bookedPurchases())), Events.Select(Events.ID, Events.UserID, Events.PayeeKey, Events.Currency, Events.Date, Events.Amount))
 	if err != nil {
 		return nil, err
 	}
@@ -153,15 +158,19 @@ func SeriesHoldingEvents(ctx context.Context, caller *Caller[Principal], eventID
 		if err != nil {
 			return nil, err
 		}
-		payee := chargedPayee{payeeKey: payment.charge.PayeeKey, currency: payment.charge.Currency}
-		paymentsOfPayee[payee] = append(paymentsOfPayee[payee], payment.eventID)
-	}
-	for payee, payments := range paymentsOfPayee {
-		purchases, err := loadPurchases(ctx, caller.Events, Events.PayeeKey.Eq(payee.payeeKey).And(Events.Currency.Eq(payee.currency)))
+		user, err := selectedValue(row, Events.UserID)
 		if err != nil {
 			return nil, err
 		}
-		records, err := loadSeriesRecords(ctx, caller.RecurringSerieses, RecurringSerieses.PayeeKey.Eq(payee.payeeKey).And(RecurringSerieses.Currency.Eq(payee.currency)))
+		payee := chargedPayee{userID: user, payeeKey: payment.charge.PayeeKey, currency: payment.charge.Currency}
+		paymentsOfPayee[payee] = append(paymentsOfPayee[payee], payment.eventID)
+	}
+	for payee, payments := range paymentsOfPayee {
+		purchases, err := loadPurchases(ctx, events, Events.UserID.Eq(payee.userID).And(Events.PayeeKey.Eq(payee.payeeKey), Events.Currency.Eq(payee.currency)))
+		if err != nil {
+			return nil, err
+		}
+		records, err := loadSeriesRecords(ctx, series, RecurringSerieses.UserID.Eq(payee.userID).And(RecurringSerieses.PayeeKey.Eq(payee.payeeKey), RecurringSerieses.Currency.Eq(payee.currency)))
 		if err != nil {
 			return nil, err
 		}

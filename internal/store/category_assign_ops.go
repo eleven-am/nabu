@@ -51,8 +51,9 @@ func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignC
 	}
 	chosen := golem.Null[golem.UUID]{}
 	chosen.Value, chosen.Valid = args.CategoryID.Get()
-	if !scope.eventID.Valid && !chosen.Valid {
-		return false, refusal{"INVALID_SCOPE", assignCategoryOperation, "categoryId", "a payee is filed under a category; leave one payment uncategorised instead"}.err(nil)
+
+	if err := validateCategoryAssignment(scope, chosen); err != nil {
+		return false, err
 	}
 	userID, err := writableLedgerUser(ctx, assignCategoryOperation)
 	if err != nil {
@@ -62,6 +63,13 @@ func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignC
 		return assignCategoryAndProject(ctx, tx, userID, scope, chosen)
 	})
 	return err == nil, err
+}
+
+func validateCategoryAssignment(scope categoryScope, chosen golem.Null[golem.UUID]) error {
+	if !scope.eventID.Valid && !chosen.Valid {
+		return refusal{"INVALID_SCOPE", assignCategoryOperation, "categoryId", "a payee is filed under a category; leave one payment uncategorised instead"}.err(nil)
+	}
+	return nil
 }
 
 func assignCategoryAndProject(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, scope categoryScope, chosen golem.Null[golem.UUID]) error {
@@ -225,23 +233,27 @@ func ResetCategory(ctx context.Context, caller *Caller[Principal], args ResetCat
 		return false, err
 	}
 	return correctLedger(ctx, caller, resetCategoryOperation, func(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID) error {
-		if scope.eventID.Valid {
-			if _, err := readCategoryEvent(ctx, tx, scope.eventID.Value); err != nil {
-				return err
-			}
-			members, err := categoryEventMembers(ctx, tx, scope.eventID.Value)
-			if err != nil {
-				return err
-			}
-			return forgetEventCategory(ctx, tx, members)
+		return resetScopedCategory(ctx, tx, userID, scope)
+	})
+}
+
+func resetScopedCategory(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, scope categoryScope) error {
+	if scope.eventID.Valid {
+		if _, err := readCategoryEvent(ctx, tx, scope.eventID.Value); err != nil {
+			return err
 		}
-		payeeKey, err := knownPayeeKey(ctx, tx, userID, resetCategoryOperation, "payeeKey", scope.payeeKey)
+		members, err := categoryEventMembers(ctx, tx, scope.eventID.Value)
 		if err != nil {
 			return err
 		}
-		_, err = tx.PayeeRules.UpdateMany(ctx,
-			golem.And(PayeeRules.UserID.Eq(userID), PayeeRules.PayeeKey.Eq(payeeKey)),
-			PayeeRules.UpdateMany(PayeeRules.CategoryID.Null()))
+		return forgetEventCategory(ctx, tx, members)
+	}
+	payeeKey, err := knownPayeeKey(ctx, tx, userID, resetCategoryOperation, "payeeKey", scope.payeeKey)
+	if err != nil {
 		return err
-	})
+	}
+	_, err = tx.PayeeRules.UpdateMany(ctx,
+		golem.And(PayeeRules.UserID.Eq(userID), PayeeRules.PayeeKey.Eq(payeeKey)),
+		PayeeRules.UpdateMany(PayeeRules.CategoryID.Null()))
+	return err
 }

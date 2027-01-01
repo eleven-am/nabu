@@ -7,7 +7,9 @@ import (
 )
 
 var mcpWriteTools = []string{
-	"create_category", "create_tab", "dismiss_recurring", "link_payee", "mark_recurring", "restore_recurring", "revoke_invite", "update_category",
+	"add_to_tab", mcpAssignCategory, "create_category", "create_tab", "delete_category", "dismiss_recurring",
+	linkPayeeOperation, "mark_recurring", "remove_from_tab", "request_sync", mcpResetCategory, "restore_recurring",
+	"revoke_invite", "start_bank_connection", "update_category",
 }
 
 // MCPWriteToolNames returns the declared mutations that require consent and write scope.
@@ -27,6 +29,47 @@ func MCPToolRequiresAdmin(name string) bool {
 // DefineOperations registers the operations that nabu exposes through MCP.
 // Sync status uses JSON wire to enforce the bounds of its optional integer limit.
 func DefineOperations(operations *golem.Operations) {
+	golem.Output[MCPBankStatus](operations, "MCPBankStatus")
+	golem.Mutation(operations, "request_id", MCPStartBankConnection,
+		golem.MCP("start_bank_connection", "Queue a bank authorization. Use bank_connection_status with the returned request ID to retrieve the address."),
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Start bank connection", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: true}),
+	)
+	golem.Query(operations, "bankAuthorization", MCPBankConnectionStatus,
+		golem.MCP("bank_connection_status", "Check a bank authorization request and retrieve its address when ready.", golem.MCPFlatResponse()),
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Check bank connection request", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false}),
+	)
+	golem.Output[MCPDocument](operations, "MCPDocument")
+	golem.Output[MCPDocumentResource](operations, "MCPDocumentResource")
+	golem.Mutation(operations, "appliedAssigned", MCPAssignCategory, golem.MCP(mcpAssignCategory, "Assign a category to a caller-owned transaction or paid payee."),
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Assign category", ReadOnlyHint: false, DestructiveHint: true, IdempotentHint: true, OpenWorldHint: false}),
+	)
+	golem.Mutation(operations, "appliedReset", MCPResetCategory, golem.MCP(mcpResetCategory, "Restore automatic categorisation for a caller-owned transaction or payee."),
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Reset category", ReadOnlyHint: false, DestructiveHint: true, IdempotentHint: true, OpenWorldHint: false}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/delete_category.graphql", "DeleteCategory",
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Delete category", ReadOnlyHint: false, DestructiveHint: true, IdempotentHint: false, OpenWorldHint: false}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/add_to_tab.graphql", "AddToTab",
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Add transactions to tab", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/remove_from_tab.graphql", "RemoveFromTab",
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Remove transactions from tab", ReadOnlyHint: false, DestructiveHint: true, IdempotentHint: true, OpenWorldHint: false}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/request_sync.graphql", "RequestSync",
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Request bank synchronisation", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: true}),
+	)
+	golem.Query(operations, "transactionPDF", MCPReceipt,
+		golem.MCP("get_receipt", "Render a caller-owned transaction receipt as an embedded PDF.", golem.MCPFlatResponse(), golem.MCPEmbeddedResource("application/pdf")),
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Get transaction receipt", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false}),
+	)
+	golem.Query(operations, "tabPDF", MCPTabPDF,
+		golem.MCP("get_tab_pdf", "Render a caller-owned tab and its transactions as an embedded PDF.", golem.MCPFlatResponse(), golem.MCPEmbeddedResource("application/pdf")),
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Get tab PDF", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false}),
+	)
+	golem.Query(operations, "statementPDF", MCPStatement,
+		golem.MCP("get_statement", "Render a statement for one or all caller-owned accounts as an embedded PDF.", golem.MCPFlatResponse(), golem.MCPEmbeddedResource("application/pdf")),
+		golem.MCPMetadata(golem.MCPToolMetadata{Title: "Get account statement", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false}),
+	)
 	golem.MCPDocument(operations, "internal/store/tools/create_category.graphql", "CreateCategory",
 		golem.MCPMetadata(golem.MCPToolMetadata{
 			Title: "Create category", ReadOnlyHint: false, DestructiveHint: false,

@@ -1,0 +1,19 @@
+# Queue a synchronisation and return the recorded run.
+mutation RequestSync(
+  # Optional connection identifier from list_bank_connections.
+  $bank_session_id: UUID
+) {
+  run: requestSync(bankSessionId: $bank_session_id) {
+    id
+    trigger
+    status
+    requested_at: requestedAt
+    started_at: startedAt
+    finished_at: finishedAt
+    accounts_synced: accountsSynced
+    accounts_failed: accountsFailed
+    transactions_ingested: transactionsIngested
+    entries_skipped: entriesSkipped
+    error_code: errorCode
+  }
+}

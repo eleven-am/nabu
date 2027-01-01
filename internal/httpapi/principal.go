@@ -3,7 +3,9 @@ package httpapi
 import (
 	"context"
 	"log/slog"
+	"net/http"
 
+	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/store"
 )
 
@@ -21,6 +23,13 @@ func principalFromContext(ctx context.Context) (store.Principal, bool) {
 	return principal, ok
 }
 
+// MCPApprover returns the authenticated browser principal eligible to approve a write.
+func MCPApprover(ctx context.Context) (store.Principal, bool) {
+	principal, ok := principalFromContext(ctx)
+	return principal, ok && principal.Authenticated && principal.Scope == store.ScopeReadWrite &&
+		(principal.Credential == store.CredentialJWT || principal.BrowserSession)
+}
+
 // GraphQLConfig returns the GraphQL settings that tie the API to this package:
 // the principal comes from the request context, WebSocket connections are tagged
 // with the viewer's time zone, and internal errors are logged.
@@ -32,4 +41,16 @@ func GraphQLConfig(log *slog.Logger) store.GraphQLConfig[store.Principal] {
 			log.ErrorContext(ctx, "graphql internal error", "error", err)
 		},
 	}
+}
+
+// mcpApprovalPage permits safe top-level navigation to the consent preview.
+// POST approval keeps the normal explicit Origin requirement.
+func (h *host) mcpApprovalPage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.deps.Auth.Mode != config.AuthProxy && r.Header.Get("Origin") == "" {
+			r = r.Clone(r.Context())
+			r.Header.Set("Origin", h.deps.Endpoints.Origin)
+		}
+		next.ServeHTTP(w, r)
+	})
 }

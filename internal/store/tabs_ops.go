@@ -452,7 +452,7 @@ func changeTabMembers(ctx context.Context, caller *Caller[Principal], operation 
 		return false, refuseTooManyTabEvents(operation)
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
-	err := caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	_, err := runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		if _, err := tx.Tabs.FindUnique(ctx, Tabs.ByID.Value(args.TabID), Tabs.Select(Tabs.ID)); err != nil {
 			return err
 		}

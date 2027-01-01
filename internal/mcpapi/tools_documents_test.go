@@ -104,3 +104,35 @@ func TestStatementToolsRefuseAPeriodLongerThan366Days(t *testing.T) {
 		}
 	}
 }
+
+func TestDeclaredPDFsAreEmbeddedAndCallerScoped(t *testing.T) {
+	env := storetest.New(t)
+	alice := env.AddUser(t, "alice", store.RoleMember)
+	bob := env.AddUser(t, "bob", store.RoleMember)
+	ledger := seedLedger(t, env, alice, "Checking")
+	ledger.post(t, env, booking{external: "t1", date: "2026-11-03", amount: "148.00", direction: store.DirectionDebit, merchant: "EDF"})
+	legacy := connect(t, env, alice, store.ScopeReadWrite)
+	eventID := listNovember(t, legacy, nil)[0].EventID
+	tabID := addTestTab(t, legacy, eventID)
+	c := connectDeclaredMCP(t, env, apiKeyPrincipal(t, env, alice, store.ScopeRead))
+
+	receipt, info := c.document(t, "get_receipt", map[string]any{"event_id": eventID})
+	requirePDFResource(t, "receipt", receipt, info, "nabu-receipt-edf-2026-11-03-148-00-"+eventID[:4]+".pdf")
+	statement, info := c.document(t, "get_statement", map[string]any{"from": "2026-11-01", "to": "2026-11-30"})
+	requirePDFResource(t, "statement", statement, info, "nabu-statement-all-accounts-2026-11.pdf")
+	tab, info := c.document(t, "get_tab_pdf", map[string]any{"tab_id": tabID})
+	requirePDFResource(t, "tab", tab, info, "nabu-tab-trip.pdf")
+	foreign := connectDeclaredMCP(t, env, apiKeyPrincipal(t, env, bob, store.ScopeRead))
+	if !foreign.call(t, "get_receipt", map[string]any{"event_id": eventID}).failed ||
+		!foreign.call(t, "get_tab_pdf", map[string]any{"tab_id": tabID}).failed {
+		t.Fatal("declared documents disclosed another user's data")
+	}
+}
+
+func addTestTab(t *testing.T, client *client, eventID string) string {
+	t.Helper()
+	var result struct{ Tab struct{ ID string } }
+	client.succeed(t, "create_tab", map[string]any{"name": "Trip"}, &result)
+	client.succeed(t, "add_to_tab", map[string]any{"tab_id": result.Tab.ID, "event_ids": []string{eventID}}, &result)
+	return result.Tab.ID
+}

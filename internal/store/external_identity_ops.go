@@ -209,7 +209,7 @@ func hasBrowserAdminScopes(auth config.Auth, identity ExternalIdentity) bool {
 
 // principal builds a principal carrying the admitted scope and any scope-assigned role.
 func (a externalAdmission) principal(userID golem.UUID) Principal {
-	principal := Principal{UserID: userID, Scope: a.scope, Authenticated: true, Credential: CredentialExternal}
+	principal := Principal{UserID: userID, Scope: a.scope, Authenticated: true, Credential: CredentialExternal, BrowserSession: a.identity.BrowserSession}
 	if a.roleFromScopes {
 		principal.scopeRole = a.role
 	}

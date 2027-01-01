@@ -1,0 +1,9 @@
+# Remove memberships from a tab while keeping the transactions.
+mutation RemoveFromTab(
+  # Tab identifier from list_tabs.
+  $tab_id: UUID!
+  # Transaction identifiers from list_transactions. At most 500.
+  $event_ids: [UUID!]!
+) {
+  applied: removeFromTab(tabId: $tab_id, eventIds: $event_ids)
+}

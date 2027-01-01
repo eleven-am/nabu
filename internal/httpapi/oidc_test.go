@@ -187,7 +187,9 @@ func newOIDCFixtureWithProfile(t *testing.T, required string, profile config.Aut
 		party, err := identity.OpenRelyingParty(t.Context(), profile, settings, mcpResource, c.Deps.Sealer, provider.server.Client(), time.Now)
 		require.NoError(t, err)
 		c.BrowserSignIn, c.Assertions, c.OIDC = party, party, settings
-		c.MCP = mcpapi.NewHandler(c.App, c.Logger)
+		declared, err := mcpapi.NewDeclaredHandler(c.App, c.Logger)
+		require.NoError(t, err)
+		c.MCP = declared
 	})
 	return oidcFixture{fixture: f, provider: provider}
 }

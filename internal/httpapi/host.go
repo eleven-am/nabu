@@ -82,6 +82,7 @@ type Config struct {
 	Deps          store.Dependencies
 	GraphQL       http.Handler
 	MCP           http.Handler
+	MCPApproval   http.Handler
 	MCPVerifier   auth.TokenVerifier
 	Assertions    RequestVerifier
 	GateBinding   *golemisis.Binding[store.Principal]
@@ -172,6 +173,11 @@ func New(cfg Config) http.Handler {
 	h.mountBankCallback(mux)
 	mux.HandleFunc("GET "+healthPath, h.health)
 	h.mountMCP(mux, cfg)
+	if cfg.MCPApproval != nil {
+		browser := h.authenticated(store.CredentialJWT)(cfg.MCPApproval)
+		mux.Handle("GET "+MCPApprovalPath+"{id}", h.mcpApprovalPage(browser))
+		mux.Handle("POST "+MCPApprovalPath+"{id}", h.requireOwnOrigin(browser))
+	}
 	for _, route := range h.logoRoutes() {
 		mux.Handle(route.Pattern, h.routeHandler(route))
 	}
@@ -188,6 +194,9 @@ func New(cfg Config) http.Handler {
 	}
 	return mux
 }
+
+// MCPApprovalPath prefixes the browser-only tool approval pages.
+const MCPApprovalPath = "/v1/mcp-approval/"
 
 // mountMCP mounts the MCP endpoint and its protected-resource metadata. Built-in
 // mode requires a bearer token checked by the configured verifier; proxy mode
