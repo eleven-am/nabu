@@ -320,6 +320,416 @@
       "writableFields": []
     },
     {
+      "title": "Create tab",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "name": "create_tab",
+      "description": "Create a named tab for grouping the caller's transactions.",
+      "operation": "mutation",
+      "operationDigest": "sha256:7218971325e04ac4a1da37643d7898ed2c421e133d866fac255051ffed84f74d",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Name of the tab.",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional note for the tab."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "tab": {
+            "additionalProperties": false,
+            "description": "CreateTab creates a tab for the calling user and returns it with its summary. The name is\ntrimmed and must be 1 to 80 characters (INVALID_TAB_NAME); a note is trimmed, may be\nempty, and is at most 280 characters (INVALID_TAB_NOTE). The user must be under the tab\nlimit. It needs a read_write credential. Rows written: one tab, with conflict retries.\n\nTabView is a tab with a summary of its events: the dates of the first and last, their\ncount, the number of days spanned, and totals per currency. First and Last are nil for an\nempty tab.",
+            "properties": {
+              "first": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "First is the earliest transaction date in the tab, if any."
+              },
+              "id": {
+                "description": "ID identifies the tab.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "last": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Last is the most recent transaction date in the tab, if any."
+              },
+              "name": {
+                "description": "Name is the display name of the tab.",
+                "type": "string"
+              },
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Note is the optional note attached to the tab."
+              },
+              "totals": {
+                "description": "Totals lists spent and received amounts by currency.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "TabTotal is the money spent and received in one currency by the events of a tab.",
+                  "properties": {
+                    "currency": {
+                      "description": "Currency is the currency of the tab amounts.",
+                      "type": "string"
+                    },
+                    "received": {
+                      "description": "Received is how much was received in this currency.",
+                      "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                      "type": "string"
+                    },
+                    "spent": {
+                      "description": "Spent is how much was spent in this currency.",
+                      "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "currency",
+                    "received",
+                    "spent"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              "transactions": {
+                "description": "Count counts the transactions in the tab.",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "first",
+              "id",
+              "last",
+              "name",
+              "note",
+              "totals",
+              "transactions"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "tab"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "Dismiss recurring charge",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "name": "dismiss_recurring",
+      "description": "Hide a recurring charge and keep it from being detected again.",
+      "operation": "mutation",
+      "operationDigest": "sha256:5e329b1ea61266240913d181fec178d39d90360e539bea6aadf90633788dc260",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Recurring series to dismiss.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "charge": {
+            "additionalProperties": false,
+            "description": "DismissRecurring hides the recurring series args.SeriesID for the calling user and\nreturns it. Recurring series are then recomputed; a series that the recomputation drops\nis refused with NO_LONGER_RECURRING. It needs a read_write credential. Rows written, in\none transaction: the series status, series rows created, updated or deleted by the\nrecompute, and price increase alerts raised or refreshed.\n\nRecurringSeries is a scheduled payment a user pays on a regular rhythm, such as rent or a subscription, tracked per payee and currency. Series are found automatically from repeated charges or marked by the user, and are refreshed whenever new charges arrive.\n\nThe series stores only what cannot be recomputed cheaply; where it stands today is derived from LastSeen and Frequency.",
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Amount is the current charge."
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Currency is the ISO 4217 currency of the charges."
+              },
+              "frequency": {
+                "anyOf": [
+                  {
+                    "description": "RecurringFrequency is how often a recurring payment is taken.",
+                    "enum": [
+                      "monthly",
+                      "quarterly",
+                      "yearly"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "monthly",
+                        "description": "RecurringMonthly is a payment taken every month."
+                      },
+                      {
+                        "const": "quarterly",
+                        "description": "RecurringQuarterly is a payment taken every three months."
+                      },
+                      {
+                        "const": "yearly",
+                        "description": "RecurringYearly is a payment taken once a year."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frequency is how often the series is charged."
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ID identifies this recurring series."
+              },
+              "last_seen": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "LastSeen is the booking day of the series' latest charge."
+              },
+              "next_expected": {
+                "description": "NextExpected is the field resolver for the date a recurring series is next expected: its\nlast seen date advanced by its frequency. It returns errIncompleteSeriesRow when the\nrow lacks either column.",
+                "format": "date",
+                "type": "string"
+              },
+              "occurrences": {
+                "anyOf": [
+                  {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Occurrences is how many charges have been matched to the series."
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "description": "RecurringOrigin says who started tracking a series.",
+                    "enum": [
+                      "detected",
+                      "user"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "detected",
+                        "description": "RecurringDetected is a series found automatically from repeated charges."
+                      },
+                      {
+                        "const": "user",
+                        "description": "RecurringUser is a series the user marked themselves."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Origin is whether the series was detected or marked by the user."
+              },
+              "payee_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "PayeeKey is the payee the series is paid to, matching Event.PayeeKey."
+              },
+              "pricing": {
+                "anyOf": [
+                  {
+                    "description": "RecurringPricing says whether the amounts of a series are expected to repeat.",
+                    "enum": [
+                      "fixed",
+                      "varying"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "fixed",
+                        "description": "RecurringFixed is a series whose charges repeat the same amount, so a change of amount is a price change."
+                      },
+                      {
+                        "const": "varying",
+                        "description": "RecurringVarying is a series whose amount changes from charge to charge, such as a utility bill; changes raise no price alert."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Pricing is whether the amount is expected to repeat."
+              },
+              "standing": {
+                "description": "Standing is the field resolver for where a recurring series stands today in the viewer's\ntime zone, derived from its last seen date and frequency. It returns\nerrIncompleteSeriesRow when the row lacks either column.\n\nRecurringStanding is where a series stands relative to today, computed from its last charge and frequency. It is derived when queried and never stored.",
+                "enum": [
+                  "due",
+                  "ended",
+                  "late"
+                ],
+                "oneOf": [
+                  {
+                    "const": "due",
+                    "description": "RecurringDue is a series whose last charge is recent enough that the next is not yet late."
+                  },
+                  {
+                    "const": "ended",
+                    "description": "RecurringEnded is a series with no charge for so long that it is treated as over."
+                  },
+                  {
+                    "const": "late",
+                    "description": "RecurringLate is a series whose next charge is overdue but within the grace period."
+                  }
+                ],
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "description": "RecurringStatus is whether the user still wants a series tracked.",
+                    "enum": [
+                      "active",
+                      "dismissed"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "active",
+                        "description": "RecurringActive is a series that is tracked and shown."
+                      },
+                      {
+                        "const": "dismissed",
+                        "description": "RecurringDismissed is a series the user dismissed; it is kept so detection does not suggest it again."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Status is whether the series is tracked or dismissed."
+              }
+            },
+            "required": [
+              "amount",
+              "currency",
+              "frequency",
+              "id",
+              "last_seen",
+              "next_expected",
+              "occurrences",
+              "origin",
+              "payee_key",
+              "pricing",
+              "standing",
+              "status"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "charge"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
       "title": "List banks",
       "annotations": {
         "readOnlyHint": true,
@@ -1777,6 +2187,322 @@
       "writableFields": []
     },
     {
+      "title": "Mark recurring charge",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "name": "mark_recurring",
+      "description": "Mark a purchase as a recurring charge with the chosen frequency.",
+      "operation": "mutation",
+      "operationDigest": "sha256:8ef6775180fcf26ab9882088b85990ed138f7ca18e4099fd53a1d1f669c96c22",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "description": "Purchase transaction to use as an anchor.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "frequency": {
+            "description": "Expected interval between charges.\n\nRecurringFrequency is how often a recurring payment is taken.",
+            "enum": [
+              "monthly",
+              "quarterly",
+              "yearly"
+            ],
+            "oneOf": [
+              {
+                "const": "monthly",
+                "description": "RecurringMonthly is a payment taken every month."
+              },
+              {
+                "const": "quarterly",
+                "description": "RecurringQuarterly is a payment taken every three months."
+              },
+              {
+                "const": "yearly",
+                "description": "RecurringYearly is a payment taken once a year."
+              }
+            ],
+            "type": "string"
+          },
+          "pricing": {
+            "anyOf": [
+              {
+                "description": "RecurringPricing says whether the amounts of a series are expected to repeat.",
+                "enum": [
+                  "fixed",
+                  "varying"
+                ],
+                "oneOf": [
+                  {
+                    "const": "fixed",
+                    "description": "RecurringFixed is a series whose charges repeat the same amount, so a change of amount is a price change."
+                  },
+                  {
+                    "const": "varying",
+                    "description": "RecurringVarying is a series whose amount changes from charge to charge, such as a utility bill; changes raise no price alert."
+                  }
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pricing pattern; omit to infer it."
+          }
+        },
+        "required": [
+          "event_id",
+          "frequency"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "charge": {
+            "additionalProperties": false,
+            "description": "MarkRecurring marks the purchase args.EventID as a recurring payment of the calling\nuser, with args.Frequency and optionally args.Pricing, and returns the recurring series it\nnow belongs to. The marked series replaces or revives an overlapping series, and\nrecurring series are then recomputed. An event that is not a counted purchase is refused\nwith NOT_A_PURCHASE and one that is not booked with NOT_BOOKED. It needs a read_write\ncredential. Rows written, in one transaction with conflict retries: series rows created,\nupdated or deleted, including by the recompute, and price increase alerts raised or\nrefreshed.\n\nRecurringSeries is a scheduled payment a user pays on a regular rhythm, such as rent or a subscription, tracked per payee and currency. Series are found automatically from repeated charges or marked by the user, and are refreshed whenever new charges arrive.\n\nThe series stores only what cannot be recomputed cheaply; where it stands today is derived from LastSeen and Frequency.",
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Amount is the current charge."
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Currency is the ISO 4217 currency of the charges."
+              },
+              "frequency": {
+                "anyOf": [
+                  {
+                    "description": "RecurringFrequency is how often a recurring payment is taken.",
+                    "enum": [
+                      "monthly",
+                      "quarterly",
+                      "yearly"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "monthly",
+                        "description": "RecurringMonthly is a payment taken every month."
+                      },
+                      {
+                        "const": "quarterly",
+                        "description": "RecurringQuarterly is a payment taken every three months."
+                      },
+                      {
+                        "const": "yearly",
+                        "description": "RecurringYearly is a payment taken once a year."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frequency is how often the series is charged."
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ID identifies this recurring series."
+              },
+              "last_seen": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "LastSeen is the booking day of the series' latest charge."
+              },
+              "next_expected": {
+                "description": "NextExpected is the field resolver for the date a recurring series is next expected: its\nlast seen date advanced by its frequency. It returns errIncompleteSeriesRow when the\nrow lacks either column.",
+                "format": "date",
+                "type": "string"
+              },
+              "occurrences": {
+                "anyOf": [
+                  {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Occurrences is how many charges have been matched to the series."
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "description": "RecurringOrigin says who started tracking a series.",
+                    "enum": [
+                      "detected",
+                      "user"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "detected",
+                        "description": "RecurringDetected is a series found automatically from repeated charges."
+                      },
+                      {
+                        "const": "user",
+                        "description": "RecurringUser is a series the user marked themselves."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Origin is whether the series was detected or marked by the user."
+              },
+              "payee_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "PayeeKey is the payee the series is paid to, matching Event.PayeeKey."
+              },
+              "pricing": {
+                "anyOf": [
+                  {
+                    "description": "RecurringPricing says whether the amounts of a series are expected to repeat.",
+                    "enum": [
+                      "fixed",
+                      "varying"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "fixed",
+                        "description": "RecurringFixed is a series whose charges repeat the same amount, so a change of amount is a price change."
+                      },
+                      {
+                        "const": "varying",
+                        "description": "RecurringVarying is a series whose amount changes from charge to charge, such as a utility bill; changes raise no price alert."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Pricing is whether the amount is expected to repeat."
+              },
+              "standing": {
+                "description": "Standing is the field resolver for where a recurring series stands today in the viewer's\ntime zone, derived from its last seen date and frequency. It returns\nerrIncompleteSeriesRow when the row lacks either column.\n\nRecurringStanding is where a series stands relative to today, computed from its last charge and frequency. It is derived when queried and never stored.",
+                "enum": [
+                  "due",
+                  "ended",
+                  "late"
+                ],
+                "oneOf": [
+                  {
+                    "const": "due",
+                    "description": "RecurringDue is a series whose last charge is recent enough that the next is not yet late."
+                  },
+                  {
+                    "const": "ended",
+                    "description": "RecurringEnded is a series with no charge for so long that it is treated as over."
+                  },
+                  {
+                    "const": "late",
+                    "description": "RecurringLate is a series whose next charge is overdue but within the grace period."
+                  }
+                ],
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "description": "RecurringStatus is whether the user still wants a series tracked.",
+                    "enum": [
+                      "active",
+                      "dismissed"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "active",
+                        "description": "RecurringActive is a series that is tracked and shown."
+                      },
+                      {
+                        "const": "dismissed",
+                        "description": "RecurringDismissed is a series the user dismissed; it is kept so detection does not suggest it again."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Status is whether the series is tracked or dismissed."
+              }
+            },
+            "required": [
+              "amount",
+              "currency",
+              "frequency",
+              "id",
+              "last_seen",
+              "next_expected",
+              "occurrences",
+              "origin",
+              "payee_key",
+              "pricing",
+              "standing",
+              "status"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "charge"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
       "title": "Monthly summary",
       "annotations": {
         "readOnlyHint": true,
@@ -2234,6 +2960,395 @@
       "writableFields": []
     },
     {
+      "title": "Restore recurring charge",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "name": "restore_recurring",
+      "description": "Restore a previously dismissed recurring charge.",
+      "operation": "mutation",
+      "operationDigest": "sha256:03b5b4876ba000f06e0ebcb35691d92f613256f301f79181a6387be6065557b6",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Dismissed recurring series to restore.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "charge": {
+            "additionalProperties": false,
+            "description": "RestoreRecurring sets the recurring series args.SeriesID of the calling user to active,\nwhatever its current status, and returns it. Recurring series are then recomputed; a\nseries that the recomputation drops is refused with NO_LONGER_RECURRING. It needs a\nread_write credential. Rows written, in one transaction: the series status, series rows\ncreated, updated or deleted by the recompute, and price increase alerts raised or\nrefreshed.\n\nRecurringSeries is a scheduled payment a user pays on a regular rhythm, such as rent or a subscription, tracked per payee and currency. Series are found automatically from repeated charges or marked by the user, and are refreshed whenever new charges arrive.\n\nThe series stores only what cannot be recomputed cheaply; where it stands today is derived from LastSeen and Frequency.",
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Amount is the current charge."
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Currency is the ISO 4217 currency of the charges."
+              },
+              "frequency": {
+                "anyOf": [
+                  {
+                    "description": "RecurringFrequency is how often a recurring payment is taken.",
+                    "enum": [
+                      "monthly",
+                      "quarterly",
+                      "yearly"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "monthly",
+                        "description": "RecurringMonthly is a payment taken every month."
+                      },
+                      {
+                        "const": "quarterly",
+                        "description": "RecurringQuarterly is a payment taken every three months."
+                      },
+                      {
+                        "const": "yearly",
+                        "description": "RecurringYearly is a payment taken once a year."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frequency is how often the series is charged."
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ID identifies this recurring series."
+              },
+              "last_seen": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "LastSeen is the booking day of the series' latest charge."
+              },
+              "next_expected": {
+                "description": "NextExpected is the field resolver for the date a recurring series is next expected: its\nlast seen date advanced by its frequency. It returns errIncompleteSeriesRow when the\nrow lacks either column.",
+                "format": "date",
+                "type": "string"
+              },
+              "occurrences": {
+                "anyOf": [
+                  {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Occurrences is how many charges have been matched to the series."
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "description": "RecurringOrigin says who started tracking a series.",
+                    "enum": [
+                      "detected",
+                      "user"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "detected",
+                        "description": "RecurringDetected is a series found automatically from repeated charges."
+                      },
+                      {
+                        "const": "user",
+                        "description": "RecurringUser is a series the user marked themselves."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Origin is whether the series was detected or marked by the user."
+              },
+              "payee_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "PayeeKey is the payee the series is paid to, matching Event.PayeeKey."
+              },
+              "pricing": {
+                "anyOf": [
+                  {
+                    "description": "RecurringPricing says whether the amounts of a series are expected to repeat.",
+                    "enum": [
+                      "fixed",
+                      "varying"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "fixed",
+                        "description": "RecurringFixed is a series whose charges repeat the same amount, so a change of amount is a price change."
+                      },
+                      {
+                        "const": "varying",
+                        "description": "RecurringVarying is a series whose amount changes from charge to charge, such as a utility bill; changes raise no price alert."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Pricing is whether the amount is expected to repeat."
+              },
+              "standing": {
+                "description": "Standing is the field resolver for where a recurring series stands today in the viewer's\ntime zone, derived from its last seen date and frequency. It returns\nerrIncompleteSeriesRow when the row lacks either column.\n\nRecurringStanding is where a series stands relative to today, computed from its last charge and frequency. It is derived when queried and never stored.",
+                "enum": [
+                  "due",
+                  "ended",
+                  "late"
+                ],
+                "oneOf": [
+                  {
+                    "const": "due",
+                    "description": "RecurringDue is a series whose last charge is recent enough that the next is not yet late."
+                  },
+                  {
+                    "const": "ended",
+                    "description": "RecurringEnded is a series with no charge for so long that it is treated as over."
+                  },
+                  {
+                    "const": "late",
+                    "description": "RecurringLate is a series whose next charge is overdue but within the grace period."
+                  }
+                ],
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "description": "RecurringStatus is whether the user still wants a series tracked.",
+                    "enum": [
+                      "active",
+                      "dismissed"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "active",
+                        "description": "RecurringActive is a series that is tracked and shown."
+                      },
+                      {
+                        "const": "dismissed",
+                        "description": "RecurringDismissed is a series the user dismissed; it is kept so detection does not suggest it again."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Status is whether the series is tracked or dismissed."
+              }
+            },
+            "required": [
+              "amount",
+              "currency",
+              "frequency",
+              "id",
+              "last_seen",
+              "next_expected",
+              "occurrences",
+              "origin",
+              "payee_key",
+              "pricing",
+              "standing",
+              "status"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "charge"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "Revoke invitation",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "revoke_invite",
+      "description": "Revoke an invitation issued by the calling administrator.",
+      "operation": "mutation",
+      "operationDigest": "sha256:f77ccc662cfc220165183a945e7ce15020c84540ee067ec19b81193f35b86bd4",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Invitation to revoke.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "invite": {
+            "additionalProperties": false,
+            "description": "RevokeInvite revokes an invite of the caller by id and returns it. It needs a\nread-write credential. Revoking an already revoked invite returns it unchanged; a\nused invite is refused with INVITE_USED. Only administrators may revoke, and only\ntheir own invites; for anyone else the invite is not found.\n\nInvite is a one-time code an admin issues so that a new person can sign up. Only the hash of the code is stored; the code itself is shown once at creation.\n\nAn invite is open until it is used, revoked or past its expiry.",
+            "properties": {
+              "created_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "CreatedAt is when this invitation was created."
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Email, when present, restricts the invite to that address and is where the code is mailed; null for an unrestricted invite."
+              },
+              "expires_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ExpiresAt is the instant after which the invite can no longer be redeemed."
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ID identifies this invitation."
+              },
+              "revoked_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "RevokedAt is when the invite was revoked by its admin or locked by too many wrong codes; null while not revoked."
+              },
+              "used_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "UsedAt is when the invite was redeemed; null while unused."
+              }
+            },
+            "required": [
+              "created_at",
+              "email",
+              "expires_at",
+              "id",
+              "revoked_at",
+              "used_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "invite"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
       "title": "Sync status",
       "annotations": {
         "readOnlyHint": true,
@@ -2412,6 +3527,343 @@
       },
       "writableFields": [],
       "jsonWire": true
+    },
+    {
+      "title": "Update category",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "name": "update_category",
+      "description": "Update the name or color of a category the caller owns.",
+      "operation": "mutation",
+      "operationDigest": "sha256:03686b7bc8872d4bf41a850f720bbbc6a4a3af819fc1aee66d647094ce7a0397",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "description": "CategoryColor is a swatch from the fixed category palette. The interface maps each name to the actual shades, so the stored value stays valid across theme changes.",
+                "enum": [
+                  "amber",
+                  "ash",
+                  "cobalt",
+                  "dusk",
+                  "eucalyptus",
+                  "forest",
+                  "ink",
+                  "lagoon",
+                  "lavender",
+                  "moss",
+                  "mulberry",
+                  "ochre",
+                  "olive",
+                  "oxblood",
+                  "pewter",
+                  "rose",
+                  "sand",
+                  "slate",
+                  "stone",
+                  "terracotta",
+                  "umber"
+                ],
+                "oneOf": [
+                  {
+                    "const": "amber",
+                    "description": "ColorAmber is the amber swatch."
+                  },
+                  {
+                    "const": "ash",
+                    "description": "ColorAsh is the ash swatch."
+                  },
+                  {
+                    "const": "cobalt",
+                    "description": "ColorCobalt is the cobalt swatch."
+                  },
+                  {
+                    "const": "dusk",
+                    "description": "ColorDusk is the dusk swatch."
+                  },
+                  {
+                    "const": "eucalyptus",
+                    "description": "ColorEucalyptus is the eucalyptus swatch."
+                  },
+                  {
+                    "const": "forest",
+                    "description": "ColorForest is the forest swatch."
+                  },
+                  {
+                    "const": "ink",
+                    "description": "ColorInk is the ink swatch."
+                  },
+                  {
+                    "const": "lagoon",
+                    "description": "ColorLagoon is the lagoon swatch."
+                  },
+                  {
+                    "const": "lavender",
+                    "description": "ColorLavender is the lavender swatch."
+                  },
+                  {
+                    "const": "moss",
+                    "description": "ColorMoss is the moss swatch."
+                  },
+                  {
+                    "const": "mulberry",
+                    "description": "ColorMulberry is the mulberry swatch."
+                  },
+                  {
+                    "const": "ochre",
+                    "description": "ColorOchre is the ochre swatch."
+                  },
+                  {
+                    "const": "olive",
+                    "description": "ColorOlive is the olive swatch."
+                  },
+                  {
+                    "const": "oxblood",
+                    "description": "ColorOxblood is the oxblood swatch."
+                  },
+                  {
+                    "const": "pewter",
+                    "description": "ColorPewter is the pewter swatch."
+                  },
+                  {
+                    "const": "rose",
+                    "description": "ColorRose is the rose swatch."
+                  },
+                  {
+                    "const": "sand",
+                    "description": "ColorSand is the sand swatch."
+                  },
+                  {
+                    "const": "slate",
+                    "description": "ColorSlate is the slate swatch."
+                  },
+                  {
+                    "const": "stone",
+                    "description": "ColorStone is the stone swatch."
+                  },
+                  {
+                    "const": "terracotta",
+                    "description": "ColorTerracotta is the terracotta swatch."
+                  },
+                  {
+                    "const": "umber",
+                    "description": "ColorUmber is the umber swatch."
+                  }
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replacement color; omit to keep the current color."
+          },
+          "id": {
+            "description": "Category to edit.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replacement name; omit to keep the current name."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "additionalProperties": false,
+            "description": "UpdateCategory renames and/or recolours the category args.ID for the calling user and\nreturns the row. Only fields that are given change; a null name or colour is refused\n(INVALID_VALUE), a new name is validated as in CreateCategory, and with no changes the\ncurrent row is returned unchanged. It needs a read_write credential. Rows written: the\none category.\n\nCategory is a label a user files events under, such as groceries or rent. Each user has their own set: the built-in defaults are copied into the user's categories the first time they are needed, and the user can rename, recolour, delete or add to them.\n\nNames are unique per user, and so is the built-in key.",
+            "properties": {
+              "builtin_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "BuiltinKey is the key of the built-in default this category was created from, which lets automatic categorisation target it even after a rename; null for a category the user created."
+              },
+              "color": {
+                "anyOf": [
+                  {
+                    "description": "CategoryColor is a swatch from the fixed category palette. The interface maps each name to the actual shades, so the stored value stays valid across theme changes.",
+                    "enum": [
+                      "amber",
+                      "ash",
+                      "cobalt",
+                      "dusk",
+                      "eucalyptus",
+                      "forest",
+                      "ink",
+                      "lagoon",
+                      "lavender",
+                      "moss",
+                      "mulberry",
+                      "ochre",
+                      "olive",
+                      "oxblood",
+                      "pewter",
+                      "rose",
+                      "sand",
+                      "slate",
+                      "stone",
+                      "terracotta",
+                      "umber"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "amber",
+                        "description": "ColorAmber is the amber swatch."
+                      },
+                      {
+                        "const": "ash",
+                        "description": "ColorAsh is the ash swatch."
+                      },
+                      {
+                        "const": "cobalt",
+                        "description": "ColorCobalt is the cobalt swatch."
+                      },
+                      {
+                        "const": "dusk",
+                        "description": "ColorDusk is the dusk swatch."
+                      },
+                      {
+                        "const": "eucalyptus",
+                        "description": "ColorEucalyptus is the eucalyptus swatch."
+                      },
+                      {
+                        "const": "forest",
+                        "description": "ColorForest is the forest swatch."
+                      },
+                      {
+                        "const": "ink",
+                        "description": "ColorInk is the ink swatch."
+                      },
+                      {
+                        "const": "lagoon",
+                        "description": "ColorLagoon is the lagoon swatch."
+                      },
+                      {
+                        "const": "lavender",
+                        "description": "ColorLavender is the lavender swatch."
+                      },
+                      {
+                        "const": "moss",
+                        "description": "ColorMoss is the moss swatch."
+                      },
+                      {
+                        "const": "mulberry",
+                        "description": "ColorMulberry is the mulberry swatch."
+                      },
+                      {
+                        "const": "ochre",
+                        "description": "ColorOchre is the ochre swatch."
+                      },
+                      {
+                        "const": "olive",
+                        "description": "ColorOlive is the olive swatch."
+                      },
+                      {
+                        "const": "oxblood",
+                        "description": "ColorOxblood is the oxblood swatch."
+                      },
+                      {
+                        "const": "pewter",
+                        "description": "ColorPewter is the pewter swatch."
+                      },
+                      {
+                        "const": "rose",
+                        "description": "ColorRose is the rose swatch."
+                      },
+                      {
+                        "const": "sand",
+                        "description": "ColorSand is the sand swatch."
+                      },
+                      {
+                        "const": "slate",
+                        "description": "ColorSlate is the slate swatch."
+                      },
+                      {
+                        "const": "stone",
+                        "description": "ColorStone is the stone swatch."
+                      },
+                      {
+                        "const": "terracotta",
+                        "description": "ColorTerracotta is the terracotta swatch."
+                      },
+                      {
+                        "const": "umber",
+                        "description": "ColorUmber is the umber swatch."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Color is the palette swatch used to draw the category."
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ID identifies this category."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name is the label shown to the user; unique per user."
+              }
+            },
+            "required": [
+              "builtin_key",
+              "color",
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
     }
   ]
 }

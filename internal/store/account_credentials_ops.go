@@ -88,7 +88,7 @@ func RevokeInvite(ctx context.Context, caller *Caller[Principal], args RevokeInv
 		return golem.Row[Invite]{}, err
 	}
 	var revoked golem.Row[Invite]
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		invite, err := tx.Invites.FindUnique(ctx, Invites.ByID.Value(args.ID), Invites.Select(Invites.UsedAt, Invites.RevokedAt))
 		if err != nil {
 			return err

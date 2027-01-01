@@ -1,0 +1,14 @@
+# Revoke an invitation issued by the calling administrator.
+mutation RevokeInvite(
+  # Invitation to revoke.
+  $id: UUID!
+) {
+  invite: revokeInvite(id: $id) {
+    id
+    email
+    created_at: createdAt
+    expires_at: expiresAt
+    used_at: usedAt
+    revoked_at: revokedAt
+  }
+}

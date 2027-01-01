@@ -1,0 +1,16 @@
+# Update the name or color of a category the caller owns.
+mutation UpdateCategory(
+  # Category to edit.
+  $id: UUID!
+  # Replacement name; omit to keep the current name.
+  $name: String
+  # Replacement color; omit to keep the current color.
+  $color: CategoryColor
+) {
+  category: updateCategory(id: $id, name: $name, color: $color) {
+    id
+    name
+    color
+    builtin_key: builtinKey
+  }
+}

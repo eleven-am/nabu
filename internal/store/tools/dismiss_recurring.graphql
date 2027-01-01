@@ -1,0 +1,20 @@
+# Hide a recurring charge and keep it from being detected again.
+mutation DismissRecurring(
+  # Recurring series to dismiss.
+  $id: UUID!
+) {
+  charge: dismissRecurring(seriesId: $id) {
+    id
+    payee_key: payeeKey
+    frequency
+    amount
+    pricing
+    currency
+    last_seen: lastSeen
+    next_expected: nextExpected
+    standing
+    occurrences
+    origin
+    status
+  }
+}

@@ -35,7 +35,7 @@ func MarkRecurring(ctx context.Context, caller *Caller[Principal], args MarkRecu
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var marked golem.Row[RecurringSeries]
-	err := caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	err := runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		writes := callerRecurringTx(tx)
 		if err := requireMarkablePurchase(ctx, tx, args.EventID); err != nil {
 			return err
@@ -132,7 +132,7 @@ func setSeriesStatus(ctx context.Context, caller *Caller[Principal], operation s
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var changed golem.Row[RecurringSeries]
-	err := caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	err := runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		if _, err := tx.RecurringSerieses.Update(ctx, RecurringSerieses.ByID.Value(seriesID), RecurringSerieses.Update(RecurringSerieses.Status.Set(status)), seriesIdentity()); err != nil {
 			return err
 		}

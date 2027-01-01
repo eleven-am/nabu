@@ -6,13 +6,16 @@ import (
 	"github.com/eleven-am/golem/go/golem"
 )
 
-var mcpWriteTools = []string{"create_category"}
+var mcpWriteTools = []string{
+	"create_category", "create_tab", "dismiss_recurring", "mark_recurring", "restore_recurring", "revoke_invite", "update_category",
+}
 
 // MCPWriteToolNames returns the declared mutations that require consent and write scope.
 func MCPWriteToolNames() []string { return slices.Clone(mcpWriteTools) }
 
 var mcpAdminTools = map[string]struct{}{
-	"list_invites": {},
+	"list_invites":  {},
+	"revoke_invite": {},
 }
 
 // MCPToolRequiresAdmin reports which declared tools require admin at discovery and call.
@@ -27,6 +30,42 @@ func DefineOperations(operations *golem.Operations) {
 	golem.MCPDocument(operations, "internal/store/tools/create_category.graphql", "CreateCategory",
 		golem.MCPMetadata(golem.MCPToolMetadata{
 			Title: "Create category", ReadOnlyHint: false, DestructiveHint: false,
+			IdempotentHint: false, OpenWorldHint: false,
+		}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/update_category.graphql", "UpdateCategory",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Update category", ReadOnlyHint: false, DestructiveHint: false,
+			IdempotentHint: false, OpenWorldHint: false,
+		}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/create_tab.graphql", "CreateTab",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Create tab", ReadOnlyHint: false, DestructiveHint: false,
+			IdempotentHint: false, OpenWorldHint: false,
+		}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/revoke_invite.graphql", "RevokeInvite",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Revoke invitation", ReadOnlyHint: false, DestructiveHint: true,
+			IdempotentHint: true, OpenWorldHint: false,
+		}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/mark_recurring.graphql", "MarkRecurring",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Mark recurring charge", ReadOnlyHint: false, DestructiveHint: true,
+			IdempotentHint: false, OpenWorldHint: false,
+		}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/dismiss_recurring.graphql", "DismissRecurring",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Dismiss recurring charge", ReadOnlyHint: false, DestructiveHint: false,
+			IdempotentHint: false, OpenWorldHint: false,
+		}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/restore_recurring.graphql", "RestoreRecurring",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Restore recurring charge", ReadOnlyHint: false, DestructiveHint: false,
 			IdempotentHint: false, OpenWorldHint: false,
 		}),
 	)

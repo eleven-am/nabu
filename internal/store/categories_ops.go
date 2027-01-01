@@ -222,7 +222,7 @@ func UpdateCategory(ctx context.Context, caller *Caller[Principal], args UpdateC
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var updated golem.Row[Category]
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		if err := lockCategoryNames(ctx, tx, userID); err != nil {
 			return err
 		}

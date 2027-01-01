@@ -1,0 +1,24 @@
+# Mark a purchase as a recurring charge with the chosen frequency.
+mutation MarkRecurring(
+  # Purchase transaction to use as an anchor.
+  $event_id: UUID!
+  # Expected interval between charges.
+  $frequency: RecurringFrequency!
+  # Pricing pattern; omit to infer it.
+  $pricing: RecurringPricing
+) {
+  charge: markRecurring(eventId: $event_id, frequency: $frequency, pricing: $pricing) {
+    id
+    payee_key: payeeKey
+    frequency
+    amount
+    pricing
+    currency
+    last_seen: lastSeen
+    next_expected: nextExpected
+    standing
+    occurrences
+    origin
+    status
+  }
+}
