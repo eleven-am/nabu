@@ -129,14 +129,12 @@ func mcpBinding(credential string, attempt graphql.MCPWriteAttempt) (string, err
 // MCPReceiptHooks claims retry keys and records receipts in the admitted write transaction.
 func MCPReceiptHooks(deps Dependencies) graphql.MCPWriteHooks[Principal, *CallerTx[Principal]] {
 	return graphql.MCPWriteHooks[Principal, *CallerTx[Principal]]{
-		Claim: func(ctx context.Context, principal Principal, tx *CallerTx[Principal], attempt graphql.MCPWriteAttempt) (graphql.MCPWriteClaim, error) {
-			return claimMCPReceipt(ctx, deps, principal, tx, attempt)
-		},
+		Claim:  deps.claimMCPReceipt,
 		Record: recordMCPReceipt,
 	}
 }
 
-func claimMCPReceipt(ctx context.Context, deps Dependencies, principal Principal, tx *CallerTx[Principal], attempt graphql.MCPWriteAttempt) (graphql.MCPWriteClaim, error) {
+func (deps Dependencies) claimMCPReceipt(ctx context.Context, principal Principal, tx *CallerTx[Principal], attempt graphql.MCPWriteAttempt) (graphql.MCPWriteClaim, error) {
 	if !principal.HasMCPWriteCredential() {
 		return graphql.MCPWriteClaim{}, &golem.Error{Code: golem.CodeForbidden, Message: "MCP write requires a verifiable credential"}
 	}
