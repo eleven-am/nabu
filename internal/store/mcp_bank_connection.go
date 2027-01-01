@@ -78,14 +78,15 @@ func MCPStartBankConnection(ctx context.Context, caller *Caller[Principal], args
 	user := golem.ActorFrom[Actor](ctx).UserID
 	var id golem.UUID
 	_, err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
-		row, err := SystemEscape(tx).MCPBankRequests.Create(ctx, MCPBankRequests.Create(
-			MCPBankRequests.UserID.Create(user), MCPBankRequests.Bank.Create(bank.Name), MCPBankRequests.Country.Create(bank.Country),
-			MCPBankRequests.State.Create(bankAuthorizationQueued), MCPBankRequests.SealedURL.Create([]byte{}),
-			MCPBankRequests.ExpiresAt.Create(deps.Now().Add(pendingConnectionLifetime))), MCPBankRequests.Select(MCPBankRequests.ID))
+		id, err = activeMCPReceiptID(ctx, tx, user)
 		if err != nil {
 			return err
 		}
-		id, err = selectedValue(row, MCPBankRequests.ID)
+		_, err = SystemEscape(tx).MCPBankRequests.Create(ctx, MCPBankRequests.Create(
+			MCPBankRequests.ID.Create(id), MCPBankRequests.UserID.Create(user),
+			MCPBankRequests.Bank.Create(bank.Name), MCPBankRequests.Country.Create(bank.Country),
+			MCPBankRequests.State.Create(bankAuthorizationQueued), MCPBankRequests.SealedURL.Create([]byte{}),
+			MCPBankRequests.ExpiresAt.Create(deps.Now().Add(pendingConnectionLifetime))))
 		if err != nil {
 			return err
 		}

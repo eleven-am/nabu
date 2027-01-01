@@ -1,19 +1,8 @@
 package store
 
 import (
-	"slices"
-
 	"github.com/eleven-am/golem/go/golem"
 )
-
-var mcpWriteTools = []string{
-	"add_to_tab", mcpAssignCategory, "create_category", "create_tab", "delete_category", "dismiss_recurring",
-	linkPayeeOperation, "mark_recurring", "remove_from_tab", "request_sync", mcpResetCategory, "restore_recurring",
-	"revoke_invite", "start_bank_connection", "update_category",
-}
-
-// MCPWriteToolNames returns the declared mutations that require consent and write scope.
-func MCPWriteToolNames() []string { return slices.Clone(mcpWriteTools) }
 
 var mcpAdminTools = map[string]struct{}{
 	"list_invites":  {},

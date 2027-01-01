@@ -164,6 +164,22 @@ func replayMCPReceipt(row golem.Row[MCPWriteReceipt], credential, binding string
 	return graphql.MCPWriteClaim{State: graphql.MCPWritePending, Receipt: id.String()}, nil
 }
 
+// activeMCPReceiptID reads the sole claim in the current write transaction.
+// Claim and Record share the SQLite writer, so other transactions expose no uncommitted claims.
+func activeMCPReceiptID(ctx context.Context, tx *CallerTx[Principal], user golem.UUID) (golem.UUID, error) {
+	const ambiguousClaimLimit = 2
+	rows, err := SystemEscape(tx).MCPWriteReceipts.FindMany(ctx,
+		MCPWriteReceipts.Where(MCPWriteReceipts.UserID.Eq(user).And(MCPWriteReceipts.Committed.Eq(false))),
+		MCPWriteReceipts.Select(MCPWriteReceipts.ID), MCPWriteReceipts.Take(ambiguousClaimLimit))
+	if err != nil {
+		return golem.UUID{}, err
+	}
+	if len(rows) != 1 {
+		return golem.UUID{}, errors.New("MCP bank start requires one active write receipt")
+	}
+	return selectedValue(rows[0], MCPWriteReceipts.ID)
+}
+
 func recordMCPReceipt(ctx context.Context, principal Principal, tx *CallerTx[Principal], _ graphql.MCPWriteAttempt, receipt string) error {
 	id, err := golem.ParseUUID(receipt)
 	if err != nil {

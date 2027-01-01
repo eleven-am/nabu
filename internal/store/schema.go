@@ -80,8 +80,6 @@ type Principal struct {
 	// CredentialVersion is the user's credential version at the time the credential was issued.
 	CredentialVersion int32
 
-	// BrowserSession identifies a verified external browser session.
-
 	mcpBearerDigest string
 	scopeRole       Role
 }

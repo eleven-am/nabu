@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	"github.com/eleven-am/nabu/internal/httpapi"
+	"github.com/eleven-am/nabu/internal/store"
 )
 
 func TestSmokeFirstSignUpBecomesAdminAndInvitesGateTheRest(t *testing.T) {
@@ -85,10 +86,7 @@ func TestSmokeMCPOverAPIKeyHonoursScopeAndRevocation(t *testing.T) {
 	if err != nil || accounts.IsError || !strings.Contains(toolText(t, accounts), accountDisplay) {
 		t.Fatalf("list_accounts = %v, %v, want the fixture account", accounts, err)
 	}
-	denied, err := s.callTool(session, "request_sync")
-	if err != nil || !denied.IsError || !strings.Contains(toolText(t, denied), "read scope") {
-		t.Fatalf("request_sync with a read key = %v, %v, want the scope tool error", denied, err)
-	}
+	requireHiddenMCPWrite(t, session)
 
 	var revoked struct{}
 	s.mustGraphQL(token, fmt.Sprintf(`mutation { revokeApiKey(id: %q) { id } }`, keyID), &revoked)
@@ -213,9 +211,15 @@ func TestSmokeMCPOverOAuthFlowServesReadWriteGrantUntilRevoked(t *testing.T) {
 	if err != nil || accounts.IsError || !strings.Contains(toolText(t, accounts), accountDisplay) {
 		t.Fatalf("list_accounts over oauth = %v, %v, want the fixture account", accounts, err)
 	}
-	cooldown, err := s.callTool(session, "request_sync")
-	if err != nil || !cooldown.IsError || strings.Contains(toolText(t, cooldown), "read scope") {
-		t.Fatalf("request_sync with a read_write grant = %v, %v, want the cooldown refusal and not a scope refusal", cooldown, err)
+	arguments := map[string]any{"name": "OAuth fixture category", "color": "ash", store.MCPRequestID: "oauth-smoke-write"}
+	params := &mcp.CallToolParams{Name: "create_category", Arguments: arguments}
+	applied, err := session.CallTool(t.Context(), params)
+	if err != nil || applied.IsError {
+		t.Fatalf("create_category with a read_write grant = %v, %v, want a committed write", applied, err)
+	}
+	replayed, err := session.CallTool(t.Context(), params)
+	if err != nil || replayed.IsError || !strings.Contains(toolText(t, replayed), "already committed") {
+		t.Fatalf("create_category retry = %v, %v, want a committed receipt", replayed, err)
 	}
 	oauthToken := s.accessTokenOf(handler)
 	response, _ := s.request(http.MethodPost, "/graphql", "Bearer "+oauthToken, strings.NewReader(`{"query":"query { __typename }"}`), "application/json")
@@ -243,10 +247,25 @@ func TestSmokeMCPOverOAuthFlowRefusesWritesToAReadGrant(t *testing.T) {
 	s.onboardedUser()
 	session, _ := s.oauthSession("read")
 
-	denied, err := s.callTool(session, "request_sync")
+	requireHiddenMCPWrite(t, session)
+}
 
-	if err != nil || !denied.IsError || !strings.Contains(toolText(t, denied), "read scope") {
-		t.Fatalf("request_sync with a read grant = %v, %v, want the scope tool error", denied, err)
+func requireHiddenMCPWrite(t *testing.T, session *mcp.ClientSession) {
+	t.Helper()
+	catalog, err := session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("tools/list: %v", err)
+	}
+	for _, tool := range catalog.Tools {
+		if tool.Name == "request_sync" {
+			t.Fatal("request_sync is visible to a read credential")
+		}
+	}
+	denied, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: "request_sync", Arguments: map[string]any{store.MCPRequestID: "read-only-smoke-write"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "unknown tool") {
+		t.Fatalf("request_sync with a read credential = %v, %v, want unknown tool", denied, err)
 	}
 }
 

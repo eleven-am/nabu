@@ -3,7 +3,6 @@ package mcpapi_test
 import (
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,10 +107,14 @@ func TestMountedMCPCatalogRequiresAValidRequestIDOnEveryWrite(t *testing.T) {
 
 	catalog, err := session.ListTools(t.Context(), nil)
 	require.NoError(t, err)
-	writes := store.MCPWriteToolNames()
+	writes := []string{
+		"add_to_tab", "assign_category", "create_category", "create_tab", "delete_category", "dismiss_recurring",
+		"link_payee", "mark_recurring", "remove_from_tab", "request_sync", "reset_category", "restore_recurring",
+		"revoke_invite", "start_bank_connection", "update_category",
+	}
 	var found []string
 	for _, tool := range catalog.Tools {
-		if !slices.Contains(writes, tool.Name) {
+		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint == nil || *tool.Annotations.ReadOnlyHint {
 			continue
 		}
 		raw, err := json.Marshal(tool.InputSchema)
@@ -209,4 +212,42 @@ func receiptSession(t *testing.T, env *storetest.Env, user storetest.TestUser, e
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = session.Close() })
 	return session
+}
+
+func TestMountedMCPBankStartReplayReturnsThePollableRequestID(t *testing.T) {
+	env := storetest.New(t, storetest.WithAuth(storetest.BuiltinAuth()))
+	owner := env.AddUser(t, "alice", store.RoleMember)
+	session := receiptSession(t, env, owner, mountDeclaredMCP(t, env), "bank writer")
+	params := &mcp.CallToolParams{Name: "start_bank_connection", Arguments: map[string]any{
+		"aspsp_name": "Fixture Bank", "country": "FR", store.MCPRequestID: "bank-start-1",
+	}}
+
+	first, err := session.CallTool(t.Context(), params)
+	require.NoError(t, err)
+	require.False(t, first.IsError, "%+v", first.Content)
+	retry, err := session.CallTool(t.Context(), params)
+	require.NoError(t, err)
+	require.False(t, retry.IsError, "%+v", retry.Content)
+	receipt := receiptMetadata(t, retry)
+	require.Equal(t, "committed", receipt.State)
+	require.NotEmpty(t, receipt.Receipt)
+	require.Equal(t, receiptMetadata(t, first), receipt)
+
+	status, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "bank_connection_status", Arguments: map[string]any{
+		"request_id": receipt.Receipt,
+	}})
+	require.NoError(t, err)
+	require.False(t, status.IsError, "%+v", status.Content)
+	raw, err := json.Marshal(status.StructuredContent)
+	require.NoError(t, err)
+	var job struct {
+		RequestID string `json:"request_id"`
+		State     string
+	}
+	require.NoError(t, json.Unmarshal(raw, &job))
+	require.Equal(t, receipt.Receipt, job.RequestID)
+	require.Equal(t, "queued", job.State)
+	count, err := env.System.MCPBankRequests.Count(t.Context(), store.MCPBankRequests.Where(golem.All[store.MCPBankRequest]()))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 }

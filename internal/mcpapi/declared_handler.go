@@ -30,17 +30,13 @@ func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger, write
 		ReportInternalError: func(ctx context.Context, err error) {
 			log.ErrorContext(ctx, "MCP execution failed", "error", err)
 		},
-	}, writes)
+	}, bindAdvertisedCatalog(writes))
 	if err != nil {
 		return nil, err
 	}
-	transportBackend, err := withWriteArguments(backend)
+	transportBackend, writeKeys, err := withWriteArguments(backend)
 	if err != nil {
 		return nil, err
-	}
-	writeKeys := make(map[string]golemmcp.WriteKeySource)
-	for _, name := range store.MCPWriteToolNames() {
-		writeKeys[name] = golemmcp.WriteKeySource{Location: golemmcp.WriteKeyArgument, Field: store.MCPRequestID}
 	}
 	return declaredTransport(golemmcp.Config[store.Principal]{
 		Backend:   transportBackend,
