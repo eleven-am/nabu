@@ -49,7 +49,7 @@ func TestListTransactionsLinksAPaymentToItsRecurringCharge(t *testing.T) {
 	reconcileFor(t, env, alice)
 	c := connectDeclaredMCP(t, env, apiKeyPrincipal(t, env, alice, store.ScopeRead))
 	var charges recurringCharges
-	c.succeed(t, "recurring_charges", nil, &charges)
+	c.succeed(t, "recurring_charges", map[string]any{}, &charges)
 
 	links := map[string]namedTransaction{}
 	for _, listed := range listNovember(t, c, nil) {

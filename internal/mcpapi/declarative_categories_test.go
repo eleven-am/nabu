@@ -27,6 +27,7 @@ func TestDeclaredListCategoriesExposesOrderedCallerCategories(t *testing.T) {
 	alice := env.AddUser(t, "alice", store.RoleMember)
 	bob := env.AddUser(t, "bob", store.RoleMember)
 	seedCategories(t, env, alice)
+	seedCategories(t, env, bob)
 	_, err := store.Mutate(t.Context(), env.Caller(t, alice, store.ScopeReadWrite), store.CreateCategory, store.CreateCategoryArgs{Name: "Pets", Color: store.ColorAsh})
 	require.NoError(t, err)
 

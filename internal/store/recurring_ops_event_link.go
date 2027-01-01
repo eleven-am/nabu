@@ -27,7 +27,10 @@ func LoadEventRecurringLinks(ctx context.Context, eventIDs []golem.UUID, _ Event
 	if err != nil {
 		return nil, err
 	}
-	links := make(map[golem.UUID]*EventRecurringLink, len(holding))
+	links := make(map[golem.UUID]*EventRecurringLink, len(eventIDs))
+	for _, id := range eventIDs {
+		links[id] = nil
+	}
 	if len(holding) == 0 {
 		return links, nil
 	}
