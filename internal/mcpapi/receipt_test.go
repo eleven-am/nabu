@@ -15,7 +15,7 @@ import (
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
 
-func TestMountedMCPReplaysTheReceiptOnlyForTheOriginalCredentialAndInput(t *testing.T) {
+func TestMountedMCPReplaysTheReceiptOnlyForTheOriginalUserAndInput(t *testing.T) {
 	env := storetest.New(t, storetest.WithAuth(storetest.BuiltinAuth()))
 	owner := env.AddUser(t, "alice", store.RoleMember)
 	other := env.AddUser(t, "bob", store.RoleMember)
@@ -39,16 +39,16 @@ func TestMountedMCPReplaysTheReceiptOnlyForTheOriginalCredentialAndInput(t *test
 	require.Equal(t, receipt, receiptMetadata(t, replayed))
 	require.Nil(t, replayed.StructuredContent)
 
-	changed, err := first.CallTool(t.Context(), categoryWriteParams(requestID, "Changed input"))
+	changed, err := second.CallTool(t.Context(), categoryWriteParams(requestID, "Changed input"))
 	require.NoError(t, err)
 	require.True(t, changed.IsError)
 	require.Equal(t, "CONFLICT", receiptMetadata(t, changed).Code)
 
 	otherCredential, err := second.CallTool(t.Context(), params)
 	require.NoError(t, err)
-	require.True(t, otherCredential.IsError)
-	require.Equal(t, "CONFLICT", receiptMetadata(t, otherCredential).Code)
-	require.Empty(t, receiptMetadata(t, otherCredential).Receipt)
+	require.False(t, otherCredential.IsError, "%+v", otherCredential.Content)
+	require.Nil(t, otherCredential.StructuredContent)
+	require.Equal(t, receipt, receiptMetadata(t, otherCredential))
 
 	otherTool, err := first.CallTool(t.Context(), &mcp.CallToolParams{Name: "create_tab", Arguments: map[string]any{
 		"name": "Changed tool", store.MCPRequestID: requestID,
@@ -157,6 +157,25 @@ func TestMountedMCPCatalogRequiresAValidRequestIDOnEveryWrite(t *testing.T) {
 	require.Zero(t, count)
 }
 
+func TestMountedMCPFailedWriteLeavesTheRetryIDFree(t *testing.T) {
+	env := storetest.New(t, storetest.WithAuth(storetest.BuiltinAuth()))
+	owner := env.AddUser(t, "alice", store.RoleMember)
+	session := receiptSession(t, env, owner, mountDeclaredMCP(t, env), "writer")
+	const key = "category-retry-after-failure"
+
+	failed, err := session.CallTool(t.Context(), categoryWriteParams(key, ""))
+	require.NoError(t, err)
+	require.True(t, failed.IsError)
+	count, err := env.System.MCPWriteReceipts.Count(t.Context(), store.MCPWriteReceipts.Where(golem.All[store.MCPWriteReceipt]()))
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	applied, err := session.CallTool(t.Context(), categoryWriteParams(key, "Fixed fixture category"))
+	require.NoError(t, err)
+	require.False(t, applied.IsError, "%+v", applied.Content)
+	require.Equal(t, "committed", receiptMetadata(t, applied).State)
+}
+
 func TestMCPReceiptCleanupRemovesOnlyExpiredRows(t *testing.T) {
 	env := storetest.New(t)
 	owner := env.AddUser(t, "alice", store.RoleMember)
@@ -172,7 +191,6 @@ func TestMCPReceiptCleanupRemovesOnlyExpiredRows(t *testing.T) {
 			store.MCPWriteReceipts.UserID.Create(owner.ID), store.MCPWriteReceipts.KeyHash.Create(entry.key),
 			store.MCPWriteReceipts.Credential.Create("fixture"), store.MCPWriteReceipts.Binding.Create("fixture"),
 			store.MCPWriteReceipts.CreatedAt.Create(now.Add(-time.Hour)), store.MCPWriteReceipts.ExpiresAt.Create(entry.expires),
-			store.MCPWriteReceipts.Committed.Create(true),
 		))
 		require.NoError(t, err)
 	}

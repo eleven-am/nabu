@@ -384439,11 +384439,11 @@
       "id": "0009_mcp_write_receipt",
       "parentId": "0008_ledger_correction_revision",
       "parentChainHash": "d50a7b344397c82c0bfc6d723704486648eb91510d9f37ccf73c16a8ef3edf9b",
-      "chainHash": "55f7557d3b7cc495ad69575d529306ea665c23708fec9d7fb7df2367310c1b55",
+      "chainHash": "64259ae55eb598dc789a6544f7a91327f1d400dd8452b6326974a3cd18f1174e",
       "files": [
         {
           "path": "migrations/sqlite/0009_mcp_write_receipt.after.snapshot.json",
-          "sha256": "eb917d4ada3ab6c496146b422ca29ad07c8b91502f4de4083f73bd7fe80acb5a"
+          "sha256": "5104731fa8331c580967831db535f6ffc8b775f55600f9477db9af1a3b0a07bc"
         },
         {
           "path": "migrations/sqlite/0009_mcp_write_receipt.before.snapshot.json",
@@ -384451,17 +384451,17 @@
         },
         {
           "path": "migrations/sqlite/0009_mcp_write_receipt.sql",
-          "sha256": "cd2376aec6d62e034a740b0d0b0879848a54b3a1921e97fda8e5c9aaab6be891"
+          "sha256": "12599f96aa1e3fa0e1c9a82de9831f65d08be8a5a2b85ab31f351a6566d7c35d"
         }
       ],
       "manual": null,
       "operations": [
         {
-          "id": "3a9cabac52ea56d64abf02d89193e0f5",
+          "id": "c595ba90f16472f7fd93c8ef207b5762",
           "kind": "createTable",
           "stage": 20,
           "objectId": "921e725d674fbaf74d6a1ce1dcd8e026",
-          "after": "81fedc6cb7c00a2ab5bb6b9914d81e509a09d51eae3bb5d50d4e7de6a5c23662",
+          "after": "00e84e6998618d01c8eaca6d9c494a5f57f21eb75560d03cf3069f3b566d3b88",
           "dependencies": null,
           "capabilities": null,
           "mode": "transactional",
@@ -384475,7 +384475,7 @@
           "objectId": "9031db36c15b6e9fbe0f5b0283686304",
           "after": "51975f1c5a3a8d405036238c4fd7389cdba0db499b02f0266d2ac7c6c538d0bf",
           "dependencies": [
-            "3a9cabac52ea56d64abf02d89193e0f5"
+            "c595ba90f16472f7fd93c8ef207b5762"
           ],
           "capabilities": null,
           "mode": "transactional",
@@ -384483,15 +384483,15 @@
           "logicalPath": "9031db36c15b6e9fbe0f5b0283686304"
         },
         {
-          "id": "d35ba23c21adaea3aa34c026d662e6d2",
+          "id": "75ddf6a56f710cfe23cf4eb9d446f8ca",
           "kind": "recordSchemaVersion",
           "stage": 100,
           "objectId": "schema-version",
           "before": "c83e8e63dee3578c199a4255602321d6a3893266691d7b3588da36253390df16",
-          "after": "297858b6b7111708308f7fdcc38ba6a45fce4c107bba773773669fef476672a0",
+          "after": "a4e6929a45e619361bfbdcb4ec6f480237f6d4d31e7553caafee8a3aebea8511",
           "dependencies": [
             "1226d7a82a98b68a9ff364a98c0a6f47",
-            "3a9cabac52ea56d64abf02d89193e0f5"
+            "c595ba90f16472f7fd93c8ef207b5762"
           ],
           "capabilities": null,
           "mode": "transactional",
@@ -384504,17 +384504,17 @@
           "ordinal": 0,
           "mode": "transactional",
           "operations": [
-            "3a9cabac52ea56d64abf02d89193e0f5",
+            "c595ba90f16472f7fd93c8ef207b5762",
             "1226d7a82a98b68a9ff364a98c0a6f47",
-            "d35ba23c21adaea3aa34c026d662e6d2"
+            "75ddf6a56f710cfe23cf4eb9d446f8ca"
           ],
           "beforeFingerprint": "c83e8e63dee3578c199a4255602321d6a3893266691d7b3588da36253390df16",
-          "afterFingerprint": "297858b6b7111708308f7fdcc38ba6a45fce4c107bba773773669fef476672a0"
+          "afterFingerprint": "a4e6929a45e619361bfbdcb4ec6f480237f6d4d31e7553caafee8a3aebea8511"
         }
       ],
       "risks": [
         {
-          "operationId": "3a9cabac52ea56d64abf02d89193e0f5",
+          "operationId": "c595ba90f16472f7fd93c8ef207b5762",
           "risk": "safe"
         },
         {
@@ -384522,15 +384522,15 @@
           "risk": "locking"
         },
         {
-          "operationId": "d35ba23c21adaea3aa34c026d662e6d2",
+          "operationId": "75ddf6a56f710cfe23cf4eb9d446f8ca",
           "risk": "safe"
         }
       ],
       "approvals": null,
       "beforeModel": "79d6188a3ab6e8d4260bbb16a5484ddfffbf5212f2fa2dc1a03d378d6ebe1272",
-      "afterModel": "2ba0427f59115d888833e426f159a17f2ea2aa3944bab630cddf005e3476768e",
+      "afterModel": "203bc36ae736de3ab214d1a77cd62409849d71e66ed1e20369460d4db67fe1b6",
       "beforePhysical": "c83e8e63dee3578c199a4255602321d6a3893266691d7b3588da36253390df16",
-      "afterPhysical": "297858b6b7111708308f7fdcc38ba6a45fce4c107bba773773669fef476672a0",
+      "afterPhysical": "a4e6929a45e619361bfbdcb4ec6f480237f6d4d31e7553caafee8a3aebea8511",
       "beforeSnapshot": {
         "Version": 4,
         "CanonicalVersion": 4,
@@ -422902,33 +422902,9 @@
                 "RequiredCapabilities": null
               },
               {
-                "ID": "fb7d468a743d16d1c1bfc227b4a40784",
-                "Name": "committed",
-                "Ordinal": 5,
-                "Storage": {
-                  "Kind": "sqlite.integer",
-                  "Precision": 0,
-                  "Scale": 0,
-                  "Length": 0,
-                  "Symbol": null
-                },
-                "Nullable": false,
-                "Default": {
-                  "Kind": "literal",
-                  "Literal": {
-                    "kind": "bool",
-                    "canonical": "false"
-                  },
-                  "Expression": null
-                },
-                "Generated": null,
-                "Collation": null,
-                "RequiredCapabilities": null
-              },
-              {
                 "ID": "cc7c1fe23685b3d0dadfd44065c1e582",
                 "Name": "created_at",
-                "Ordinal": 6,
+                "Ordinal": 5,
                 "Storage": {
                   "Kind": "sqlite.integer",
                   "Precision": 0,
@@ -422949,7 +422925,7 @@
               {
                 "ID": "e9ed44ddee53a1f286fad09e200dbed9",
                 "Name": "expires_at",
-                "Ordinal": 7,
+                "Ordinal": 6,
                 "Storage": {
                   "Kind": "sqlite.integer",
                   "Precision": 0,
@@ -423385,47 +423361,6 @@
                       "Nullable": false,
                       "Symbol": null,
                       "Column": "8854ca3a769a6ae421bb8cf1f0b0f75a",
-                      "Literal": null,
-                      "Operands": []
-                    }
-                  ]
-                },
-                "RequiredCapabilities": null
-              },
-              {
-                "ID": "c148d184f9567a2a484892ea23c1b443",
-                "Name": "ck_mcp_write_receipts_committed_bool_c148d184f9",
-                "Expression": {
-                  "Kind": "operator",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": {
-                    "Identity": "sqlite.check.bool-domain",
-                    "Kind": "operator",
-                    "Version": 1,
-                    "Provider": "sqlite"
-                  },
-                  "Column": null,
-                  "Literal": null,
-                  "Operands": [
-                    {
-                      "Kind": "column",
-                      "Type": {
-                        "Kind": "sqlite.integer",
-                        "Precision": 0,
-                        "Scale": 0,
-                        "Length": 0,
-                        "Symbol": null
-                      },
-                      "Nullable": false,
-                      "Symbol": null,
-                      "Column": "fb7d468a743d16d1c1bfc227b4a40784",
                       "Literal": null,
                       "Operands": []
                     }
@@ -437174,16 +437109,16 @@
     {
       "id": "0010_mcp_bank_request",
       "parentId": "0009_mcp_write_receipt",
-      "parentChainHash": "55f7557d3b7cc495ad69575d529306ea665c23708fec9d7fb7df2367310c1b55",
-      "chainHash": "17d1edb1dd6c26c5208b3a3b8507c60098592b727eca49c7a03da3001b0573a5",
+      "parentChainHash": "64259ae55eb598dc789a6544f7a91327f1d400dd8452b6326974a3cd18f1174e",
+      "chainHash": "04ab1ef80ad591a50313d08e5c84e8af34590e50097da7f814cebcc9d113b6fa",
       "files": [
         {
           "path": "migrations/sqlite/0010_mcp_bank_request.after.snapshot.json",
-          "sha256": "d669d3b78e87f103a7f79a3fa030c3537eb3e7e3abd143faf977ae2aae12dda4"
+          "sha256": "fa4c794e9544bbb7a3e820555f9476f41cca7c1203af4247e2f07fd52a5090c1"
         },
         {
           "path": "migrations/sqlite/0010_mcp_bank_request.before.snapshot.json",
-          "sha256": "eb917d4ada3ab6c496146b422ca29ad07c8b91502f4de4083f73bd7fe80acb5a"
+          "sha256": "5104731fa8331c580967831db535f6ffc8b775f55600f9477db9af1a3b0a07bc"
         },
         {
           "path": "migrations/sqlite/0010_mcp_bank_request.sql",
@@ -437233,12 +437168,12 @@
           "logicalPath": "9cbe8e4fb959054df6ec5501b903e47f"
         },
         {
-          "id": "8e9a11e1fa446375f5c40c8160a9a5f4",
+          "id": "85db684c5a875440e820f35fe5034d20",
           "kind": "recordSchemaVersion",
           "stage": 100,
           "objectId": "schema-version",
-          "before": "297858b6b7111708308f7fdcc38ba6a45fce4c107bba773773669fef476672a0",
-          "after": "2188f70749496db08c258e7f5ee04cce8410153cbaa039ee6998648fe3ba7785",
+          "before": "a4e6929a45e619361bfbdcb4ec6f480237f6d4d31e7553caafee8a3aebea8511",
+          "after": "c4f82f970858b081eb0f1c54822e9e1141d2a6167778d5d5823e324d01fb1343",
           "dependencies": [
             "3d8cceccd438499b19cdd2b3c86f31a5",
             "47291f6cdfc84736ea44cc4e2a616a60",
@@ -437258,10 +437193,10 @@
             "3d8cceccd438499b19cdd2b3c86f31a5",
             "745fae8b3f07438a98d779af0a152ff3",
             "47291f6cdfc84736ea44cc4e2a616a60",
-            "8e9a11e1fa446375f5c40c8160a9a5f4"
+            "85db684c5a875440e820f35fe5034d20"
           ],
-          "beforeFingerprint": "297858b6b7111708308f7fdcc38ba6a45fce4c107bba773773669fef476672a0",
-          "afterFingerprint": "2188f70749496db08c258e7f5ee04cce8410153cbaa039ee6998648fe3ba7785"
+          "beforeFingerprint": "a4e6929a45e619361bfbdcb4ec6f480237f6d4d31e7553caafee8a3aebea8511",
+          "afterFingerprint": "c4f82f970858b081eb0f1c54822e9e1141d2a6167778d5d5823e324d01fb1343"
         }
       ],
       "risks": [
@@ -437278,15 +437213,15 @@
           "risk": "locking"
         },
         {
-          "operationId": "8e9a11e1fa446375f5c40c8160a9a5f4",
+          "operationId": "85db684c5a875440e820f35fe5034d20",
           "risk": "safe"
         }
       ],
       "approvals": null,
-      "beforeModel": "2ba0427f59115d888833e426f159a17f2ea2aa3944bab630cddf005e3476768e",
-      "afterModel": "49525f8e74e9a34f7811b1ad25f6e971ebb45a881057c330a46f4ee2125e87ad",
-      "beforePhysical": "297858b6b7111708308f7fdcc38ba6a45fce4c107bba773773669fef476672a0",
-      "afterPhysical": "2188f70749496db08c258e7f5ee04cce8410153cbaa039ee6998648fe3ba7785",
+      "beforeModel": "203bc36ae736de3ab214d1a77cd62409849d71e66ed1e20369460d4db67fe1b6",
+      "afterModel": "c0f558282bf7d2cfcad40d64aa7e8338e02ad8bf5b8ec48ff9326d785206769d",
+      "beforePhysical": "a4e6929a45e619361bfbdcb4ec6f480237f6d4d31e7553caafee8a3aebea8511",
+      "afterPhysical": "c4f82f970858b081eb0f1c54822e9e1141d2a6167778d5d5823e324d01fb1343",
       "beforeSnapshot": {
         "Version": 4,
         "CanonicalVersion": 4,
@@ -449662,33 +449597,9 @@
                 "RequiredCapabilities": null
               },
               {
-                "ID": "fb7d468a743d16d1c1bfc227b4a40784",
-                "Name": "committed",
-                "Ordinal": 5,
-                "Storage": {
-                  "Kind": "sqlite.integer",
-                  "Precision": 0,
-                  "Scale": 0,
-                  "Length": 0,
-                  "Symbol": null
-                },
-                "Nullable": false,
-                "Default": {
-                  "Kind": "literal",
-                  "Literal": {
-                    "kind": "bool",
-                    "canonical": "false"
-                  },
-                  "Expression": null
-                },
-                "Generated": null,
-                "Collation": null,
-                "RequiredCapabilities": null
-              },
-              {
                 "ID": "cc7c1fe23685b3d0dadfd44065c1e582",
                 "Name": "created_at",
-                "Ordinal": 6,
+                "Ordinal": 5,
                 "Storage": {
                   "Kind": "sqlite.integer",
                   "Precision": 0,
@@ -449709,7 +449620,7 @@
               {
                 "ID": "e9ed44ddee53a1f286fad09e200dbed9",
                 "Name": "expires_at",
-                "Ordinal": 7,
+                "Ordinal": 6,
                 "Storage": {
                   "Kind": "sqlite.integer",
                   "Precision": 0,
@@ -450145,47 +450056,6 @@
                       "Nullable": false,
                       "Symbol": null,
                       "Column": "8854ca3a769a6ae421bb8cf1f0b0f75a",
-                      "Literal": null,
-                      "Operands": []
-                    }
-                  ]
-                },
-                "RequiredCapabilities": null
-              },
-              {
-                "ID": "c148d184f9567a2a484892ea23c1b443",
-                "Name": "ck_mcp_write_receipts_committed_bool_c148d184f9",
-                "Expression": {
-                  "Kind": "operator",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": {
-                    "Identity": "sqlite.check.bool-domain",
-                    "Kind": "operator",
-                    "Version": 1,
-                    "Provider": "sqlite"
-                  },
-                  "Column": null,
-                  "Literal": null,
-                  "Operands": [
-                    {
-                      "Kind": "column",
-                      "Type": {
-                        "Kind": "sqlite.integer",
-                        "Precision": 0,
-                        "Scale": 0,
-                        "Length": 0,
-                        "Symbol": null
-                      },
-                      "Nullable": false,
-                      "Symbol": null,
-                      "Column": "fb7d468a743d16d1c1bfc227b4a40784",
                       "Literal": null,
                       "Operands": []
                     }
@@ -476837,33 +476707,9 @@
                 "RequiredCapabilities": null
               },
               {
-                "ID": "fb7d468a743d16d1c1bfc227b4a40784",
-                "Name": "committed",
-                "Ordinal": 5,
-                "Storage": {
-                  "Kind": "sqlite.integer",
-                  "Precision": 0,
-                  "Scale": 0,
-                  "Length": 0,
-                  "Symbol": null
-                },
-                "Nullable": false,
-                "Default": {
-                  "Kind": "literal",
-                  "Literal": {
-                    "kind": "bool",
-                    "canonical": "false"
-                  },
-                  "Expression": null
-                },
-                "Generated": null,
-                "Collation": null,
-                "RequiredCapabilities": null
-              },
-              {
                 "ID": "cc7c1fe23685b3d0dadfd44065c1e582",
                 "Name": "created_at",
-                "Ordinal": 6,
+                "Ordinal": 5,
                 "Storage": {
                   "Kind": "sqlite.integer",
                   "Precision": 0,
@@ -476884,7 +476730,7 @@
               {
                 "ID": "e9ed44ddee53a1f286fad09e200dbed9",
                 "Name": "expires_at",
-                "Ordinal": 7,
+                "Ordinal": 6,
                 "Storage": {
                   "Kind": "sqlite.integer",
                   "Precision": 0,
@@ -477320,47 +477166,6 @@
                       "Nullable": false,
                       "Symbol": null,
                       "Column": "8854ca3a769a6ae421bb8cf1f0b0f75a",
-                      "Literal": null,
-                      "Operands": []
-                    }
-                  ]
-                },
-                "RequiredCapabilities": null
-              },
-              {
-                "ID": "c148d184f9567a2a484892ea23c1b443",
-                "Name": "ck_mcp_write_receipts_committed_bool_c148d184f9",
-                "Expression": {
-                  "Kind": "operator",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": {
-                    "Identity": "sqlite.check.bool-domain",
-                    "Kind": "operator",
-                    "Version": 1,
-                    "Provider": "sqlite"
-                  },
-                  "Column": null,
-                  "Literal": null,
-                  "Operands": [
-                    {
-                      "Kind": "column",
-                      "Type": {
-                        "Kind": "sqlite.integer",
-                        "Precision": 0,
-                        "Scale": 0,
-                        "Length": 0,
-                        "Symbol": null
-                      },
-                      "Nullable": false,
-                      "Symbol": null,
-                      "Column": "fb7d468a743d16d1c1bfc227b4a40784",
                       "Literal": null,
                       "Operands": []
                     }

@@ -1,12 +1,12 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "physical_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "49525f8e74e9a34f7811b1ad25f6e971ebb45a881057c330a46f4ee2125e87ad",
-  "contractFingerprint": "011a3b8668ffddc11acd36f6f258c39caf4ae46c10cc1919c0bc9fbeb88c2bb6",
+  "modelFingerprint": "c0f558282bf7d2cfcad40d64aa7e8338e02ad8bf5b8ec48ff9326d785206769d",
+  "contractFingerprint": "b7d0024f5ba85a879b047000913814a2acf127abdfe1daa1776090807904f4c4",
   "provider": "sqlite",
-  "physicalFingerprint": "2188f70749496db08c258e7f5ee04cce8410153cbaa039ee6998648fe3ba7785",
+  "physicalFingerprint": "c4f82f970858b081eb0f1c54822e9e1141d2a6167778d5d5823e324d01fb1343",
   "systemFingerprint": "d6708a47301ee066206197e42da408ead766812d75190dbd32b281392c80245e",
-  "generationDigest": "d2d85f56d5d04de5ffe8e2f2fb162118741706a6757fe6ea40227f5f362dcfba",
+  "generationDigest": "01114b771be604bbb15453ce279f8e3bb9fc31b209d1f2791505fb22d9548ea6",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -12917,33 +12917,9 @@
             "RequiredCapabilities": null
           },
           {
-            "ID": "fb7d468a743d16d1c1bfc227b4a40784",
-            "Name": "committed",
-            "Ordinal": 5,
-            "Storage": {
-              "Kind": "sqlite.integer",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 0,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "literal",
-              "Literal": {
-                "kind": "bool",
-                "canonical": "false"
-              },
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
             "ID": "cc7c1fe23685b3d0dadfd44065c1e582",
             "Name": "created_at",
-            "Ordinal": 6,
+            "Ordinal": 5,
             "Storage": {
               "Kind": "sqlite.integer",
               "Precision": 0,
@@ -12964,7 +12940,7 @@
           {
             "ID": "e9ed44ddee53a1f286fad09e200dbed9",
             "Name": "expires_at",
-            "Ordinal": 7,
+            "Ordinal": 6,
             "Storage": {
               "Kind": "sqlite.integer",
               "Precision": 0,
@@ -13400,47 +13376,6 @@
                   "Nullable": false,
                   "Symbol": null,
                   "Column": "8854ca3a769a6ae421bb8cf1f0b0f75a",
-                  "Literal": null,
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "c148d184f9567a2a484892ea23c1b443",
-            "Name": "ck_mcp_write_receipts_committed_bool_c148d184f9",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.bool-domain",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "fb7d468a743d16d1c1bfc227b4a40784",
                   "Literal": null,
                   "Operands": []
                 }

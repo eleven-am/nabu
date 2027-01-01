@@ -38,12 +38,10 @@ type MCPWriteReceipt struct {
 	UserID golem.UUID `db:"user_id"`
 	// KeyHash identifies the request without storing the raw retry key.
 	KeyHash string `db:"key_hash" golem:"type=varchar(64)"`
-	// Credential identifies the verified requester without storing the raw token.
+	// Credential records the original verified requester without storing the raw token.
 	Credential string `db:"credential" golem:"type=varchar(64)"`
-	// Binding covers the credential, tool, catalog, operation and normalized arguments.
+	// Binding covers the tool, catalog, operation and normalized arguments within the user namespace.
 	Binding string `db:"binding" golem:"type=varchar(64)"`
-	// Committed records the outcome in the same transaction as the write.
-	Committed bool `db:"committed" golem:"default=false"`
 	// CreatedAt is when the write claimed the retry key.
 	CreatedAt time.Time `db:"created_at"`
 	// ExpiresAt is when the receipt becomes eligible for cleanup.
@@ -118,8 +116,8 @@ func mcpCredential(principal Principal) string {
 	return mcpHash(data)
 }
 
-func mcpBinding(credential string, attempt graphql.MCPWriteAttempt) (string, error) {
-	data, err := json.Marshal([]any{credential, attempt.Tool, attempt.CatalogDigest, attempt.OperationDigest, attempt.Arguments})
+func mcpBinding(attempt graphql.MCPWriteAttempt) (string, error) {
+	data, err := json.Marshal([]any{attempt.Tool, attempt.CatalogDigest, attempt.OperationDigest, attempt.Arguments})
 	if err != nil {
 		return "", err
 	}
@@ -146,8 +144,7 @@ func (deps Dependencies) claimMCPReceipt(ctx context.Context, principal Principa
 		return graphql.MCPWriteClaim{}, err
 	}
 	attempt.CatalogDigest = write.catalogDigest
-	credential := mcpCredential(principal)
-	binding, err := mcpBinding(credential, attempt)
+	binding, err := mcpBinding(attempt)
 	if err != nil {
 		return graphql.MCPWriteClaim{}, err
 	}
@@ -155,18 +152,18 @@ func (deps Dependencies) claimMCPReceipt(ctx context.Context, principal Principa
 	receipts := SystemEscape(tx).MCPWriteReceipts
 	row, found, err := receipts.FindFirst(ctx,
 		MCPWriteReceipts.Where(MCPWriteReceipts.UserID.Eq(principal.UserID).And(MCPWriteReceipts.KeyHash.Eq(key))),
-		MCPWriteReceipts.Select(MCPWriteReceipts.ID, MCPWriteReceipts.Credential, MCPWriteReceipts.Binding, MCPWriteReceipts.Committed))
+		MCPWriteReceipts.Select(MCPWriteReceipts.ID, MCPWriteReceipts.Binding))
 	if err != nil {
 		return graphql.MCPWriteClaim{}, err
 	}
 	if found {
-		return replayMCPReceipt(row, credential, binding)
+		return replayMCPReceipt(row, binding)
 	}
 
 	now := deps.Now()
 	_, err = receipts.Create(ctx, MCPWriteReceipts.Create(
 		MCPWriteReceipts.ID.Create(write.receipt), MCPWriteReceipts.UserID.Create(principal.UserID),
-		MCPWriteReceipts.KeyHash.Create(key), MCPWriteReceipts.Credential.Create(credential),
+		MCPWriteReceipts.KeyHash.Create(key), MCPWriteReceipts.Credential.Create(mcpCredential(principal)),
 		MCPWriteReceipts.Binding.Create(binding), MCPWriteReceipts.CreatedAt.Create(now),
 		MCPWriteReceipts.ExpiresAt.Create(now.Add(mcpReceiptRetention)),
 	))
@@ -176,37 +173,31 @@ func (deps Dependencies) claimMCPReceipt(ctx context.Context, principal Principa
 	return graphql.MCPWriteClaim{Execute: true, Receipt: write.receipt.String()}, nil
 }
 
-// replayMCPReceipt checks a retained key against the original credential and inputs.
-func replayMCPReceipt(row golem.Row[MCPWriteReceipt], credential, binding string) (graphql.MCPWriteClaim, error) {
+// replayMCPReceipt checks a caller-owned retry key against the original tool and inputs.
+func replayMCPReceipt(row golem.Row[MCPWriteReceipt], binding string) (graphql.MCPWriteClaim, error) {
 	fields := &rowFields[MCPWriteReceipt]{row: row}
 	id := required(fields, MCPWriteReceipts.ID)
-	savedCredential := required(fields, MCPWriteReceipts.Credential)
 	savedBinding := required(fields, MCPWriteReceipts.Binding)
-	committed := required(fields, MCPWriteReceipts.Committed)
 	if fields.err != nil {
 		return graphql.MCPWriteClaim{}, fields.err
 	}
-	if savedCredential != credential || savedBinding != binding {
-		return graphql.MCPWriteClaim{}, &golem.Error{Code: golem.CodeConflict, Message: "MCP request ID was already used for a different write or credential"}
+	if savedBinding != binding {
+		return graphql.MCPWriteClaim{}, &golem.Error{Code: golem.CodeConflict, Message: "MCP request ID was already used for a different write"}
 	}
-	if committed {
-		return graphql.MCPWriteClaim{State: graphql.MCPWriteCommitted, Receipt: id.String()}, nil
-	}
-	return graphql.MCPWriteClaim{State: graphql.MCPWritePending, Receipt: id.String()}, nil
+	return graphql.MCPWriteClaim{State: graphql.MCPWriteCommitted, Receipt: id.String()}, nil
 }
 
-func recordMCPReceipt(ctx context.Context, principal Principal, tx *CallerTx[Principal], _ graphql.MCPWriteAttempt, receipt string) error {
-	id, err := golem.ParseUUID(receipt)
+// recordMCPReceipt checks that the write boundary kept the original claim reference.
+// Claim already inserted the receipt in the same transaction as the operation.
+func recordMCPReceipt(ctx context.Context, _ Principal, _ *CallerTx[Principal], _ graphql.MCPWriteAttempt, receipt string) error {
+	write, err := mcpWriteFrom(ctx)
 	if err != nil {
 		return err
 	}
-	count, err := SystemEscape(tx).MCPWriteReceipts.UpdateMany(ctx, golem.And(
-		MCPWriteReceipts.ID.Eq(id), MCPWriteReceipts.UserID.Eq(principal.UserID), MCPWriteReceipts.Committed.Eq(false)),
-		MCPWriteReceipts.UpdateMany(MCPWriteReceipts.Committed.Set(true)))
-	if err == nil && count != 1 {
-		return errors.New("MCP write receipt was not recorded")
+	if receipt != write.receipt.String() {
+		return errors.New("MCP write receipt reference changed")
 	}
-	return err
+	return nil
 }
 
 // PurgeExpiredMCPRecords removes elapsed receipts and bank requests in bounded pages.

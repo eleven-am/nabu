@@ -12906,33 +12906,9 @@
           "RequiredCapabilities": null
         },
         {
-          "ID": "fb7d468a743d16d1c1bfc227b4a40784",
-          "Name": "committed",
-          "Ordinal": 5,
-          "Storage": {
-            "Kind": "sqlite.integer",
-            "Precision": 0,
-            "Scale": 0,
-            "Length": 0,
-            "Symbol": null
-          },
-          "Nullable": false,
-          "Default": {
-            "Kind": "literal",
-            "Literal": {
-              "kind": "bool",
-              "canonical": "false"
-            },
-            "Expression": null
-          },
-          "Generated": null,
-          "Collation": null,
-          "RequiredCapabilities": null
-        },
-        {
           "ID": "cc7c1fe23685b3d0dadfd44065c1e582",
           "Name": "created_at",
-          "Ordinal": 6,
+          "Ordinal": 5,
           "Storage": {
             "Kind": "sqlite.integer",
             "Precision": 0,
@@ -12953,7 +12929,7 @@
         {
           "ID": "e9ed44ddee53a1f286fad09e200dbed9",
           "Name": "expires_at",
-          "Ordinal": 7,
+          "Ordinal": 6,
           "Storage": {
             "Kind": "sqlite.integer",
             "Precision": 0,
@@ -13389,47 +13365,6 @@
                 "Nullable": false,
                 "Symbol": null,
                 "Column": "8854ca3a769a6ae421bb8cf1f0b0f75a",
-                "Literal": null,
-                "Operands": []
-              }
-            ]
-          },
-          "RequiredCapabilities": null
-        },
-        {
-          "ID": "c148d184f9567a2a484892ea23c1b443",
-          "Name": "ck_mcp_write_receipts_committed_bool_c148d184f9",
-          "Expression": {
-            "Kind": "operator",
-            "Type": {
-              "Kind": "sqlite.integer",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 0,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Symbol": {
-              "Identity": "sqlite.check.bool-domain",
-              "Kind": "operator",
-              "Version": 1,
-              "Provider": "sqlite"
-            },
-            "Column": null,
-            "Literal": null,
-            "Operands": [
-              {
-                "Kind": "column",
-                "Type": {
-                  "Kind": "sqlite.integer",
-                  "Precision": 0,
-                  "Scale": 0,
-                  "Length": 0,
-                  "Symbol": null
-                },
-                "Nullable": false,
-                "Symbol": null,
-                "Column": "fb7d468a743d16d1c1bfc227b4a40784",
                 "Literal": null,
                 "Operands": []
               }

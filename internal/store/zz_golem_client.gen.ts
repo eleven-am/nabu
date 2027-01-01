@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "011a3b8668ffddc11acd36f6f258c39caf4ae46c10cc1919c0bc9fbeb88c2bb6",
+  "contract": "b7d0024f5ba85a879b047000913814a2acf127abdfe1daa1776090807904f4c4",
   "models": {
     /**
      * Account is one bank account of a user. It outlives the BankSession that exposed it: reconnecting the bank moves the same account onto the new session, found again by AccountKey, so its records and balances stay attached.

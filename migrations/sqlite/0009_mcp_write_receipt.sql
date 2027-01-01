@@ -4,7 +4,6 @@ CREATE TABLE "mcp_write_receipts" (
   "key_hash" TEXT NOT NULL,
   "credential" TEXT NOT NULL,
   "binding" TEXT NOT NULL,
-  "committed" INTEGER NOT NULL DEFAULT 0,
   "created_at" INTEGER NOT NULL,
   "expires_at" INTEGER NOT NULL,
   CONSTRAINT "pk_mcp_write_receipts" PRIMARY KEY ("id"),
@@ -16,6 +15,5 @@ CREATE TABLE "mcp_write_receipts" (
   CONSTRAINT "ck_mcp_write_receipts_key_hash_string_length_4a5568e8cc" CHECK (("key_hash" IS NULL OR length("key_hash") <= 64)),
   CONSTRAINT "ck_mcp_write_receipts_created_at_datetime_615d46fdc6" CHECK (("created_at" IS NULL OR "created_at" % 1 = 0)),
   CONSTRAINT "ck_mcp_write_receipts_credential_string_length_679be67bb3" CHECK (("credential" IS NULL OR length("credential") <= 64)),
-  CONSTRAINT "ck_mcp_write_receipts_user_id_uuid_8f3fda0860" CHECK (("user_id" IS NULL OR (length("user_id") = 36 AND lower("user_id") = "user_id" AND substr("user_id", 9, 1) = '-' AND substr("user_id", 14, 1) = '-' AND substr("user_id", 19, 1) = '-' AND substr("user_id", 24, 1) = '-' AND "user_id" NOT GLOB '*[^0-9a-f-]*'))),
-  CONSTRAINT "ck_mcp_write_receipts_committed_bool_c148d184f9" CHECK (("committed" IS NULL OR "committed" IN (0, 1)))
+  CONSTRAINT "ck_mcp_write_receipts_user_id_uuid_8f3fda0860" CHECK (("user_id" IS NULL OR (length("user_id") = 36 AND lower("user_id") = "user_id" AND substr("user_id", 9, 1) = '-' AND substr("user_id", 14, 1) = '-' AND substr("user_id", 19, 1) = '-' AND substr("user_id", 24, 1) = '-' AND "user_id" NOT GLOB '*[^0-9a-f-]*')))
 ) STRICT;

@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "model_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "49525f8e74e9a34f7811b1ad25f6e971ebb45a881057c330a46f4ee2125e87ad",
-  "contractFingerprint": "011a3b8668ffddc11acd36f6f258c39caf4ae46c10cc1919c0bc9fbeb88c2bb6",
-  "generationDigest": "d2d85f56d5d04de5ffe8e2f2fb162118741706a6757fe6ea40227f5f362dcfba",
+  "modelFingerprint": "c0f558282bf7d2cfcad40d64aa7e8338e02ad8bf5b8ec48ff9326d785206769d",
+  "contractFingerprint": "b7d0024f5ba85a879b047000913814a2acf127abdfe1daa1776090807904f4c4",
+  "generationDigest": "01114b771be604bbb15453ce279f8e3bb9fc31b209d1f2791505fb22d9548ea6",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -5898,7 +5898,7 @@
             "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000CreatedAt",
             "goName": "CreatedAt",
             "logicalName": "CreatedAt",
-            "declarationOrder": 6,
+            "declarationOrder": 5,
             "kind": "scalar",
             "scalar": {
               "column": "created_at",
@@ -5934,7 +5934,7 @@
             "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000User",
             "goName": "User",
             "logicalName": "User",
-            "declarationOrder": 8,
+            "declarationOrder": 7,
             "kind": "relation",
             "relation": {
               "relationId": "77edb572b2596769475f57916dd5597f",
@@ -5947,7 +5947,7 @@
             "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000ExpiresAt",
             "goName": "ExpiresAt",
             "logicalName": "ExpiresAt",
-            "declarationOrder": 7,
+            "declarationOrder": 6,
             "kind": "scalar",
             "scalar": {
               "column": "expires_at",
@@ -5956,31 +5956,6 @@
                 "precision": 6
               },
               "nullable": false,
-              "updated": false,
-              "databaseReadOnly": false
-            }
-          },
-          {
-            "id": "fb7d468a743d16d1c1bfc227b4a40784",
-            "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000Committed",
-            "goName": "Committed",
-            "logicalName": "Committed",
-            "declarationOrder": 5,
-            "kind": "scalar",
-            "scalar": {
-              "column": "committed",
-              "type": {
-                "kind": "bool"
-              },
-              "nullable": false,
-              "default": {
-                "kind": "literal",
-                "producer": "database",
-                "literal": {
-                  "kind": "bool",
-                  "canonical": "false"
-                }
-              },
               "updated": false,
               "databaseReadOnly": false
             }

@@ -127,8 +127,8 @@ func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error)
 }
 
 // assertedMCPVerifier verifies the proxy assertion for the MCP surface.
-// For write receipts it relies on the trusted gateway to forward the bearer
-// credential that produced the assertion.
+// For the receipt audit digest, the trusted gateway forwards the original
+// bearer that produced the assertion.
 func (h *host) assertedMCPVerifier() auth.TokenVerifier {
 	return func(_ context.Context, bearer string, r *http.Request) (*auth.TokenInfo, error) {
 		principal, credential, err := h.assertedPrincipal(r, store.SurfaceMCP)

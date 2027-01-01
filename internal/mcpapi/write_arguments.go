@@ -95,7 +95,7 @@ func writeInputSchema(source json.RawMessage) (json.RawMessage, error) {
 	property, err := json.Marshal(map[string]any{
 		"type": "string", "minLength": 1, "maxLength": store.MCPRequestIDMaxLength,
 		"pattern":     store.MCPRequestIDPattern,
-		"description": fmt.Sprintf("Client-generated retry ID, 1–%d ASCII characters. Start with a letter or digit, then use letters, digits, '.', '_', ':' or '-'. Reuse only for the same write.", store.MCPRequestIDMaxLength),
+		"description": fmt.Sprintf("Client-generated retry ID, 1–%d ASCII characters. Start with a letter or digit, then use letters, digits, '.', '_', ':' or '-'. Reuse only for the same write by the same user.", store.MCPRequestIDMaxLength),
 	})
 	if err != nil {
 		return nil, err
