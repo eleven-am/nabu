@@ -91,7 +91,7 @@ func mcpHash(value []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// WithMCPBearer binds an externally verified MCP request to its forwarded bearer.
+// WithMCPBearer retains a digest of the forwarded bearer for receipt audit.
 func (principal Principal) WithMCPBearer(token string) Principal {
 	if token != "" {
 		principal.mcpBearerDigest = mcpHash([]byte(token))
@@ -99,7 +99,7 @@ func (principal Principal) WithMCPBearer(token string) Principal {
 	return principal
 }
 
-// HasMCPWriteCredential reports whether the receipt can be bound to the verified credential.
+// HasMCPWriteCredential reports whether the verified credential can be identified for a write.
 func (principal Principal) HasMCPWriteCredential() bool {
 	switch principal.Credential {
 	case CredentialExternal:
