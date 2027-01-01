@@ -221,7 +221,7 @@ func TestIsisMCPApprovalRequiresTheBrowserSessionAndOwnOrigin(t *testing.T) {
 		config.IsisAssertionHeader: sign(http.MethodGet, path, sdk.CredentialSession, browserWriteScope),
 	}, "")
 	require.Equal(t, http.StatusOK, response.Code, bodyOf(t, response))
-	require.Contains(t, bodyOf(t, response), "Fixture category")
+	require.Contains(t, response.Body.String(), "Fixture category")
 
 	response = f.send(http.MethodPost, path, map[string]string{
 		config.IsisAssertionHeader: sign(http.MethodPost, path, sdk.CredentialSession, browserWriteScope),
