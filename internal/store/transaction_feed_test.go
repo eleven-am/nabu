@@ -354,25 +354,29 @@ func TestTransactionFeedShowsWhenAPayeeWasMergedAndHow(t *testing.T) {
 
 func TestTransactionFeedPagesThroughEverythingOnceInStableOrder(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
-	for index := range 11 {
-		fixture.spendOn(t, fixture.current, fmt.Sprintf("R%02d", index), fmt.Sprintf("2026-11-%02d", 1+index/3), "1.00", fmt.Sprintf("row-%02d", index))
+	for index := range 12 {
+		fixture.spendOn(t, fixture.current, fmt.Sprintf("R%02d", index), fmt.Sprintf("2026-11-%02d", 1+index/4), "1.00", fmt.Sprintf("row-%02d", index))
 	}
 	fixture.regroup(t)
 	whole := fetchFeedPage(t, fixture.env, fixture.user, map[string]any{"take": 60})
-	require.Len(t, whole.Items, 11)
+	require.Len(t, whole.Items, 12)
 	require.Nil(t, whole.Next)
 
 	var walked []feedItem
-	variables := map[string]any{"take": 4}
+	variables := map[string]any{"take": 3}
 	for pages := 0; ; pages++ {
 		require.Less(t, pages, 10, "traversal did not end")
 		page := fetchFeedPage(t, fixture.env, fixture.user, variables)
+		require.Len(t, page.Items, 3)
+		if pages == 1 {
+			require.Equal(t, walked[len(walked)-1].Date, page.Items[0].Date)
+			require.Less(t, page.Items[2].Date, page.Items[0].Date)
+		}
 		walked = append(walked, page.Items...)
 		if page.Next == nil {
 			break
 		}
-		require.Len(t, page.Items, 4)
-		variables = map[string]any{"take": 4, "after": *page.Next}
+		variables["after"] = *page.Next
 	}
 
 	assert.Equal(t, whole.Items, walked)
@@ -395,20 +399,25 @@ func compareText(left, right string) int {
 
 func TestTransactionFeedContinuationBreaksTiesOnTheEventID(t *testing.T) {
 	fixture := newLedgerFixture(t, "alice")
-	for index := range 8 {
+	for index := range 12 {
 		fixture.spendOn(t, fixture.current, fmt.Sprintf("T%d", index), "2026-11-05", "1.00", fmt.Sprintf("row-%d", index))
 	}
 	fixture.regroup(t)
 	whole := fetchFeedPage(t, fixture.env, fixture.user, map[string]any{"take": 60})
+	require.Len(t, whole.Items, 12)
+
 	var walked []feedItem
-	variables := map[string]any{"take": 3}
-	for pages := 0; pages < 10; pages++ {
+	variables := map[string]any{"take": 4}
+	for pageIndex := range 3 {
 		page := fetchFeedPage(t, fixture.env, fixture.user, variables)
+		require.Len(t, page.Items, 4)
 		walked = append(walked, page.Items...)
-		if page.Next == nil {
-			break
+		if pageIndex == 2 {
+			require.Nil(t, page.Next)
+		} else {
+			require.NotNil(t, page.Next)
+			variables["after"] = *page.Next
 		}
-		variables = map[string]any{"take": 3, "after": *page.Next}
 	}
 
 	assert.Equal(t, whole.Items, walked)

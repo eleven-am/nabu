@@ -19,6 +19,7 @@ var errEveryAliasFound = errors.New("every alias of the payee has been found")
 
 // PayeeProfileArgs names the payee, by payee key, whose profile is requested.
 type PayeeProfileArgs struct {
+	// PayeeKey identifies the payee whose aliases and payment history should be summarised.
 	PayeeKey string `golem:"graphql=payeeKey"`
 }
 
@@ -28,10 +29,14 @@ type PayeeProfileArgs struct {
 // non-move payment, and is nil when there is none. Flow is nil when the payee has no
 // counted events.
 type PayeeProfileView struct {
-	Aliases    []PayeeMerge         `golem:"graphql=aliases"`
-	OwnAccount bool                 `golem:"graphql=ownAccount"`
-	Category   *golem.Row[Category] `golem:"graphql=category"`
-	Flow       *PayeeFlowView       `golem:"graphql=flow"`
+	// Aliases lists other payee identities merged into this one.
+	Aliases []PayeeMerge `golem:"graphql=aliases"`
+	// OwnAccount reports whether this payee is one of the user’s own accounts.
+	OwnAccount bool `golem:"graphql=ownAccount"`
+	// Category is the category currently associated with the payee.
+	Category *golem.Row[Category] `golem:"graphql=category"`
+	// Flow summarises the directions of money flow for the payee.
+	Flow *PayeeFlowView `golem:"graphql=flow"`
 }
 
 // PayeeProfile returns the profile of the payee args.PayeeKey for the calling user: merged

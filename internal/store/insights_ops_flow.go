@@ -173,8 +173,10 @@ func monthTotalsOf(sums []flowSum, shown monthFigures) ([]MonthTotal, error) {
 // with a nil category for uncategorised spending. Coverage is the whole percentage of the
 // spending that is categorised, and is nil when there was no spending.
 type CategorySpending struct {
+	// Categories lists the spending totals by category in descending order.
 	Categories []CategoryTotal `golem:"graphql=categories"`
-	Coverage   *int32          `golem:"graphql=coverage"`
+	// Coverage is the percentage of spending assigned to a category.
+	Coverage *int32 `golem:"graphql=coverage"`
 }
 
 // CategoryTotals returns the calling user's spending in args.Currency between args.From

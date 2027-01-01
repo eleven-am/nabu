@@ -1,0 +1,23 @@
+# List the caller-visible bank lines for one transaction, oldest first.
+query ListTransactionBankLines(
+  # Transaction ID returned by list_transactions.
+  $event_id: UUID!
+  # Maximum number of bank lines to return.
+  $limit: Int = 50
+  # Continuation from a preceding response for the same transaction and caller.
+  $cursor: String
+) {
+  bank_line_page: eventRecords(eventId: $event_id, after: $cursor, take: $limit) {
+    bank_lines: items {
+      id
+      account_id: accountID
+      account_name: accountName
+      date: effectiveDate
+      amount
+      currency
+      direction
+      remittance_information: remittanceInformation
+    }
+    next_cursor: next
+  }
+}

@@ -207,7 +207,7 @@ func accountHolderOf(ctx context.Context, caller *Caller[Principal], userID gole
 	if err != nil || !found {
 		return "", err
 	}
-	return bankingValue(user, Users.Username)
+	return selectedValue(user, Users.Username)
 }
 
 // bankBalancesAround picks from daily balances the last one before from as the

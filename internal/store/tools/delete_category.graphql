@@ -1,0 +1,7 @@
+# Delete a spending category and queue its ledger regroup.
+mutation DeleteCategory(
+  # Category identifier from list_categories.
+  $id: UUID!
+) {
+  deleted: deleteCategory(id: $id)
+}

@@ -2,9 +2,11 @@ package httpapi_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/eleven-am/golem/go/golem"
 	sdk "github.com/eleven-am/isis-sdk/go"
 	"github.com/eleven-am/isis-sdk/go/isistest"
 	"github.com/stretchr/testify/require"
@@ -12,6 +14,7 @@ import (
 	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/identity"
+	"github.com/eleven-am/nabu/internal/mcpapi"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
@@ -187,4 +190,45 @@ func TestIsisGateAdmitsAScopedLiveSessionWithoutTheLegacyGroup(t *testing.T) {
 
 	require.Equal(t, "connection_ack", server.acknowledged(t, conn))
 	require.EqualValues(t, 1, countUsers(t, f))
+}
+
+func TestIsisMCPWriteReplaysAfterOAuthBearerRefresh(t *testing.T) {
+	auth := proxyAuth()
+	f, issuer := newIsisProxyFixture(t, auth, func(c *httpapi.Config) {
+		handler, err := mcpapi.NewCutoverHandler(c.App, c.Deps, c.Logger)
+		require.NoError(t, err)
+		c.MCP = handler
+	})
+	call := func(bearer string) *httptest.ResponseRecorder {
+		assertion := issuer.AssertionBoundTo(publicURL, sdk.Caller{
+			Subject: "fixture-writer", Kind: sdk.SubjectUser, Credential: sdk.CredentialOAuth,
+			Scopes: []string{auth.WriteScope},
+			Person: &sdk.Person{Email: "writer@example.test", EmailVerified: true},
+		}, http.MethodPost, publicURL+config.MCPPath)
+		return f.send(http.MethodPost, config.MCPPath, map[string]string{
+			config.IsisAssertionHeader: assertion,
+			"Authorization":            "Bearer " + bearer,
+			"Accept":                   "application/json, text/event-stream",
+			"Content-Type":             "application/json",
+		}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_category","arguments":{"name":"Isis fixture","color":"ash","request_id":"isis-write"}}}`)
+	}
+	response := call("fixture-first-token")
+	require.Equal(t, http.StatusOK, response.Code, bodyOf(t, response))
+	require.Contains(t, response.Body.String(), "committed")
+
+	replayed := call("fixture-refreshed-token")
+	require.Equal(t, http.StatusOK, replayed.Code, bodyOf(t, replayed))
+	require.Contains(t, replayed.Body.String(), "already committed")
+	receipts, err := f.env.System.MCPWriteReceipts.FindMany(t.Context(),
+		store.MCPWriteReceipts.Select(store.MCPWriteReceipts.ID))
+	require.NoError(t, err)
+	require.Len(t, receipts, 1)
+	id, ok := golem.Value(receipts[0], store.MCPWriteReceipts.ID).Get()
+	require.True(t, ok)
+	require.Contains(t, response.Body.String(), id.String())
+	require.Contains(t, replayed.Body.String(), id.String())
+
+	count, err := f.env.System.Categories.Count(t.Context(), store.Categories.Where(store.Categories.Name.Eq("Isis fixture")))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 }

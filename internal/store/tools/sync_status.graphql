@@ -1,0 +1,19 @@
+# Show the latest synchronisation runs with their status and counts.
+query SyncStatus(
+  # Number of runs to return, from 1 to 20.
+  $limit: Int = 5
+) {
+  runs: syncRuns(orderBy: [{requestedAt: desc}, {id: desc}], take: $limit) {
+    id
+    trigger
+    status
+    requested_at: requestedAt
+    started_at: startedAt
+    finished_at: finishedAt
+    accounts_synced: accountsSynced
+    accounts_failed: accountsFailed
+    transactions_ingested: transactionsIngested
+    entries_skipped: entriesSkipped
+    error_code: errorCode
+  }
+}

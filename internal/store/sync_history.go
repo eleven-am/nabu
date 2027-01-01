@@ -26,10 +26,14 @@ var finishedSyncStatuses = []SyncStatus{SyncSucceeded, SyncPartial, SyncFailed}
 // stands for. Consecutive scheduled runs that found nothing are folded into one
 // entry covering From to To.
 type SyncHistoryEntry struct {
-	Run  golem.Row[SyncRun] `golem:"graphql=run"`
-	Runs int32              `golem:"graphql=runs"`
-	From time.Time          `golem:"graphql=from"`
-	To   time.Time          `golem:"graphql=to"`
+	// Run is the detailed sync run for an entry representing one run.
+	Run golem.Row[SyncRun] `golem:"graphql=run"`
+	// Runs counts the sync runs represented by this entry.
+	Runs int32 `golem:"graphql=runs"`
+	// From is the beginning of the time span covered by the entry.
+	From time.Time `golem:"graphql=from"`
+	// To is the end of the time span covered by the entry.
+	To time.Time `golem:"graphql=to"`
 }
 
 var syncRunsNewestFirst = rowKeyset[SyncRun, time.Time]{

@@ -146,7 +146,7 @@ func openStore(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *pro
 	if err != nil {
 		return nil, fmt.Errorf("derive page continuation key: %w", err)
 	}
-	p.app, err = store.OpenApp(ctx, store.Config[store.Principal]{
+	p.app, err = openStoreApp(ctx, store.Config[store.Principal]{
 		Database:            p.database,
 		Queue:               jobs.queueConfig(),
 		Pages:               store.NewPageConfig(pageKey),
@@ -156,7 +156,7 @@ func openStore(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *pro
 		ReportEventOperator: eventOperatorReporter(log),
 		ResolvePrincipal:    p.resolvePrincipal,
 		EventLimits:         events.Limits{MaxSubscriptionsPerConnection: liveQueriesPerTab, RevalidateEvery: liveSignInRecheck},
-	})
+	}, store.OpenApp[store.Principal])
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}
@@ -186,13 +186,17 @@ func newPushover(cfg config.Config) *notify.Pushover {
 }
 
 func (p *process) newHandler(ctx context.Context) (http.Handler, error) {
+	mcp, err := mcpapi.NewCutoverHandler(p.app, p.deps, p.log)
+	if err != nil {
+		return nil, fmt.Errorf("create MCP server: %w", err)
+	}
 	httpConfig := httpapi.Config{
 		Logger:      p.log,
 		App:         p.app,
 		System:      p.app.System(),
 		Deps:        p.deps,
 		GraphQL:     p.graphql.Handler(),
-		MCP:         mcpapi.NewHandler(p.app, p.log),
+		MCP:         mcp,
 		MCPVerifier: oauth.NewVerifier(p.app.System(), p.deps, p.log),
 		Proxy:       p.cfg.Proxy,
 		OIDC:        p.cfg.OIDC,

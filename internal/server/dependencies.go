@@ -60,6 +60,7 @@ func newDependencies(cfg config.Config, jobs jobTypes, log *slog.Logger) (store.
 		InviteEmailJob:   jobs.inviteEmail,
 		PayeeIdentifyJob: jobs.payeeIdentify,
 		RegroupJob:       jobs.regroup,
+		MCPBankJob:       jobs.mcpBank,
 		Notifications:    cfg.NotificationsEnabled(),
 		Now:              time.Now,
 		Zone:             cfg.Zone,

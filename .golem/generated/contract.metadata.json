@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "contract_metadata",
   "formatVersion": 1,
-  "modelFingerprint": "4122584bc155d5542a58494123d0929dbf95ff1515db13cf61b03a99b950f59e",
-  "contractFingerprint": "ed0f0a9a8271ef16b7ca255d7412899a97e71f4ac1f5302be525535301501a14",
-  "generationDigest": "37b8e89f5e90bd0d92444f47b0459c11f542e6b859bf9b775fbcfb474ea41ff5",
+  "modelFingerprint": "c0f558282bf7d2cfcad40d64aa7e8338e02ad8bf5b8ec48ff9326d785206769d",
+  "contractFingerprint": "b7d0024f5ba85a879b047000913814a2acf127abdfe1daa1776090807904f4c4",
+  "generationDigest": "01114b771be604bbb15453ce279f8e3bb9fc31b209d1f2791505fb22d9548ea6",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -11,7 +11,7 @@
       "kind": "provider",
       "version": 1
     },
-    "formatVersion": 8,
+    "formatVersion": 9,
     "graphqlAbiVersion": 6,
     "models": [
       {
@@ -920,7 +920,8 @@
             "graphqlName": "tabMembers",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "none"
           },
           {
             "fieldId": "64a583a8bae89bebe1ca0239a8315f5f",
@@ -948,7 +949,8 @@
             "graphqlName": "event",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "6f1b2397bf04536242b48186889538e7",
@@ -1026,7 +1028,8 @@
             "graphqlName": "account",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "ca469e3f039343b8ead68859e67ed40a",
@@ -1394,7 +1397,8 @@
             "graphqlName": "balances",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "none"
           },
           {
             "fieldId": "93f1ffd05a5370cd4a9777121ec4f77a",
@@ -1450,7 +1454,8 @@
             "graphqlName": "bankSession",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "fff53bbfecdb742d0242aae10a99b8a8",
@@ -1787,6 +1792,49 @@
               },
               "maxBatchSize": 100
             }
+          },
+          {
+            "extensionId": "917d20746f10ae264323729470e18aee",
+            "name": "latestBalances",
+            "result": {
+              "kind": "list",
+              "nullable": false,
+              "element": {
+                "kind": "model",
+                "name": "Balance",
+                "nullable": false
+              },
+              "maxItems": 100
+            },
+            "arguments": [],
+            "requires": [
+              "185d25244cdfba8a53d65a196d3b1ade",
+              "4d395a0f0fe2c8fad7c9f224856b5840"
+            ],
+            "resolver": {
+              "modelId": "3bfe411e2e5fd2c42e5888e31a2277a8",
+              "packagePath": "github.com/eleven-am/nabu/internal/store",
+              "receiver": {
+                "packagePath": "",
+                "name": ""
+              },
+              "name": "LoadLatestReportedBalances",
+              "kind": "computedBatch"
+            },
+            "batch": {
+              "keyField": "4d395a0f0fe2c8fad7c9f224856b5840",
+              "loader": {
+                "modelId": "3bfe411e2e5fd2c42e5888e31a2277a8",
+                "packagePath": "github.com/eleven-am/nabu/internal/store",
+                "receiver": {
+                  "packagePath": "",
+                  "name": ""
+                },
+                "name": "LoadLatestReportedBalances",
+                "kind": "computedBatch"
+              },
+              "maxBatchSize": 100
+            }
           }
         ],
         "exposed": true
@@ -1836,7 +1884,8 @@
             "graphqlName": "category",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "985d9f95cc6394ac32e769ba6abc6bc4",
@@ -1941,7 +1990,8 @@
             "graphqlName": "series",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "21f5264d8146ff11bd6ea4c569ea30b7",
@@ -3321,7 +3371,8 @@
             "graphqlName": "category",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "268d03c78d8b5c252a97928812b3c75c",
@@ -3491,7 +3542,8 @@
             "graphqlName": "records",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "none"
           }
         ],
         "hookOwnedCreateFields": [],
@@ -4033,6 +4085,44 @@
             }
           },
           {
+            "extensionId": "bacf684bbb2b7d2897f706b6c76ee501",
+            "name": "recurring",
+            "result": {
+              "kind": "object",
+              "name": "EventRecurringLink",
+              "nullable": true
+            },
+            "arguments": [],
+            "requires": [
+              "5647aed257425c6728bae20233620ccf",
+              "73cdae3a78ed809611db80256e7d6d5b"
+            ],
+            "resolver": {
+              "modelId": "6ecb8e360396ff1213459344f125aadb",
+              "packagePath": "github.com/eleven-am/nabu/internal/store",
+              "receiver": {
+                "packagePath": "",
+                "name": ""
+              },
+              "name": "LoadEventRecurringLinks",
+              "kind": "computedBatch"
+            },
+            "batch": {
+              "keyField": "73cdae3a78ed809611db80256e7d6d5b",
+              "loader": {
+                "modelId": "6ecb8e360396ff1213459344f125aadb",
+                "packagePath": "github.com/eleven-am/nabu/internal/store",
+                "receiver": {
+                  "packagePath": "",
+                  "name": ""
+                },
+                "name": "LoadEventRecurringLinks",
+                "kind": "computedBatch"
+              },
+              "maxBatchSize": 100
+            }
+          },
+          {
             "extensionId": "590369e327f0ea74fd5bc4953526d999",
             "name": "recurringOffer",
             "result": {
@@ -4115,6 +4205,113 @@
         "exposed": true
       },
       {
+        "modelId": "921e725d674fbaf74d6a1ce1dcd8e026",
+        "graphqlName": "MCPWriteReceipt",
+        "graphqlPlural": "MCPWriteReceipts",
+        "roots": {
+          "findOne": "mcpWriteReceipt",
+          "findMany": "mcpWriteReceipts",
+          "create": "createMCPWriteReceipt",
+          "update": "updateMCPWriteReceipt",
+          "upsert": "upsertMCPWriteReceipt",
+          "delete": "deleteMCPWriteReceipt",
+          "updateMany": "updateManyMCPWriteReceipts",
+          "deleteMany": "deleteManyMCPWriteReceipts",
+          "aggregate": "aggregateMCPWriteReceipts",
+          "groupBy": "groupByMCPWriteReceipts",
+          "relationGroupBy": "relationGroupByMCPWriteReceipts",
+          "events": "mcpWriteReceiptEvents"
+        },
+        "fields": [
+          {
+            "fieldId": "4c7a5c390490c721513e6b5bdf7df8fb",
+            "graphqlName": "binding",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "7bb219c20444bff92158dd6d8a4159e0",
+            "graphqlName": "credential",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "8854ca3a769a6ae421bb8cf1f0b0f75a",
+            "graphqlName": "userID",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "cc7c1fe23685b3d0dadfd44065c1e582",
+            "graphqlName": "createdAt",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "cfaaf687d09d93360fb38700a4f91558",
+            "graphqlName": "keyHash",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "e49b5b7c58ba78891e82287ab2c09820",
+            "graphqlName": "user",
+            "modes": [
+              "internal"
+            ],
+            "nestedWrites": "connect"
+          },
+          {
+            "fieldId": "e9ed44ddee53a1f286fad09e200dbed9",
+            "graphqlName": "expiresAt",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "fed8e7f14bc83da0ea63c009d8f41fc0",
+            "graphqlName": "id",
+            "modes": [
+              "visible"
+            ]
+          }
+        ],
+        "hookOwnedCreateFields": [],
+        "selectors": [
+          {
+            "keyId": "e643eb3b84b109c1957e8f29370e7402",
+            "kind": "primary",
+            "name": "ID",
+            "fields": [
+              "fed8e7f14bc83da0ea63c009d8f41fc0"
+            ]
+          },
+          {
+            "keyId": "608b8a3791e34ea52b0f1d2b50a0e750",
+            "kind": "unique",
+            "name": "UserID_KeyHash",
+            "fields": [
+              "8854ca3a769a6ae421bb8cf1f0b0f75a",
+              "cfaaf687d09d93360fb38700a4f91558"
+            ]
+          }
+        ],
+        "operations": [],
+        "subscriptions": false,
+        "scopedReads": false,
+        "limits": {
+          "defaultPageSize": 50,
+          "maxPageSize": 500
+        },
+        "computed": [],
+        "exposed": true
+      },
+      {
         "modelId": "92bc892f97e275bfe83bc4016affe64e",
         "graphqlName": "PayeeRule",
         "graphqlPlural": "PayeeRules",
@@ -4152,7 +4349,8 @@
             "graphqlName": "account",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "35773c5024429bde2e3318afbd09933f",
@@ -4174,7 +4372,8 @@
             "graphqlName": "category",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "5a0d4c22a0f1cba789923ced72ed19d3",
@@ -4460,7 +4659,8 @@
             "graphqlName": "account",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "654a8b68075953ca692607390ed04c15",
@@ -5229,6 +5429,174 @@
         "exposed": true
       },
       {
+        "modelId": "ab24f823f31562bebc7240cdc62efcb7",
+        "graphqlName": "MCPBankRequest",
+        "graphqlPlural": "MCPBankRequests",
+        "roots": {
+          "findOne": "mcpBankRequest",
+          "findMany": "mcpBankRequests",
+          "create": "createMCPBankRequest",
+          "update": "updateMCPBankRequest",
+          "upsert": "upsertMCPBankRequest",
+          "delete": "deleteMCPBankRequest",
+          "updateMany": "updateManyMCPBankRequests",
+          "deleteMany": "deleteManyMCPBankRequests",
+          "aggregate": "aggregateMCPBankRequests",
+          "groupBy": "groupByMCPBankRequests",
+          "relationGroupBy": "relationGroupByMCPBankRequests",
+          "events": "mcpBankRequestEvents"
+        },
+        "fields": [
+          {
+            "fieldId": "0b9634369108f05e8a131a504e35b9f6",
+            "graphqlName": "country",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "15f45f3bab556e2a7562fe6eb381a2e5",
+            "graphqlName": "expiresAt",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "25f1d34c66505edbcc519ccffceff53c",
+            "graphqlName": "bank",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "39a85d18934687e145cd2b5152c6d773",
+            "graphqlName": "id",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "478f0bf966277161fad0f96776b97ca8",
+            "graphqlName": "userID",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "6e34d97813f13f7a1c7013c8144b3d96",
+            "graphqlName": "user",
+            "modes": [
+              "internal"
+            ],
+            "nestedWrites": "connect"
+          },
+          {
+            "fieldId": "b11f85e42da81b66f97615892be2835b",
+            "graphqlName": "sealedURL",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "b986a955c597c71afd42adf6b2f3daa4",
+            "graphqlName": "state",
+            "modes": [
+              "visible"
+            ]
+          }
+        ],
+        "hookOwnedCreateFields": [],
+        "selectors": [
+          {
+            "keyId": "970cc85405e14c4c27910a8f852195cf",
+            "kind": "primary",
+            "name": "ID",
+            "fields": [
+              "39a85d18934687e145cd2b5152c6d773"
+            ]
+          }
+        ],
+        "operations": [],
+        "subscriptions": false,
+        "scopedReads": false,
+        "limits": {
+          "defaultPageSize": 50,
+          "maxPageSize": 500
+        },
+        "computed": [],
+        "exposed": true
+      },
+      {
+        "modelId": "b0ca9a1079b4b8d9b4832c541c293909",
+        "graphqlName": "LedgerRevision",
+        "graphqlPlural": "LedgerRevisions",
+        "roots": {
+          "findOne": "ledgerRevision",
+          "findMany": "ledgerRevisions",
+          "create": "createLedgerRevision",
+          "update": "updateLedgerRevision",
+          "upsert": "upsertLedgerRevision",
+          "delete": "deleteLedgerRevision",
+          "updateMany": "updateManyLedgerRevisions",
+          "deleteMany": "deleteManyLedgerRevisions",
+          "aggregate": "aggregateLedgerRevisions",
+          "groupBy": "groupByLedgerRevisions",
+          "relationGroupBy": "relationGroupByLedgerRevisions",
+          "events": "ledgerRevisionEvents"
+        },
+        "fields": [
+          {
+            "fieldId": "121eb06195155661cbbb9fb94cb06604",
+            "graphqlName": "id",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "2132ac4a1064079c3985a570235e99eb",
+            "graphqlName": "user",
+            "modes": [
+              "internal"
+            ],
+            "nestedWrites": "connect"
+          },
+          {
+            "fieldId": "a7325400d1a19e580a9198b18e64b84f",
+            "graphqlName": "appliedRevision",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "bee0fcb8251523e7a82331f63e2c5371",
+            "graphqlName": "revision",
+            "modes": [
+              "visible"
+            ]
+          }
+        ],
+        "hookOwnedCreateFields": [],
+        "selectors": [
+          {
+            "keyId": "c8cfd3a781fea3161bb2488edb0a7622",
+            "kind": "primary",
+            "name": "ID",
+            "fields": [
+              "121eb06195155661cbbb9fb94cb06604"
+            ]
+          }
+        ],
+        "operations": [],
+        "subscriptions": false,
+        "scopedReads": false,
+        "limits": {
+          "defaultPageSize": 50,
+          "maxPageSize": 500
+        },
+        "computed": [],
+        "exposed": true
+      },
+      {
         "modelId": "bab901937e81d3228cebae31cc2035cf",
         "graphqlName": "TabMember",
         "graphqlPlural": "TabMembers",
@@ -5252,14 +5620,16 @@
             "graphqlName": "record",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "138743e7749d3ad3ae9b585f906bf3bd",
             "graphqlName": "tab",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "34ad4d142d5fb90e73ef5ec890928525",
@@ -5498,7 +5868,8 @@
             "graphqlName": "user",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "connect"
           },
           {
             "fieldId": "acc50fba3cddd9d0a5d9eccf4a90caba",
@@ -5856,7 +6227,8 @@
             "graphqlName": "members",
             "modes": [
               "internal"
-            ]
+            ],
+            "nestedWrites": "none"
           },
           {
             "fieldId": "c15a45ec9b5ed127cb1325f797090cc6",
@@ -6445,7 +6817,8 @@
             "graphqlName": "accounts",
             "modes": [
               "visible"
-            ]
+            ],
+            "nestedWrites": "none"
           },
           {
             "fieldId": "a45379cbc0b780c38c9b3e1d1523f267",
@@ -8080,6 +8453,19 @@
         }
       },
       {
+        "modelId": "b0ca9a1079b4b8d9b4832c541c293909",
+        "receiver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "LedgerRevision"
+        },
+        "name": "DefinePolicy",
+        "kind": "policy",
+        "actor": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "Actor"
+        }
+      },
+      {
         "modelId": "0a3c7739771f86965e9ea596ebe9dcdb",
         "receiver": {
           "packagePath": "github.com/eleven-am/nabu/internal/store",
@@ -8097,6 +8483,32 @@
         "receiver": {
           "packagePath": "github.com/eleven-am/nabu/internal/store",
           "name": "LogoSettings"
+        },
+        "name": "DefinePolicy",
+        "kind": "policy",
+        "actor": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "Actor"
+        }
+      },
+      {
+        "modelId": "ab24f823f31562bebc7240cdc62efcb7",
+        "receiver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "MCPBankRequest"
+        },
+        "name": "DefinePolicy",
+        "kind": "policy",
+        "actor": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "Actor"
+        }
+      },
+      {
+        "modelId": "921e725d674fbaf74d6a1ce1dcd8e026",
+        "receiver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "MCPWriteReceipt"
         },
         "name": "DefinePolicy",
         "kind": "policy",
@@ -9789,6 +10201,57 @@
         "capability": "callerOnly"
       },
       {
+        "extensionId": "95f886cd00d6bf2492db669562a8f423",
+        "operation": "query",
+        "name": "accountBalanceHistory",
+        "arguments": [
+          {
+            "name": "accountId",
+            "type": {
+              "kind": "scalar",
+              "name": "UUID",
+              "nullable": false
+            }
+          },
+          {
+            "name": "from",
+            "type": {
+              "kind": "scalar",
+              "name": "Date",
+              "nullable": false
+            }
+          },
+          {
+            "name": "to",
+            "type": {
+              "kind": "scalar",
+              "name": "Date",
+              "nullable": false
+            }
+          }
+        ],
+        "result": {
+          "kind": "list",
+          "nullable": false,
+          "element": {
+            "kind": "model",
+            "name": "Balance",
+            "nullable": false
+          },
+          "maxItems": 2000
+        },
+        "resolver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "receiver": {
+            "packagePath": "",
+            "name": ""
+          },
+          "name": "ReadBalanceHistory",
+          "kind": "customquery"
+        },
+        "capability": "callerOnly"
+      },
+      {
         "invalidation": {
           "subscriptionField": "activeApiKeysChanges",
           "dependencies": [
@@ -10496,6 +10959,55 @@
         "capability": "callerOnly"
       },
       {
+        "pagination": {
+          "defaultTake": 50,
+          "maxTake": 100,
+          "maxCandidates": 101,
+          "revision": "bank-name-id-asc-1",
+          "item": {
+            "kind": "model",
+            "name": "BankSession",
+            "nullable": false
+          }
+        },
+        "extensionId": "23f0c02ce33f696b27a1d9a8814145d7",
+        "operation": "query",
+        "name": "bankConnectionPage",
+        "arguments": [
+          {
+            "name": "after",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
+            }
+          },
+          {
+            "name": "take",
+            "type": {
+              "kind": "scalar",
+              "name": "Int",
+              "nullable": true
+            }
+          }
+        ],
+        "result": {
+          "kind": "object",
+          "name": "BankConnectionPagePage",
+          "nullable": false
+        },
+        "resolver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "receiver": {
+            "packagePath": "",
+            "name": ""
+          },
+          "name": "BankConnectionPage",
+          "kind": "customquery"
+        },
+        "capability": "callerOnly"
+      },
+      {
         "extensionId": "8a46f7853a552b255cc620cc00e9c3d3",
         "operation": "query",
         "name": "bankCountries",
@@ -10561,6 +11073,55 @@
             "name": ""
           },
           "name": "Banks",
+          "kind": "customquery"
+        },
+        "capability": "callerOnly"
+      },
+      {
+        "pagination": {
+          "defaultTake": 50,
+          "maxTake": 100,
+          "maxCandidates": 101,
+          "revision": "name-id-asc-1",
+          "item": {
+            "kind": "model",
+            "name": "Category",
+            "nullable": false
+          }
+        },
+        "extensionId": "6d7be9abfc4e7d889e2cb11d714e0881",
+        "operation": "query",
+        "name": "categoryPage",
+        "arguments": [
+          {
+            "name": "after",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
+            }
+          },
+          {
+            "name": "take",
+            "type": {
+              "kind": "scalar",
+              "name": "Int",
+              "nullable": true
+            }
+          }
+        ],
+        "result": {
+          "kind": "object",
+          "name": "CategoryPagePage",
+          "nullable": false
+        },
+        "resolver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "receiver": {
+            "packagePath": "",
+            "name": ""
+          },
+          "name": "CategoryPage",
           "kind": "customquery"
         },
         "capability": "callerOnly"
@@ -15029,6 +15590,41 @@
           "kind": "customquery"
         },
         "capability": "callerOnly"
+      },
+      {
+        "extensionId": "48b2a690c0964ac71fff29d084878411",
+        "operation": "query",
+        "name": "visibleAccounts",
+        "arguments": [
+          {
+            "name": "includeInactive",
+            "type": {
+              "kind": "scalar",
+              "name": "Boolean",
+              "nullable": false
+            }
+          }
+        ],
+        "result": {
+          "kind": "list",
+          "nullable": false,
+          "element": {
+            "kind": "model",
+            "name": "Account",
+            "nullable": false
+          },
+          "maxItems": 500
+        },
+        "resolver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "receiver": {
+            "packagePath": "",
+            "name": ""
+          },
+          "name": "VisibleAccounts",
+          "kind": "customquery"
+        },
+        "capability": "callerOnly"
       }
     ],
     "graphqlTypes": [
@@ -15401,6 +15997,40 @@
         ]
       },
       {
+        "page": true,
+        "kind": "object",
+        "name": "BankConnectionPagePage",
+        "go": {
+          "packagePath": "",
+          "name": ""
+        },
+        "fields": [
+          {
+            "name": "items",
+            "goName": "Items",
+            "type": {
+              "kind": "list",
+              "nullable": false,
+              "element": {
+                "kind": "model",
+                "name": "BankSession",
+                "nullable": false
+              },
+              "maxItems": 100
+            }
+          },
+          {
+            "name": "next",
+            "goName": "Next",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
+            }
+          }
+        ]
+      },
+      {
         "kind": "object",
         "name": "BankCountry",
         "go": {
@@ -15470,6 +16100,40 @@
               "kind": "scalar",
               "name": "Decimal",
               "nullable": false
+            }
+          }
+        ]
+      },
+      {
+        "page": true,
+        "kind": "object",
+        "name": "CategoryPagePage",
+        "go": {
+          "packagePath": "",
+          "name": ""
+        },
+        "fields": [
+          {
+            "name": "items",
+            "goName": "Items",
+            "type": {
+              "kind": "list",
+              "nullable": false,
+              "element": {
+                "kind": "model",
+                "name": "Category",
+                "nullable": false
+              },
+              "maxItems": 100
+            }
+          },
+          {
+            "name": "next",
+            "goName": "Next",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
             }
           }
         ]
@@ -15886,6 +16550,43 @@
               "kind": "scalar",
               "name": "String",
               "nullable": true
+            }
+          }
+        ]
+      },
+      {
+        "kind": "object",
+        "name": "EventRecurringLink",
+        "go": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "EventRecurringLink"
+        },
+        "fields": [
+          {
+            "name": "frequency",
+            "goName": "Frequency",
+            "type": {
+              "kind": "enum",
+              "name": "RecurringFrequency",
+              "nullable": false
+            }
+          },
+          {
+            "name": "id",
+            "goName": "ID",
+            "type": {
+              "kind": "scalar",
+              "name": "UUID",
+              "nullable": false
+            }
+          },
+          {
+            "name": "name",
+            "goName": "Name",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": false
             }
           }
         ]

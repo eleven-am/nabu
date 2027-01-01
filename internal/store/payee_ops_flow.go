@@ -31,9 +31,12 @@ func (PayeeFlow) GolemEnum() golem.EnumSpec[PayeeFlow] {
 // it paid out, paid otherwise. PaidAny and ReceivedAny tell whether any counted event in any
 // currency paid out or took in a non-zero amount.
 type PayeeFlowView struct {
-	Leading     PayeeFlow `golem:"graphql=leading"`
-	PaidAny     bool      `golem:"graphql=paidAny"`
-	ReceivedAny bool      `golem:"graphql=receivedAny"`
+	// Leading is the main direction of money flow in the payee’s leading currency.
+	Leading PayeeFlow `golem:"graphql=leading"`
+	// PaidAny reports whether any counted event paid a nonzero amount.
+	PaidAny bool `golem:"graphql=paidAny"`
+	// ReceivedAny reports whether any counted event received a nonzero amount.
+	ReceivedAny bool `golem:"graphql=receivedAny"`
 }
 
 func payeeFlowOf(ctx context.Context, caller *Caller[Principal], payeeKey string) (*PayeeFlowView, error) {

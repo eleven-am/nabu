@@ -122,7 +122,7 @@ func movedIDPairsOf(ctx context.Context, tx *SystemTx[Principal], userID golem.U
 				Records.OrderBy(Records.ID.Asc()), Records.Take(ledgerPageSize), Records.Select(singleIDRecordColumns...),
 			}, after...)...)
 		},
-		func(row golem.Row[Record]) (golem.UUID, error) { return bankingValue(row, Records.ID) },
+		func(row golem.Row[Record]) (golem.UUID, error) { return selectedValue(row, Records.ID) },
 		Records.ByID.Value,
 		func(page []golem.Row[Record]) error {
 			for _, row := range page {

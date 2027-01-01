@@ -126,13 +126,17 @@ func (h *host) verifiedIdentity(r *http.Request) (store.ExternalIdentity, error)
 	return verified, nil
 }
 
-// assertedMCPVerifier returns the MCP token verifier of proxy mode: it ignores
-// the bearer value and authenticates the proxy assertion for the MCP surface.
+// assertedMCPVerifier verifies the proxy assertion for the MCP surface.
+// For the receipt audit digest, the trusted gateway forwards the original
+// bearer that produced the assertion.
 func (h *host) assertedMCPVerifier() auth.TokenVerifier {
-	return func(_ context.Context, _ string, r *http.Request) (*auth.TokenInfo, error) {
+	return func(_ context.Context, bearer string, r *http.Request) (*auth.TokenInfo, error) {
 		principal, credential, err := h.assertedPrincipal(r, store.SurfaceMCP)
 		if err != nil {
 			return nil, h.mcpRefusal(r, err)
+		}
+		if bearer != mcpBearerPlaceholder {
+			principal = principal.WithMCPBearer(bearer)
 		}
 		return TokenInfoFor(principal, credential.ExpiresAt), nil
 	}

@@ -1,0 +1,17 @@
+# Create a named tab for grouping the caller's transactions.
+mutation CreateTab(
+  # Name of the tab.
+  $name: String!
+  # Optional note for the tab.
+  $note: String
+) {
+  tab: createTab(name: $name, note: $note) {
+    id
+    name
+    note
+    first
+    last
+    transactions: count
+    totals { currency spent received }
+  }
+}

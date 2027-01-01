@@ -1,0 +1,10 @@
+# List the banks that can be connected in a country.
+query ListBanks(
+  # Two-letter country code, such as FI.
+  $country: String!
+) {
+  banks(country: $country) {
+    name
+    country
+  }
+}

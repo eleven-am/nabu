@@ -38,6 +38,9 @@ func (p *process) maintenanceTasks() []maintenanceTask {
 		{"purge expired oauth records", func(ctx context.Context) error {
 			return store.PurgeExpiredOAuthRecords(ctx, system, p.deps)
 		}},
+		{"purge expired MCP records", func(ctx context.Context) error {
+			return store.PurgeExpiredMCPRecords(ctx, system, p.deps)
+		}},
 		{"purge old sync runs", oncePerApplicationDay(p.deps, func(ctx context.Context) error {
 			return store.PurgeOldSyncRuns(ctx, system, p.deps)
 		})},

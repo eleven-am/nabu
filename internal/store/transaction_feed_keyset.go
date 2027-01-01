@@ -1,7 +1,6 @@
 package store
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 
@@ -61,26 +60,4 @@ func decodeFeedKeyset(state []byte) (*feedKeyset, error) {
 		return nil, refuseInvalidFeedCursor(err)
 	}
 	return &feedKeyset{date: date, id: id}, nil
-}
-
-// sharesDate matches events on the position's date.
-func (keyset feedKeyset) sharesDate() golem.Predicate[Event] {
-	return Events.Date.Eq(keyset.date)
-}
-
-// isBeforeDate matches events dated earlier than the position's date.
-func (keyset feedKeyset) isBeforeDate() golem.Predicate[Event] {
-	return Events.Date.LT(keyset.date)
-}
-
-// dropSeen keeps the rows of sharingDate whose ID sorts before the position's ID, which are the ones
-// not yet returned.
-func (keyset feedKeyset) dropSeen(sharingDate []golem.Row[Event]) []golem.Row[Event] {
-	unseen := make([]golem.Row[Event], 0, len(sharingDate))
-	for _, row := range sharingDate {
-		if id, ok := golem.Value(row, Events.ID).Get(); ok && bytes.Compare(id[:], keyset.id[:]) < 0 {
-			unseen = append(unseen, row)
-		}
-	}
-	return unseen
 }

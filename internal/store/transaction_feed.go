@@ -64,37 +64,19 @@ func TransactionFeedPage(ctx context.Context, caller *Caller[Principal], filter 
 	return page, next, err
 }
 
-// feedRowsAfter reads up to limit events after the cursor: first those left over
-// on the cursor's day, then older days.
+// feedRowsAfter reads a bounded page in feed order, strictly after the saved position.
 func feedRowsAfter(ctx context.Context, caller *Caller[Principal], filter golem.Predicate[Event], after *feedKeyset, limit int) ([]golem.Row[Event], error) {
-	if after == nil {
-		return readFeedRows(ctx, caller, filter, limit)
-	}
-	boundary, err := readFeedRows(ctx, caller, golem.And(filter, after.sharesDate()), 0)
-	if err != nil {
-		return nil, err
-	}
-	rows := after.dropSeen(boundary)
-	if len(rows) >= limit {
-		return rows[:limit], nil
-	}
-	older, err := readFeedRows(ctx, caller, golem.And(filter, after.isBeforeDate()), limit-len(rows))
-	if err != nil {
-		return nil, err
-	}
-	return append(rows, older...), nil
-}
-
-// readFeedRows reads events matching the predicate in feed order, all of them
-// when limit is zero.
-func readFeedRows(ctx context.Context, caller *Caller[Principal], predicate golem.Predicate[Event], limit int) ([]golem.Row[Event], error) {
 	options := []golem.ReadOption[Event]{
-		Events.Where(predicate),
+		Events.Where(filter),
 		Events.OrderBy(Events.Date.Desc(), Events.ID.Desc()),
+		Events.Take(limit),
 		eventRowProjection(),
 	}
-	if limit > 0 {
-		options = append(options, Events.Take(limit))
+	if after != nil {
+		options = append(options, golem.SeekAfter(
+			golem.SeekValue(Events.Date, after.date),
+			golem.SeekValue(Events.ID, after.id),
+		))
 	}
 	return caller.Events.FindMany(ctx, options...)
 }
@@ -141,7 +123,7 @@ func TransactionFeedFilter(ctx context.Context, caller *Caller[Principal], args 
 	}
 	clauses = append(clauses, category...)
 	if payee, ok := args.Payee.Get(); ok && strings.TrimSpace(payee) != "" {
-		payeeKey, err := PayeeKeyNamed(ctx, caller, PayeeNamedArgs{Operation: feedOperation, Name: payee})
+		payeeKey, err := PayeeKeyNamed(ctx, caller, PayeeNamedArgs{Operation: feedOperation, Name: payee, Field: "payee"})
 		if err != nil {
 			return golem.Predicate[Event]{}, err
 		}
@@ -201,7 +183,7 @@ func payeeKeysNamed(ctx context.Context, caller *Caller[Principal], text string)
 	}
 	keys := make([]string, len(rows))
 	for i, row := range rows {
-		if keys[i], err = bankingValue(row, PayeeIdentities.PayeeKey); err != nil {
+		if keys[i], err = selectedValue(row, PayeeIdentities.PayeeKey); err != nil {
 			return nil, err
 		}
 	}

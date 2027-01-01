@@ -307,7 +307,7 @@ func TestANameSharedByTwoPaidPayeesIsRefusedAsAmbiguous(t *testing.T) {
 	fixture.regroup(t)
 	caller := fixture.env.Caller(t, fixture.user, store.ScopeRead)
 	named := func(name string) (string, error) {
-		return store.Query(context.Background(), caller, store.PayeeKeyNamed, store.PayeeNamedArgs{Operation: "link_payee", Name: name})
+		return store.Query(context.Background(), caller, store.PayeeKeyNamed, store.PayeeNamedArgs{Operation: "link_payee", Name: name, Field: "payee"})
 	}
 	key, unique := named("Bakery")
 	require.NoError(t, unique)
@@ -323,6 +323,22 @@ func TestANameSharedByTwoPaidPayeesIsRefusedAsAmbiguous(t *testing.T) {
 	assert.Equal(t, fixture.eventOf(t, fixture.recordID(t, fixture.current, "A")).payeeKey, key)
 	assert.ErrorIs(t, shared, golem.Reason("AMBIGUOUS_PAYEE"))
 	assert.ErrorContains(t, shared, "several payees share this name")
+}
+
+func TestLinkPayeeNamesTheRefusedTarget(t *testing.T) {
+	fixture := newLedgerFixture(t, "alice")
+	fixture.bankSends(t, fixture.current, ledgerLine("A", "2026-11-01", "3.00", "DBIT", "Bakery", "CARTE 01/11/26 BAKERY"))
+	fixture.regroup(t)
+	caller := fixture.env.Caller(t, fixture.user, store.ScopeReadWrite)
+	_, err := store.Mutate(t.Context(), caller, store.LinkPayeeByName, store.LinkPayeeByNameArgs{Payee: "Bakery", SameAs: "Unknown target"})
+	var inputError *golem.Error
+	require.ErrorAs(t, err, &inputError)
+	require.Equal(t, "same_as", inputError.InputField)
+
+	_, err = store.Mutate(t.Context(), caller, store.LinkPayeeByName, store.LinkPayeeByNameArgs{Payee: "Bakery", SameAs: "Bakery"})
+	require.ErrorAs(t, err, &inputError)
+	require.Equal(t, "same_as", inputError.InputField)
+	require.Equal(t, "link_payee", inputError.Operation)
 }
 
 func TestCorrectionsRefuseAnotherUsersRecord(t *testing.T) {

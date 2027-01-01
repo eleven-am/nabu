@@ -30,57 +30,74 @@ type TabsArgs struct{}
 
 // TabArgs names one tab by ID.
 type TabArgs struct {
+	// ID identifies the tab to display.
 	ID golem.UUID `golem:"graphql=id"`
 }
 
 // TabTransactionsArgs names the tab whose transactions are listed.
 type TabTransactionsArgs struct {
+	// TabID identifies the tab whose transactions should be listed.
 	TabID golem.UUID `golem:"graphql=tabId"`
 }
 
 // TabSuggestionsArgs names the tab to suggest transactions for and the first and last
 // dates, inclusive, of the transactions to consider.
 type TabSuggestionsArgs struct {
+	// TabID identifies the tab to exclude when suggesting transactions.
 	TabID golem.UUID `golem:"graphql=tabId"`
-	From  golem.Date `golem:"graphql=from"`
-	To    golem.Date `golem:"graphql=to"`
+	// From is the first transaction date to consider, inclusive.
+	From golem.Date `golem:"graphql=from"`
+	// To is the last transaction date to consider, inclusive.
+	To golem.Date `golem:"graphql=to"`
 }
 
 // EventTabsArgs names the event whose tabs are listed.
 type EventTabsArgs struct {
+	// EventID identifies the transaction whose tab memberships should be listed.
 	EventID golem.UUID `golem:"graphql=eventId"`
 }
 
 // CreateTabArgs gives the name, 1 to 80 characters, and optional note, up to 280
 // characters, of a new tab.
 type CreateTabArgs struct {
-	Name string                   `golem:"graphql=name"`
+	// Name is the display name for the new tab.
+	Name string `golem:"graphql=name"`
+	// Note is an optional note describing the purpose of the tab.
 	Note golem.InputValue[string] `golem:"graphql=note"`
 }
 
 // UpdateTabArgs names the tab to change and its new values. A name left out is kept and
 // null is refused; a note left out is kept, and a null or empty note clears it.
 type UpdateTabArgs struct {
-	ID   golem.UUID               `golem:"graphql=id"`
+	// ID identifies the tab to edit.
+	ID golem.UUID `golem:"graphql=id"`
+	// Name replaces the tab name when supplied.
 	Name golem.InputValue[string] `golem:"graphql=name"`
+	// Note changes or clears the tab note when supplied.
 	Note golem.InputValue[string] `golem:"graphql=note"`
 }
 
 // DeleteTabArgs names the tab to delete.
 type DeleteTabArgs struct {
+	// ID identifies the tab to remove without deleting its transactions.
 	ID golem.UUID `golem:"graphql=id"`
 }
 
 // TabEventsArgs names a tab and the events to add to it or remove from it.
 type TabEventsArgs struct {
-	TabID    golem.UUID   `golem:"graphql=tabId"`
+	// TabID identifies the tab whose memberships will change.
+	TabID golem.UUID `golem:"graphql=tabId"`
+	// EventIDs identifies the transactions to add or remove.
 	EventIDs []golem.UUID `golem:"graphql=eventIds"`
 }
 
 // TabTotal is the money spent and received in one currency by the events of a tab.
 type TabTotal struct {
-	Currency string        `golem:"graphql=currency"`
-	Spent    golem.Decimal `golem:"graphql=spent"`
+	// Currency is the currency of the tab amounts.
+	Currency string `golem:"graphql=currency"`
+	// Spent is how much was spent in this currency.
+	Spent golem.Decimal `golem:"graphql=spent"`
+	// Received is how much was received in this currency.
 	Received golem.Decimal `golem:"graphql=received"`
 }
 
@@ -88,16 +105,26 @@ type TabTotal struct {
 // count, the number of days spanned, and totals per currency. First and Last are nil for an
 // empty tab.
 type TabView struct {
-	ID        golem.UUID  `golem:"graphql=id"`
-	Name      string      `golem:"graphql=name"`
-	Note      *string     `golem:"graphql=note"`
-	CreatedAt time.Time   `golem:"graphql=createdAt"`
-	UpdatedAt time.Time   `golem:"graphql=updatedAt"`
-	First     *golem.Date `golem:"graphql=first"`
-	Last      *golem.Date `golem:"graphql=last"`
-	Count     int32       `golem:"graphql=count"`
-	Days      int32       `golem:"graphql=days"`
-	Totals    []TabTotal  `golem:"graphql=totals"`
+	// ID identifies the tab.
+	ID golem.UUID `golem:"graphql=id"`
+	// Name is the display name of the tab.
+	Name string `golem:"graphql=name"`
+	// Note is the optional note attached to the tab.
+	Note *string `golem:"graphql=note"`
+	// CreatedAt is when the tab was created.
+	CreatedAt time.Time `golem:"graphql=createdAt"`
+	// UpdatedAt is when the tab was last updated.
+	UpdatedAt time.Time `golem:"graphql=updatedAt"`
+	// First is the earliest transaction date in the tab, if any.
+	First *golem.Date `golem:"graphql=first"`
+	// Last is the most recent transaction date in the tab, if any.
+	Last *golem.Date `golem:"graphql=last"`
+	// Count counts the transactions in the tab.
+	Count int32 `golem:"graphql=count"`
+	// Days is the number of days covered by the tab’s transactions.
+	Days int32 `golem:"graphql=days"`
+	// Totals lists spent and received amounts by currency.
+	Totals []TabTotal `golem:"graphql=totals"`
 }
 
 var tabsNewestFirst = rowKeyset[Tab, time.Time]{
@@ -218,16 +245,16 @@ func tabViewsOf(ctx context.Context, caller *Caller[Principal], rows []golem.Row
 func tabViewOf(ctx context.Context, caller *Caller[Principal], row golem.Row[Tab]) (TabView, error) {
 	var view TabView
 	var err error
-	if view.ID, err = bankingValue(row, Tabs.ID); err != nil {
+	if view.ID, err = selectedValue(row, Tabs.ID); err != nil {
 		return TabView{}, err
 	}
-	if view.Name, err = bankingValue(row, Tabs.Name); err != nil {
+	if view.Name, err = selectedValue(row, Tabs.Name); err != nil {
 		return TabView{}, err
 	}
-	if view.CreatedAt, err = bankingValue(row, Tabs.CreatedAt); err != nil {
+	if view.CreatedAt, err = selectedValue(row, Tabs.CreatedAt); err != nil {
 		return TabView{}, err
 	}
-	if view.UpdatedAt, err = bankingValue(row, Tabs.UpdatedAt); err != nil {
+	if view.UpdatedAt, err = selectedValue(row, Tabs.UpdatedAt); err != nil {
 		return TabView{}, err
 	}
 	note, err := nullableValue(row, Tabs.Note)
@@ -310,7 +337,7 @@ func CreateTab(ctx context.Context, caller *Caller[Principal], args CreateTabArg
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var created golem.Row[Tab]
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	_, err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		if err := requireTabSlot(ctx, tx, userID); err != nil {
 			return err
 		}
@@ -425,7 +452,7 @@ func changeTabMembers(ctx context.Context, caller *Caller[Principal], operation 
 		return false, refuseTooManyTabEvents(operation)
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
-	err := caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	_, err := runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		if _, err := tx.Tabs.FindUnique(ctx, Tabs.ByID.Value(args.TabID), Tabs.Select(Tabs.ID)); err != nil {
 			return err
 		}

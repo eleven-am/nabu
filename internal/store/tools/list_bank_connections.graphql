@@ -1,0 +1,18 @@
+# List the caller's bank connections in name order, with state and account count.
+query ListBankConnections(
+  # Continuation from the previous page for this caller.
+  $cursor: String
+) {
+  bank_connection_page: bankConnectionPage(after: $cursor) {
+    connections: items {
+      id
+      bank: aspspName
+      country: aspspCountry
+      state
+      current: isCurrent
+      valid_until: validUntil
+      account_count: _count { accounts }
+    }
+    next_cursor: next
+  }
+}

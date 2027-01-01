@@ -91,8 +91,11 @@ func (Correction) DefinePolicy(rules *golem.Rules[Correction], actor Actor) {
 		golem.Within(rules, MarkIncome).CanCreate(own)
 		golem.Within(rules, MarkIncome).CanDelete(own)
 		golem.Within(rules, AssignCategory).CanCreate(own)
+		golem.Within(rules, MCPAssignCategory).CanCreate(own)
 		golem.Within(rules, AssignCategory).CanDelete(own)
+		golem.Within(rules, MCPAssignCategory).CanDelete(own)
 		golem.Within(rules, ResetCategory).CanDelete(own)
+		golem.Within(rules, MCPResetCategory).CanDelete(own)
 	}
 }
 
@@ -123,6 +126,7 @@ type PayeeRule struct {
 	_ struct{} `golem:"unique=uq_payee_rules_user_payee(user_id,payee_key)"`
 	_ struct{} `golem:"index=idx_payee_rules_account(account_id)"`
 
+	// ID identifies this payee rule.
 	ID golem.UUID `db:"id" golem:"id=nabu.PayeeRule.ID;pk;default=uuid"`
 	// UserID is the user who owns the rule.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -167,14 +171,19 @@ func (PayeeRule) DefinePolicy(rules *golem.Rules[PayeeRule], actor Actor) {
 		golem.Within(rules, MarkMove).CanCreate(own)
 		golem.Within(rules, MarkMove).CanUpdate(own)
 		golem.Within(rules, AssignCategory).CanCreate(own)
+		golem.Within(rules, MCPAssignCategory).CanCreate(own)
 		golem.Within(rules, AssignCategory).CanUpdate(own)
+		golem.Within(rules, MCPAssignCategory).CanUpdate(own)
 		golem.Within(rules, AssignCategoryToPayees).CanCreate(own)
 		golem.Within(rules, AssignCategoryToPayees).CanUpdate(own)
 		golem.Within(rules, AssignCategoryToSimilarPayees).CanCreate(own)
 		golem.Within(rules, AssignCategoryToSimilarPayees).CanUpdate(own)
 		golem.Within(rules, ResetCategory).CanUpdate(own)
+		golem.Within(rules, MCPResetCategory).CanUpdate(own)
 		golem.Within(rules, SamePayee).CanCreate(own)
 		golem.Within(rules, SamePayee).CanUpdate(own)
+		golem.Within(rules, LinkPayeeByName).CanCreate(own)
+		golem.Within(rules, LinkPayeeByName).CanUpdate(own)
 		golem.Within(rules, NotSamePayee).CanCreate(own)
 		golem.Within(rules, NotSamePayee).CanUpdate(own)
 	}

@@ -84,6 +84,7 @@ type OAuthGrant struct {
 	_ struct{} `golem:"model;id=nabu.OAuthGrant;table=oauth_grants;graphql=OauthGrant"`
 	_ struct{} `golem:"unique=uq_oauth_grants_user_client(user_id,client_id)"`
 
+	// ID identifies this OAuth grant.
 	ID golem.UUID `db:"id" golem:"id=nabu.OAuthGrant.ID;pk;default=uuid"`
 	// UserID is the user who gave the consent.
 	UserID golem.UUID `db:"user_id" golem:"internal;immutable"`
@@ -92,7 +93,8 @@ type OAuthGrant struct {
 	// ClientName is the client's name from the first consent; it is not updated afterwards.
 	ClientName string `db:"client_name" golem:"immutable;type=varchar(100)"`
 	// Scope is the most access any token under this grant may carry.
-	Scope     Scope     `db:"scope"`
+	Scope Scope `db:"scope"`
+	// CreatedAt is when this OAuth grant was created.
 	CreatedAt time.Time `db:"created_at" golem:"default=now;readonly"`
 	// LastUsedAt is when a token under the grant last authenticated a request; null if never.
 	LastUsedAt golem.Null[time.Time] `db:"last_used_at"`

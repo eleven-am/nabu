@@ -123,11 +123,11 @@ func attentionPlaceOf(item AttentionItem) (attentionPlace, error) {
 func attentionSubjectOf(item AttentionItem) (golem.UUID, error) {
 	switch {
 	case item.BankSession != nil:
-		return bankingValue(*item.BankSession, BankSessions.ID)
+		return selectedValue(*item.BankSession, BankSessions.ID)
 	case item.Account != nil:
-		return bankingValue(*item.Account, Accounts.ID)
+		return selectedValue(*item.Account, Accounts.ID)
 	case item.SyncRun != nil:
-		return bankingValue(*item.SyncRun, SyncRuns.ID)
+		return selectedValue(*item.SyncRun, SyncRuns.ID)
 	}
 	return golem.UUID{}, errIncompleteRow
 }
@@ -372,7 +372,7 @@ func bookedLineMovementsOf(ctx context.Context, caller *Caller[Principal], accou
 				Records.Select(Records.ID, Records.AccountID, Records.EventID, Records.Direction, Records.Amount, Records.Currency, Records.EffectiveDate),
 			}, after...)...)
 		},
-		func(row golem.Row[Record]) (golem.UUID, error) { return bankingValue(row, Records.ID) },
+		func(row golem.Row[Record]) (golem.UUID, error) { return selectedValue(row, Records.ID) },
 		Records.ByID.Value,
 	)
 	if err != nil {
@@ -411,7 +411,7 @@ func missingMoveSidesOf(ctx context.Context, caller *Caller[Principal], accountI
 				Events.Select(Events.ID, Events.CounterAccountID, Events.Direction, Events.Amount, Events.Currency, Events.Date),
 			}, after...)...)
 		},
-		func(row golem.Row[Event]) (golem.UUID, error) { return bankingValue(row, Events.ID) },
+		func(row golem.Row[Event]) (golem.UUID, error) { return selectedValue(row, Events.ID) },
 		Events.ByID.Value,
 	)
 	if err != nil {

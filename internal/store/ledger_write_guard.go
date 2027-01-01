@@ -10,58 +10,90 @@ import (
 
 var errLedgerCorrectionChanged = errors.New("ledger corrections changed during regroup")
 
-var ledgerStates sync.Map
+var ledgerRegroups sync.Map
 
-func ledgerStateOf(userID golem.UUID) *ledgerState {
-	if state, ok := ledgerStates.Load(userID); ok {
-		return state.(*ledgerState)
-	}
-	state, _ := ledgerStates.LoadOrStore(userID, &ledgerState{})
-	return state.(*ledgerState)
-}
-
-// lockLedgerOf serialises full regroups of the user's ledger.
+// lockLedgerOf serialises full regroups per process on Nabu's single SQLite replica.
 func lockLedgerOf(userID golem.UUID) func() {
-	mutex := &ledgerStateOf(userID).regroup
-	mutex.Lock()
-	return mutex.Unlock
+	mutex, _ := ledgerRegroups.LoadOrStore(userID, &sync.Mutex{})
+	lock := mutex.(*sync.Mutex)
+	lock.Lock()
+	return lock.Unlock
 }
 
-// ledgerState serialises full regroups separately from their write batches. A
-// correction can commit during planning and supersede the resulting plan.
-type ledgerState struct {
-	regroup            sync.Mutex
-	write              sync.Mutex
-	correctionRevision uint64
+// LedgerRevision records the latest committed correction generation for one user.
+type LedgerRevision struct {
+	_ struct{} `golem:"model;id=nabu.LedgerRevision;table=ledger_revisions"`
+
+	// ID is the user whose ledger changed.
+	ID golem.UUID `db:"id" golem:"pk"`
+	// Revision increases in the same transaction as the correction.
+	Revision int64 `db:"revision"`
+	// AppliedRevision is the newest correction generation fully regrouped.
+	AppliedRevision int64 `db:"applied_revision" golem:"default=0"`
+	// User owns the correction generation.
+	User *User `db:"-" golem:"internal;relation=belongs_to;fields=id;references=id"`
 }
 
-func (state *ledgerState) commitCorrection(change func() error) error {
-	state.write.Lock()
-	defer state.write.Unlock()
-	if err := change(); err != nil {
-		return err
+// GolemModel keeps correction generations private and deletes them with the user.
+func (LedgerRevision) GolemModel() golem.ModelSpec[LedgerRevision] {
+	return golem.DefineModel(
+		golem.RelationOptions(LedgerRevisions.User).OnDelete(golem.Cascade),
+		golem.GraphQL[LedgerRevision](golem.GraphQLOperations()),
+	)
+}
+
+// DefinePolicy leaves correction generations accessible to system transactions only.
+func (LedgerRevision) DefinePolicy(*golem.Rules[LedgerRevision], Actor) {}
+
+type ledgerRevisionReader interface {
+	FindFirst(context.Context, ...golem.ReadOption[LedgerRevision]) (golem.Row[LedgerRevision], bool, error)
+}
+
+func readLedgerRevision(ctx context.Context, reader ledgerRevisionReader, userID golem.UUID) (LedgerRevision, error) {
+	row, found, err := reader.FindFirst(ctx, LedgerRevisions.Where(LedgerRevisions.ID.Eq(userID)), LedgerRevisions.Select(LedgerRevisions.Revision, LedgerRevisions.AppliedRevision))
+	if err != nil || !found {
+		return LedgerRevision{}, err
 	}
-	state.correctionRevision++
-	return nil
+	fields := &rowFields[LedgerRevision]{row: row}
+	value := LedgerRevision{Revision: required(fields, LedgerRevisions.Revision), AppliedRevision: required(fields, LedgerRevisions.AppliedRevision)}
+	return value, fields.err
 }
 
-func (state *ledgerState) regroupWriter(system System[Principal]) regroupWriter {
-	state.write.Lock()
-	defer state.write.Unlock()
-	return regroupWriter{system: system, state: state, plannedAt: state.correctionRevision}
+func advanceLedgerRevision(ctx context.Context, tx *SystemTx[Principal], userID golem.UUID) (int64, error) {
+	row, err := tx.LedgerRevisions.Upsert(ctx, LedgerRevisions.ByID.Value(userID),
+		LedgerRevisions.Create(LedgerRevisions.ID.Create(userID), LedgerRevisions.Revision.Create(1)),
+		LedgerRevisions.Update(LedgerRevisions.Revision.Increment(1)), LedgerRevisions.Select(LedgerRevisions.Revision))
+	if err != nil {
+		return 0, err
+	}
+	fields := &rowFields[LedgerRevision]{row: row}
+	revision := required(fields, LedgerRevisions.Revision)
+	return revision, fields.err
 }
 
 type regroupWriter struct {
 	system    System[Principal]
-	state     *ledgerState
-	plannedAt uint64
+	userID    golem.UUID
+	plannedAt int64
+	appliedAt int64
 }
 
+func newRegroupWriter(ctx context.Context, system System[Principal], userID golem.UUID) (regroupWriter, error) {
+	revision, err := readLedgerRevision(ctx, system.LedgerRevisions, userID)
+	return regroupWriter{system: system, userID: userID, plannedAt: revision.Revision, appliedAt: revision.AppliedRevision}, err
+}
+
+// transaction checks the generation after acquiring the database writer, so a
+// correction and a batch of stale derived writes cannot pass the check together.
 func (writer regroupWriter) transaction(ctx context.Context, work func(*SystemTx[Principal]) error) error {
-	writer.state.write.Lock()
-	defer writer.state.write.Unlock()
-	if writer.plannedAt != writer.state.correctionRevision {
-		return errLedgerCorrectionChanged
-	}
-	return writer.system.Transaction(ctx, work, golem.RetryConflicts(syncConflictRetries))
+	return writer.system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
+		revision, err := readLedgerRevision(ctx, tx.LedgerRevisions, writer.userID)
+		if err != nil {
+			return err
+		}
+		if writer.plannedAt != revision.Revision {
+			return errLedgerCorrectionChanged
+		}
+		return work(tx)
+	}, golem.RetryConflicts(syncConflictRetries))
 }

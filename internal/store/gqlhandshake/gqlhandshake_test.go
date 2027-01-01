@@ -3,9 +3,9 @@ package gqlhandshake_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,12 +14,7 @@ import (
 	"github.com/eleven-am/nabu/internal/store/gqlhandshake"
 )
 
-const (
-	generatedClientPath = "../zz_golem_client.gen.ts"
-	clientProtocolPath  = "../../../web/node_modules/@eleven-am/golem-client/dist/protocol.d.ts"
-	manifestPrefix      = "export const golemClientManifest = "
-	manifestSuffix      = " as const;"
-)
+const clientProtocolPath = "../../../web/node_modules/@eleven-am/golem-client/dist/protocol.d.ts"
 
 type clientManifest struct {
 	FormatVersion        int      `json:"formatVersion"`
@@ -40,14 +35,14 @@ type sentHandshake struct {
 
 func generatedManifest(t *testing.T) clientManifest {
 	t.Helper()
-	source, err := os.ReadFile(generatedClientPath)
+	command := exec.CommandContext(t.Context(), "node", "--input-type=module", "-e", `
+import { golemClientManifest } from "../zz_golem_client.gen.ts";
+process.stdout.write(JSON.stringify(golemClientManifest));
+`)
+	data, err := command.Output()
 	require.NoError(t, err)
-	text := string(source)
-	start := strings.Index(text, manifestPrefix)
-	end := strings.Index(text, manifestSuffix)
-	require.True(t, start >= 0 && end > start, "generated client manifest not found")
 	var manifest clientManifest
-	require.NoError(t, json.Unmarshal([]byte(text[start+len(manifestPrefix):end]), &manifest))
+	require.NoError(t, json.Unmarshal(data, &manifest))
 	return manifest
 }
 

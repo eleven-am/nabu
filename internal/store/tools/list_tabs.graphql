@@ -1,0 +1,18 @@
+# List the caller's tabs, newest first, with their transaction counts and currency totals.
+query ListTabs(
+  # Continuation from a preceding response for the same caller.
+  $cursor: String
+) {
+  tabs(after: $cursor, take: 100) {
+    tabs: items {
+      id
+      name
+      note
+      first
+      last
+      transactions: count
+      totals { currency spent received }
+    }
+    next_cursor: next
+  }
+}

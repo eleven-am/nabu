@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -226,6 +227,16 @@ func New(t *testing.T, options ...Option) *Env {
 		t.Fatalf("register regroup job: %v", err)
 	}
 
+	mcpBankJob, err := queue.Register(registry, queue.Definition[store.MCPBankPayload]{
+		Type: "bank.mcp_authorize", MaxAttempts: 1, Timeout: time.Minute,
+		Handle: func(context.Context, queue.Job[store.MCPBankPayload]) error {
+			return errors.New("MCP bank start requires an explicit worker fixture")
+		},
+	})
+	if err != nil {
+		t.Fatalf("register MCP bank job: %v", err)
+	}
+
 	env.Deps = store.Dependencies{
 		Tokens:           mustTokenIssuer(t, env.Clock),
 		Passwords:        mustPasswordVerifier(t),
@@ -245,6 +256,7 @@ func New(t *testing.T, options ...Option) *Env {
 		Descriptor:       cfg.descriptor,
 		PayeeIdentifyJob: payeeIdentifyJob,
 		RegroupJob:       regroupJob,
+		MCPBankJob:       mcpBankJob,
 		Notifications:    cfg.notifications,
 		Now:              env.Clock.Now,
 		Zone:             cfg.zone,

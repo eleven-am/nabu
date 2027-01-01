@@ -1,0 +1,20 @@
+# Restore a previously dismissed recurring charge.
+mutation RestoreRecurring(
+  # Dismissed recurring series to restore.
+  $id: UUID!
+) {
+  charge: restoreRecurring(seriesId: $id) {
+    id
+    payee_key: payeeKey
+    frequency
+    amount
+    pricing
+    currency
+    last_seen: lastSeen
+    next_expected: nextExpected
+    standing
+    occurrences
+    origin
+    status
+  }
+}

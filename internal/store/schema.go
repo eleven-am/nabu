@@ -80,7 +80,8 @@ type Principal struct {
 	// CredentialVersion is the user's credential version at the time the credential was issued.
 	CredentialVersion int32
 
-	scopeRole Role
+	mcpBearerDigest string
+	scopeRole       Role
 }
 
 // InternalPrincipal returns the Principal a background job uses to act for a user with the given scope, bypassing the credential checks that apply to client credentials.
@@ -149,6 +150,9 @@ func DefineSchema(schema *golem.Schema) {
 	golem.Model[Record](schema)
 	golem.Model[Event](schema)
 	golem.Model[Correction](schema)
+	golem.Model[LedgerRevision](schema)
+	golem.Model[MCPWriteReceipt](schema)
+	golem.Model[MCPBankRequest](schema)
 	golem.Model[PayeeRule](schema)
 	golem.Model[Category](schema)
 	golem.Model[DeletedBuiltinCategory](schema)

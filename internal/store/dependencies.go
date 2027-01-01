@@ -78,7 +78,8 @@ type PayeeIdentifyPayload struct {
 
 // RegroupPayload is the queued job that regroups the ledger of one user.
 type RegroupPayload struct {
-	UserID string `json:"userId"`
+	UserID   string `json:"userId"`
+	Revision int64  `json:"revision,omitempty"`
 }
 
 // NotifyPayload is the queued job that sends a notification with a title and a
@@ -122,6 +123,7 @@ type Dependencies struct {
 	PayeeIdentifyJob queue.Type[PayeeIdentifyPayload]
 	InviteEmailJob   queue.Type[InviteEmailPayload]
 	RegroupJob       queue.Type[RegroupPayload]
+	MCPBankJob       queue.Type[MCPBankPayload]
 	Notifications    bool
 	Now              func() time.Time
 	Zone             *time.Location

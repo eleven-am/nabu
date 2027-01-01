@@ -45,7 +45,7 @@ func everyRecurringSeries(ctx context.Context, caller *Caller[Principal]) ([]gol
 			}, after...)...)
 		},
 		func(row golem.Row[RecurringSeries]) (golem.UUID, error) {
-			return bankingValue(row, RecurringSerieses.ID)
+			return selectedValue(row, RecurringSerieses.ID)
 		},
 		RecurringSerieses.ByID.Value,
 	)

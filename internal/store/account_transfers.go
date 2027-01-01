@@ -11,12 +11,14 @@ import (
 // EventShownDirectionArgs is the argument of the Event shownDirection field:
 // the account whose point of view the direction is shown from.
 type EventShownDirectionArgs struct {
+	// Account selects the account from whose perspective direction is shown.
 	Account golem.InputValue[golem.UUID] `golem:"graphql=account"`
 }
 
 // ShownDirection is the value of the Event shownDirection field: the direction
 // an event has when seen from the viewed account.
 type ShownDirection struct {
+	// Direction is the direction from the selected account’s perspective.
 	Direction Direction `golem:"graphql=direction"`
 }
 

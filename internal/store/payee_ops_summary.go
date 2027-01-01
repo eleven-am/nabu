@@ -14,44 +14,62 @@ const (
 
 // PayeeSummaryArgs names the payee, by payee key, whose summary is requested.
 type PayeeSummaryArgs struct {
+	// PayeeKey identifies the payee whose totals should be summarised.
 	PayeeKey string `golem:"graphql=payeeKey"`
 }
 
 // PayeeCurrencyFlow is a payee's counted payments in one currency: how many events, and the
 // amounts paid and received over all time and since the start of the current year.
 type PayeeCurrencyFlow struct {
-	Currency         string        `golem:"graphql=currency"`
-	Count            int32         `golem:"graphql=count"`
-	Paid             golem.Decimal `golem:"graphql=paid"`
-	Received         golem.Decimal `golem:"graphql=received"`
-	PaidThisYear     golem.Decimal `golem:"graphql=paidThisYear"`
+	// Currency is the currency used for the amounts.
+	Currency string `golem:"graphql=currency"`
+	// Count counts the matching events in this currency.
+	Count int32 `golem:"graphql=count"`
+	// Paid is the all-time amount paid in this currency.
+	Paid golem.Decimal `golem:"graphql=paid"`
+	// Received is the all-time amount received in this currency.
+	Received golem.Decimal `golem:"graphql=received"`
+	// PaidThisYear is the amount paid so far this calendar year.
+	PaidThisYear golem.Decimal `golem:"graphql=paidThisYear"`
+	// ReceivedThisYear is the amount received so far this calendar year.
 	ReceivedThisYear golem.Decimal `golem:"graphql=receivedThisYear"`
 }
 
 // PayeeMonthFlow is the amounts paid to and received from a payee in one currency in the
 // month starting on Month.
 type PayeeMonthFlow struct {
-	Month    golem.Date    `golem:"graphql=month"`
-	Currency string        `golem:"graphql=currency"`
-	Paid     golem.Decimal `golem:"graphql=paid"`
+	// Month is the first date of the reporting month.
+	Month golem.Date `golem:"graphql=month"`
+	// Currency is the currency of the monthly flow.
+	Currency string `golem:"graphql=currency"`
+	// Paid is how much the user paid the payee that month.
+	Paid golem.Decimal `golem:"graphql=paid"`
+	// Received is how much the user received from the payee that month.
 	Received golem.Decimal `golem:"graphql=received"`
 }
 
 // PayeeSpan is the number of a payee's counted events and the dates of the first and last.
 type PayeeSpan struct {
-	Count int32      `golem:"graphql=count"`
+	// Count counts the events used to determine the payee’s activity span.
+	Count int32 `golem:"graphql=count"`
+	// First is the earliest included transaction date, if any.
 	First golem.Date `golem:"graphql=first"`
-	Last  golem.Date `golem:"graphql=last"`
+	// Last is the most recent included transaction date, if any.
+	Last golem.Date `golem:"graphql=last"`
 }
 
 // PayeeSummaryResult is the summary of one payee: totals per currency, the twelve month
 // starts the chart covers, the per-month flows inside that window, and the span of the
 // payee's history, which is nil when there are no counted events.
 type PayeeSummaryResult struct {
-	Currencies  []PayeeCurrencyFlow `golem:"graphql=currencies"`
-	ChartMonths []golem.Date        `golem:"graphql=chartMonths"`
-	Months      []PayeeMonthFlow    `golem:"graphql=months"`
-	Span        *PayeeSpan          `golem:"graphql=span"`
+	// Currencies returns all-time and year-to-date totals by currency.
+	Currencies []PayeeCurrencyFlow `golem:"graphql=currencies"`
+	// ChartMonths lists the dates of the months shown in the chart.
+	ChartMonths []golem.Date `golem:"graphql=chartMonths"`
+	// Months lists the payee’s monthly money flows by currency.
+	Months []PayeeMonthFlow `golem:"graphql=months"`
+	// Span describes the range of dates covered by the payments.
+	Span *PayeeSpan `golem:"graphql=span"`
 }
 
 type payeeWindow struct {

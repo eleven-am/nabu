@@ -181,3 +181,13 @@ Your data stays on your server. nabu talks only to Enable Banking, to the option
 Logos are fetched by the server, never by your browser: bank logos from the logo addresses in Enable Banking's catalogue, and payee logos from Logo.dev when you add a Logo.dev key. nabu only downloads them over `https` from public addresses, never following a redirect to plain `http`. Logo downloads don't go through an `HTTP_PROXY` or `HTTPS_PROXY`, because the public-address check dials the host directly.
 
 Emails nabu sends use the Geist font, so recipients' mail clients load it from Google Fonts when the message is opened.
+
+### MCP write retries
+
+Nabu serves one tool catalog at `/mcp`. Each write requires a write-scoped MCP credential and a client-generated `request_id` in the tool arguments. Use a fresh ID for each new action. It must be 1–128 ASCII characters, starting with a letter or digit. The remaining characters can be letters, digits, periods, underscores, colons or hyphens. A UUID works.
+
+When retrying, keep the same ID and tool arguments. A refreshed credential works if it still grants write access for the same user. If the write committed, the call returns the same receipt in its MCP result metadata without applying the operation again or returning the original tool output. Reusing the ID with a different tool or input produces a conflict. Receipts become eligible for cleanup after 30 days. A retry after cleanup can execute again. In proxy mode, the trusted gateway must forward the original bearer it verified when issuing the assertion. Nabu records the original credential as a hash.
+
+`start_bank_connection` commits a queued request and returns its `request_id`. The returned ID and the write receipt both identify the same bank job. Call `bank_connection_status` with that ID and a write credential for the same user to get the authorization URL when it is ready. If the first response was lost, retry the write with the original client-chosen ID and use the replayed receipt to check the bank job. A provider outcome can remain unknown after a lost response. Nabu makes at most one provider attempt for each queued request.
+
+When upgrading from the classic MCP catalog, rediscover the tools and start with fresh cursors. The transaction feed uses Golem's page envelope and a maximum page size of 100. The requested date range is unrestricted. Continue with the returned cursor to read a longer period. Bank lines are available through `list_transaction_bank_lines`. Tab membership writes return an `applied` flag. Use `list_tabs` for current summaries.
