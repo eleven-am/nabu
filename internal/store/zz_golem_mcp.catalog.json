@@ -2,6 +2,324 @@
   "formatVersion": 2,
   "tools": [
     {
+      "title": "Create category",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "name": "create_category",
+      "description": "Create a spending category with the caller's approved name and color.",
+      "operation": "mutation",
+      "operationDigest": "sha256:216ea70d3c4c2fd8792b27d74322fa102f75ae5ff725553af628097658b16f8e",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "description": "Color from the category palette.\n\nCategoryColor is a swatch from the fixed category palette. The interface maps each name to the actual shades, so the stored value stays valid across theme changes.",
+            "enum": [
+              "amber",
+              "ash",
+              "cobalt",
+              "dusk",
+              "eucalyptus",
+              "forest",
+              "ink",
+              "lagoon",
+              "lavender",
+              "moss",
+              "mulberry",
+              "ochre",
+              "olive",
+              "oxblood",
+              "pewter",
+              "rose",
+              "sand",
+              "slate",
+              "stone",
+              "terracotta",
+              "umber"
+            ],
+            "oneOf": [
+              {
+                "const": "amber",
+                "description": "ColorAmber is the amber swatch."
+              },
+              {
+                "const": "ash",
+                "description": "ColorAsh is the ash swatch."
+              },
+              {
+                "const": "cobalt",
+                "description": "ColorCobalt is the cobalt swatch."
+              },
+              {
+                "const": "dusk",
+                "description": "ColorDusk is the dusk swatch."
+              },
+              {
+                "const": "eucalyptus",
+                "description": "ColorEucalyptus is the eucalyptus swatch."
+              },
+              {
+                "const": "forest",
+                "description": "ColorForest is the forest swatch."
+              },
+              {
+                "const": "ink",
+                "description": "ColorInk is the ink swatch."
+              },
+              {
+                "const": "lagoon",
+                "description": "ColorLagoon is the lagoon swatch."
+              },
+              {
+                "const": "lavender",
+                "description": "ColorLavender is the lavender swatch."
+              },
+              {
+                "const": "moss",
+                "description": "ColorMoss is the moss swatch."
+              },
+              {
+                "const": "mulberry",
+                "description": "ColorMulberry is the mulberry swatch."
+              },
+              {
+                "const": "ochre",
+                "description": "ColorOchre is the ochre swatch."
+              },
+              {
+                "const": "olive",
+                "description": "ColorOlive is the olive swatch."
+              },
+              {
+                "const": "oxblood",
+                "description": "ColorOxblood is the oxblood swatch."
+              },
+              {
+                "const": "pewter",
+                "description": "ColorPewter is the pewter swatch."
+              },
+              {
+                "const": "rose",
+                "description": "ColorRose is the rose swatch."
+              },
+              {
+                "const": "sand",
+                "description": "ColorSand is the sand swatch."
+              },
+              {
+                "const": "slate",
+                "description": "ColorSlate is the slate swatch."
+              },
+              {
+                "const": "stone",
+                "description": "ColorStone is the stone swatch."
+              },
+              {
+                "const": "terracotta",
+                "description": "ColorTerracotta is the terracotta swatch."
+              },
+              {
+                "const": "umber",
+                "description": "ColorUmber is the umber swatch."
+              }
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Name shown to the user.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "color",
+          "name"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "additionalProperties": false,
+            "description": "CreateCategory adds a category with args.Name and args.Color for the calling user and\nreturns the created row. It needs a read_write credential. The name is trimmed and\nmust be 1 to 60 characters (INVALID_CATEGORY_NAME), must differ from the user's other\ncategory names ignoring case (CATEGORY_NAME_TAKEN), and the user must be under the\ncategory limit. Rows written: one category, under a per-user name lock with conflict\nretries.\n\nCategory is a label a user files events under, such as groceries or rent. Each user has their own set: the built-in defaults are copied into the user's categories the first time they are needed, and the user can rename, recolour, delete or add to them.\n\nNames are unique per user, and so is the built-in key.",
+            "properties": {
+              "builtin_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "BuiltinKey is the key of the built-in default this category was created from, which lets automatic categorisation target it even after a rename; null for a category the user created."
+              },
+              "color": {
+                "anyOf": [
+                  {
+                    "description": "CategoryColor is a swatch from the fixed category palette. The interface maps each name to the actual shades, so the stored value stays valid across theme changes.",
+                    "enum": [
+                      "amber",
+                      "ash",
+                      "cobalt",
+                      "dusk",
+                      "eucalyptus",
+                      "forest",
+                      "ink",
+                      "lagoon",
+                      "lavender",
+                      "moss",
+                      "mulberry",
+                      "ochre",
+                      "olive",
+                      "oxblood",
+                      "pewter",
+                      "rose",
+                      "sand",
+                      "slate",
+                      "stone",
+                      "terracotta",
+                      "umber"
+                    ],
+                    "oneOf": [
+                      {
+                        "const": "amber",
+                        "description": "ColorAmber is the amber swatch."
+                      },
+                      {
+                        "const": "ash",
+                        "description": "ColorAsh is the ash swatch."
+                      },
+                      {
+                        "const": "cobalt",
+                        "description": "ColorCobalt is the cobalt swatch."
+                      },
+                      {
+                        "const": "dusk",
+                        "description": "ColorDusk is the dusk swatch."
+                      },
+                      {
+                        "const": "eucalyptus",
+                        "description": "ColorEucalyptus is the eucalyptus swatch."
+                      },
+                      {
+                        "const": "forest",
+                        "description": "ColorForest is the forest swatch."
+                      },
+                      {
+                        "const": "ink",
+                        "description": "ColorInk is the ink swatch."
+                      },
+                      {
+                        "const": "lagoon",
+                        "description": "ColorLagoon is the lagoon swatch."
+                      },
+                      {
+                        "const": "lavender",
+                        "description": "ColorLavender is the lavender swatch."
+                      },
+                      {
+                        "const": "moss",
+                        "description": "ColorMoss is the moss swatch."
+                      },
+                      {
+                        "const": "mulberry",
+                        "description": "ColorMulberry is the mulberry swatch."
+                      },
+                      {
+                        "const": "ochre",
+                        "description": "ColorOchre is the ochre swatch."
+                      },
+                      {
+                        "const": "olive",
+                        "description": "ColorOlive is the olive swatch."
+                      },
+                      {
+                        "const": "oxblood",
+                        "description": "ColorOxblood is the oxblood swatch."
+                      },
+                      {
+                        "const": "pewter",
+                        "description": "ColorPewter is the pewter swatch."
+                      },
+                      {
+                        "const": "rose",
+                        "description": "ColorRose is the rose swatch."
+                      },
+                      {
+                        "const": "sand",
+                        "description": "ColorSand is the sand swatch."
+                      },
+                      {
+                        "const": "slate",
+                        "description": "ColorSlate is the slate swatch."
+                      },
+                      {
+                        "const": "stone",
+                        "description": "ColorStone is the stone swatch."
+                      },
+                      {
+                        "const": "terracotta",
+                        "description": "ColorTerracotta is the terracotta swatch."
+                      },
+                      {
+                        "const": "umber",
+                        "description": "ColorUmber is the umber swatch."
+                      }
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Color is the palette swatch used to draw the category."
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ID identifies this category."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name is the label shown to the user; unique per user."
+              }
+            },
+            "required": [
+              "builtin_key",
+              "color",
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
       "title": "List banks",
       "annotations": {
         "readOnlyHint": true,

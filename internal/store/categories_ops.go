@@ -182,7 +182,7 @@ func CreateCategory(ctx context.Context, caller *Caller[Principal], args CreateC
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var created golem.Row[Category]
-	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+	write := func(ctx context.Context, tx *CallerTx[Principal]) error {
 		if err := lockCategoryNames(ctx, tx, userID); err != nil {
 			return err
 		}
@@ -199,6 +199,12 @@ func CreateCategory(ctx context.Context, caller *Caller[Principal], args CreateC
 			Categories.Color.Create(args.Color),
 		), categoryReturned())
 		return createErr
+	}
+	if joined, err := caller.JoinMCPTransaction(ctx, write); joined || err != nil {
+		return created, err
+	}
+	err = caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
+		return write(ctx, tx)
 	}, golem.RetryConflicts(categoryConflictRetries))
 	return created, err
 }

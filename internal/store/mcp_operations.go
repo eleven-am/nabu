@@ -15,6 +15,12 @@ func MCPToolRequiresAdmin(name string) bool {
 // DefineOperations registers the fixed operations that nabu exposes through MCP.
 // Sync status uses JSON wire to enforce the bounds of its optional integer limit.
 func DefineOperations(operations *golem.Operations) {
+	golem.MCPDocument(operations, "internal/store/tools/create_category.graphql", "CreateCategory",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Create category", ReadOnlyHint: false, DestructiveHint: false,
+			IdempotentHint: false, OpenWorldHint: false,
+		}),
+	)
 	golem.MCPDocument(operations, "internal/store/tools/list_categories.graphql", "ListCategories",
 		golem.MCPMetadata(golem.MCPToolMetadata{
 			Title: "List categories", ReadOnlyHint: true, DestructiveHint: false,

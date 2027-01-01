@@ -1,0 +1,14 @@
+# Create a spending category with the caller's approved name and color.
+mutation CreateCategory(
+  # Name shown to the user.
+  $name: String!
+  # Color from the category palette.
+  $color: CategoryColor!
+) {
+  category: createCategory(name: $name, color: $color) {
+    id
+    name
+    color
+    builtin_key: builtinKey
+  }
+}
