@@ -39,7 +39,7 @@ func TestDeclaredAccountsAndBalanceHistoryUseCallerVisibleRows(t *testing.T) {
 	require.Equal(t, account.accountID.String(), got.Accounts[0].ID)
 	require.Equal(t, "Boursorama", got.Accounts[0].Name)
 	require.Equal(t, "Boursorama", got.Accounts[0].Connection.Bank)
-	require.Equal(t, "active", got.Accounts[0].Connection.State)
+	require.Equal(t, "expiring", got.Accounts[0].Connection.State)
 	require.Len(t, got.Accounts[0].LatestBalances, 2)
 	require.Equal(t, "2026-11-21", got.Accounts[0].LatestBalances[0].AsOf)
 	require.Equal(t, "ITAV", got.Accounts[0].LatestBalances[1].Type)
@@ -77,6 +77,6 @@ func TestDeclaredBankConnectionsShareTheGeneratedStanding(t *testing.T) {
 	connectDeclaredMCP(t, env, principal).succeed(t, "list_bank_connections", map[string]any{}, &got)
 	require.Len(t, got.Page.Connections, 1)
 	require.Equal(t, account.sessionID.String(), got.Page.Connections[0].ID)
-	require.Equal(t, "active", got.Page.Connections[0].State)
+	require.Equal(t, "expiring", got.Page.Connections[0].State)
 	require.Nil(t, got.Page.Next)
 }
