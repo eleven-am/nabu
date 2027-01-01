@@ -1,11 +1,21 @@
 package mcpapi_test
 
 import (
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/eleven-am/golem/go/golem"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/enablebanking"
+	"github.com/eleven-am/nabu/internal/httpapi"
+	"github.com/eleven-am/nabu/internal/mcpapi"
+	"github.com/eleven-am/nabu/internal/oauth"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
@@ -25,8 +35,8 @@ type declaredTransactionResult struct {
 	} `json:"transaction_feed"`
 }
 
-func TestDeclaredListTransactionsUsesAccountDirectionAndBoundCursor(t *testing.T) {
-	env := storetest.New(t)
+func TestMountedDeclaredTransactionsUseAccountDirectionAndBoundCursor(t *testing.T) {
+	env := storetest.New(t, storetest.WithAuth(storetest.BuiltinAuth()))
 	alice := env.AddUser(t, "alice", store.RoleMember)
 	bob := env.AddUser(t, "bob", store.RoleMember)
 	current := seedLedger(t, env, alice, "Checking")
@@ -40,7 +50,8 @@ func TestDeclaredListTransactionsUsesAccountDirectionAndBoundCursor(t *testing.T
 	savings.post(t, env, booking{external: "move-in", date: "2026-11-03", amount: "200.00", direction: store.DirectionCredit, merchant: "Me"})
 	current.post(t, env, booking{external: "debit", date: "2026-11-01", amount: "2.00", direction: store.DirectionDebit, merchant: "Shop"})
 	principal := apiKeyPrincipal(t, env, alice, store.ScopeRead)
-	declared := connectDeclaredMCP(t, env, principal)
+	host := mountDeclaredMCP(t, env)
+	declared := connectMountedMCP(t, host, env, alice)
 	legacy := connectPrincipal(t, env, principal)
 
 	args := map[string]any{
@@ -59,7 +70,11 @@ func TestDeclaredListTransactionsUsesAccountDirectionAndBoundCursor(t *testing.T
 	checkDeclaredBankLines(t, declared, move.EventID, want)
 	require.NotNil(t, got.Feed.NextCursor)
 
-	other := connectDeclaredMCP(t, env, apiKeyPrincipal(t, env, bob, store.ScopeRead))
+	other := connectMountedMCP(t, host, env, bob)
+	var hidden declaredBankLineResult
+	other.succeed(t, "list_transaction_bank_lines", map[string]any{"event_id": move.EventID}, &hidden)
+	require.Empty(t, hidden.Page.Lines)
+	require.Nil(t, hidden.Page.Next)
 	args["cursor"] = *got.Feed.NextCursor
 	require.True(t, other.call(t, "list_transactions", args).failed)
 	var next declaredTransactionResult
@@ -103,4 +118,45 @@ func checkDeclaredBankLines(t *testing.T, declared *client, eventID string, want
 	require.Len(t, want.Transactions[0].BankLines, 2)
 	require.Equal(t, want.Transactions[0].BankLines[0].ID, first.Page.Lines[0].ID)
 	require.Equal(t, want.Transactions[0].BankLines[1].ID, last.Page.Lines[0].ID)
+}
+
+func mountDeclaredMCP(t *testing.T, env *storetest.Env) string {
+	t.Helper()
+	log := slog.Default()
+	declared, err := mcpapi.NewDeclaredHandler(env.App, log)
+	require.NoError(t, err)
+	host := httptest.NewServer(httpapi.New(httpapi.Config{
+		Logger: log, App: env.App, System: env.System, Deps: env.Deps,
+		GraphQL: http.NotFoundHandler(), MCP: declared, MCPVerifier: oauth.NewVerifier(env.System, env.Deps, log),
+	}))
+	t.Cleanup(host.Close)
+	endpoint := host.URL + config.MCPPath
+	req := httptest.NewRequest(http.MethodPost, endpoint, nil)
+	response := httptest.NewRecorder()
+	host.Config.Handler.ServeHTTP(response, req)
+	require.Equal(t, http.StatusUnauthorized, response.Code)
+	require.Contains(t, response.Header().Get("WWW-Authenticate"), "resource_metadata")
+	return endpoint
+}
+
+type mountedMCPBearer string
+
+func (token mountedMCPBearer) RoundTrip(request *http.Request) (*http.Response, error) {
+	request = request.Clone(request.Context())
+	request.Header.Set("Authorization", "Bearer "+string(token))
+	return http.DefaultTransport.RoundTrip(request)
+}
+
+func connectMountedMCP(t *testing.T, endpoint string, env *storetest.Env, user storetest.TestUser) *client {
+	t.Helper()
+	created, err := store.Mutate(t.Context(), env.Caller(t, user, store.ScopeReadWrite), store.CreateApiKey, store.CreateApiKeyArgs{
+		Name: "mounted tool fixture", Scope: golem.InputValueOf(store.ScopeRead),
+	})
+	require.NoError(t, err)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{
+		Endpoint: endpoint, HTTPClient: &http.Client{Transport: mountedMCPBearer(created.Key)}, DisableStandaloneSSE: true,
+	}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = session.Close() })
+	return &client{session: session}
 }
