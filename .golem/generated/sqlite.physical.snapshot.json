@@ -1,12 +1,12 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "physical_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "ef87b9f9622313ecb2d25151fbc0d78d3787569443756be37b189dca94a38df9",
-  "contractFingerprint": "29852e7989ca689e8b5388d8e7445334774da1087318d3d761bdaa0fcbf0b40f",
+  "modelFingerprint": "49525f8e74e9a34f7811b1ad25f6e971ebb45a881057c330a46f4ee2125e87ad",
+  "contractFingerprint": "011a3b8668ffddc11acd36f6f258c39caf4ae46c10cc1919c0bc9fbeb88c2bb6",
   "provider": "sqlite",
-  "physicalFingerprint": "625f3fee4a601ed25d19d30bef69ae6f08cf2ef25f177562f92440cd51a6ad3d",
+  "physicalFingerprint": "2188f70749496db08c258e7f5ee04cce8410153cbaa039ee6998648fe3ba7785",
   "systemFingerprint": "d6708a47301ee066206197e42da408ead766812d75190dbd32b281392c80245e",
-  "generationDigest": "ff733f46ee3f1099a936533cad0797f9293fab5d1dd41b846769f749c65e3f10",
+  "generationDigest": "d2d85f56d5d04de5ffe8e2f2fb162118741706a6757fe6ea40227f5f362dcfba",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -12274,758 +12274,6 @@
         "RequiredCapabilities": null
       },
       {
-        "ID": "0872ebbf882be4d167debda925af33cf",
-        "Name": "mcp_approvals",
-        "OptimisticConcurrency": null,
-        "Columns": [
-          {
-            "ID": "4203c420223b3609b2b5bf573eb510ef",
-            "Name": "id",
-            "Ordinal": 0,
-            "Storage": {
-              "Kind": "sqlite.text",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 0,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "none",
-              "Literal": null,
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "3c651a1b7e675bb79505ed53c9c2f250",
-            "Name": "user_id",
-            "Ordinal": 1,
-            "Storage": {
-              "Kind": "sqlite.text",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 0,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "none",
-              "Literal": null,
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "615253f7ff962b7332892e2722ad8a73",
-            "Name": "key_hash",
-            "Ordinal": 2,
-            "Storage": {
-              "Kind": "sqlite.text",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 64,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "none",
-              "Literal": null,
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "3f63755f00906d19ac941de888e3081c",
-            "Name": "binding",
-            "Ordinal": 3,
-            "Storage": {
-              "Kind": "sqlite.text",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 64,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "none",
-              "Literal": null,
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "d20b47fda15794c5fa7d9af61508c16f",
-            "Name": "credential",
-            "Ordinal": 4,
-            "Storage": {
-              "Kind": "sqlite.text",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 64,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "none",
-              "Literal": null,
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "ce12f4d3391009fad944759aed7db402",
-            "Name": "tool",
-            "Ordinal": 5,
-            "Storage": {
-              "Kind": "sqlite.text",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 128,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "none",
-              "Literal": null,
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "97393184c2952649279402825fd82e30",
-            "Name": "sealed_arguments",
-            "Ordinal": 6,
-            "Storage": {
-              "Kind": "sqlite.blob",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 0,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "none",
-              "Literal": null,
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "26b61eed13451b2509b8afcb9c6eda2b",
-            "Name": "expires_at",
-            "Ordinal": 7,
-            "Storage": {
-              "Kind": "sqlite.integer",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 0,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "none",
-              "Literal": null,
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "77e8e818b928a51e0427427ed847e43b",
-            "Name": "approved",
-            "Ordinal": 8,
-            "Storage": {
-              "Kind": "sqlite.integer",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 0,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "literal",
-              "Literal": {
-                "kind": "bool",
-                "canonical": "false"
-              },
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "807126ce41d254c5712208f4508dfbfd",
-            "Name": "committed",
-            "Ordinal": 9,
-            "Storage": {
-              "Kind": "sqlite.integer",
-              "Precision": 0,
-              "Scale": 0,
-              "Length": 0,
-              "Symbol": null
-            },
-            "Nullable": false,
-            "Default": {
-              "Kind": "literal",
-              "Literal": {
-                "kind": "bool",
-                "canonical": "false"
-              },
-              "Expression": null
-            },
-            "Generated": null,
-            "Collation": null,
-            "RequiredCapabilities": null
-          }
-        ],
-        "PrimaryKey": {
-          "ID": "96a134418ac01d21457e4ac3ef342ad8",
-          "Name": "pk_mcp_approvals",
-          "Columns": [
-            "4203c420223b3609b2b5bf573eb510ef"
-          ],
-          "RequiredCapabilities": null
-        },
-        "Uniques": [
-          {
-            "ID": "d35a9f6696c23ee2487b92c8a23f9932",
-            "Name": "uq_mcp_approvals_key",
-            "Columns": [
-              "615253f7ff962b7332892e2722ad8a73"
-            ],
-            "RequiredCapabilities": null
-          }
-        ],
-        "ForeignKeys": [
-          {
-            "ID": "0d93d96f8270aecce9953cc65c92165d",
-            "Name": "fk_mcp_approvals_user_id",
-            "Columns": [
-              "3c651a1b7e675bb79505ed53c9c2f250"
-            ],
-            "ReferencedTable": "5851e2b9eb6243d6f4f746c1cd4c244e",
-            "ReferencedColumns": [
-              "11763e1fcf65b453e8f0d770efa15a41"
-            ],
-            "OnUpdate": "noAction",
-            "OnDelete": "cascade",
-            "Deferrable": "notDeferrable",
-            "RequiredCapabilities": [
-              {
-                "Capability": "sqlite.foreign_keys",
-                "Owner": {
-                  "Kind": "foreign-key",
-                  "ModelID": "0872ebbf882be4d167debda925af33cf",
-                  "FieldID": "",
-                  "ObjectID": "0d93d96f8270aecce9953cc65c92165d"
-                }
-              }
-            ]
-          }
-        ],
-        "Checks": [
-          {
-            "ID": "0db932bd076ffe82c563655a1245ea87",
-            "Name": "ck_mcp_approvals_committed_bool_0db932bd07",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.bool-domain",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "807126ce41d254c5712208f4508dfbfd",
-                  "Literal": null,
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "29b1ddd4d2a86bb37ada1ad21190974e",
-            "Name": "ck_mcp_approvals_binding_string_length_29b1ddd4d2",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.max-length",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.text",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 64,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "3f63755f00906d19ac941de888e3081c",
-                  "Literal": null,
-                  "Operands": []
-                },
-                {
-                  "Kind": "literal",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": null,
-                  "Literal": {
-                    "kind": "integer",
-                    "canonical": "64"
-                  },
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "2b5eadf534b1d178a51dee1eb485ba9d",
-            "Name": "ck_mcp_approvals_id_uuid_2b5eadf534",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.uuid-canonical",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.text",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "4203c420223b3609b2b5bf573eb510ef",
-                  "Literal": null,
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "70f334117997b553a4154967ca29e92e",
-            "Name": "ck_mcp_approvals_approved_bool_70f3341179",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.bool-domain",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "77e8e818b928a51e0427427ed847e43b",
-                  "Literal": null,
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "72fe31e24ae89d84bb9351a92a7cc5b6",
-            "Name": "ck_mcp_approvals_expires_at_datetime_72fe31e24a",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.datetime-precision",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "26b61eed13451b2509b8afcb9c6eda2b",
-                  "Literal": null,
-                  "Operands": []
-                },
-                {
-                  "Kind": "literal",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": null,
-                  "Literal": {
-                    "kind": "integer",
-                    "canonical": "1"
-                  },
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "bed395d060629547399cb1b18c2c337f",
-            "Name": "ck_mcp_approvals_tool_string_length_bed395d060",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.max-length",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.text",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 128,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "ce12f4d3391009fad944759aed7db402",
-                  "Literal": null,
-                  "Operands": []
-                },
-                {
-                  "Kind": "literal",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": null,
-                  "Literal": {
-                    "kind": "integer",
-                    "canonical": "128"
-                  },
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "cf0bf78944a47ef380eca54c0a5849ef",
-            "Name": "ck_mcp_approvals_credential_string_length_cf0bf78944",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.max-length",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.text",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 64,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "d20b47fda15794c5fa7d9af61508c16f",
-                  "Literal": null,
-                  "Operands": []
-                },
-                {
-                  "Kind": "literal",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": null,
-                  "Literal": {
-                    "kind": "integer",
-                    "canonical": "64"
-                  },
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "d4d2f2af140f6c96d97f26769279b291",
-            "Name": "ck_mcp_approvals_key_hash_string_length_d4d2f2af14",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.max-length",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.text",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 64,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "615253f7ff962b7332892e2722ad8a73",
-                  "Literal": null,
-                  "Operands": []
-                },
-                {
-                  "Kind": "literal",
-                  "Type": {
-                    "Kind": "sqlite.integer",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": null,
-                  "Literal": {
-                    "kind": "integer",
-                    "canonical": "64"
-                  },
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          },
-          {
-            "ID": "f34f5272da90f518b9b353fa11b6c8c5",
-            "Name": "ck_mcp_approvals_user_id_uuid_f34f5272da",
-            "Expression": {
-              "Kind": "operator",
-              "Type": {
-                "Kind": "sqlite.integer",
-                "Precision": 0,
-                "Scale": 0,
-                "Length": 0,
-                "Symbol": null
-              },
-              "Nullable": false,
-              "Symbol": {
-                "Identity": "sqlite.check.uuid-canonical",
-                "Kind": "operator",
-                "Version": 1,
-                "Provider": "sqlite"
-              },
-              "Column": null,
-              "Literal": null,
-              "Operands": [
-                {
-                  "Kind": "column",
-                  "Type": {
-                    "Kind": "sqlite.text",
-                    "Precision": 0,
-                    "Scale": 0,
-                    "Length": 0,
-                    "Symbol": null
-                  },
-                  "Nullable": false,
-                  "Symbol": null,
-                  "Column": "3c651a1b7e675bb79505ed53c9c2f250",
-                  "Literal": null,
-                  "Operands": []
-                }
-              ]
-            },
-            "RequiredCapabilities": null
-          }
-        ],
-        "Indexes": [
-          {
-            "ID": "73a87aa57190659943c3460928095a17",
-            "Name": "idx_mcp_approvals_user_id",
-            "Unique": false,
-            "Method": "btree",
-            "Keys": [
-              {
-                "Column": "3c651a1b7e675bb79505ed53c9c2f250",
-                "Expression": null,
-                "Direction": "asc",
-                "Nulls": "default",
-                "Collation": null,
-                "OpClass": null
-              }
-            ],
-            "Include": null,
-            "Predicate": null,
-            "CreationMode": "transactional",
-            "RequiredCapabilities": null
-          }
-        ],
-        "RequiredCapabilities": null
-      },
-      {
         "ID": "ab24f823f31562bebc7240cdc62efcb7",
         "Name": "mcp_bank_requests",
         "OptimisticConcurrency": null,
@@ -13556,6 +12804,652 @@
             "RequiredCapabilities": null
           }
         ],
+        "RequiredCapabilities": null
+      },
+      {
+        "ID": "921e725d674fbaf74d6a1ce1dcd8e026",
+        "Name": "mcp_write_receipts",
+        "OptimisticConcurrency": null,
+        "Columns": [
+          {
+            "ID": "fed8e7f14bc83da0ea63c009d8f41fc0",
+            "Name": "id",
+            "Ordinal": 0,
+            "Storage": {
+              "Kind": "sqlite.text",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 0,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "8854ca3a769a6ae421bb8cf1f0b0f75a",
+            "Name": "user_id",
+            "Ordinal": 1,
+            "Storage": {
+              "Kind": "sqlite.text",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 0,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "cfaaf687d09d93360fb38700a4f91558",
+            "Name": "key_hash",
+            "Ordinal": 2,
+            "Storage": {
+              "Kind": "sqlite.text",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 64,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "7bb219c20444bff92158dd6d8a4159e0",
+            "Name": "credential",
+            "Ordinal": 3,
+            "Storage": {
+              "Kind": "sqlite.text",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 64,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "4c7a5c390490c721513e6b5bdf7df8fb",
+            "Name": "binding",
+            "Ordinal": 4,
+            "Storage": {
+              "Kind": "sqlite.text",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 64,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "fb7d468a743d16d1c1bfc227b4a40784",
+            "Name": "committed",
+            "Ordinal": 5,
+            "Storage": {
+              "Kind": "sqlite.integer",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 0,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "literal",
+              "Literal": {
+                "kind": "bool",
+                "canonical": "false"
+              },
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "cc7c1fe23685b3d0dadfd44065c1e582",
+            "Name": "created_at",
+            "Ordinal": 6,
+            "Storage": {
+              "Kind": "sqlite.integer",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 0,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "e9ed44ddee53a1f286fad09e200dbed9",
+            "Name": "expires_at",
+            "Ordinal": 7,
+            "Storage": {
+              "Kind": "sqlite.integer",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 0,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          }
+        ],
+        "PrimaryKey": {
+          "ID": "e643eb3b84b109c1957e8f29370e7402",
+          "Name": "pk_mcp_write_receipts",
+          "Columns": [
+            "fed8e7f14bc83da0ea63c009d8f41fc0"
+          ],
+          "RequiredCapabilities": null
+        },
+        "Uniques": [
+          {
+            "ID": "608b8a3791e34ea52b0f1d2b50a0e750",
+            "Name": "uq_mcp_write_receipts_user_key",
+            "Columns": [
+              "8854ca3a769a6ae421bb8cf1f0b0f75a",
+              "cfaaf687d09d93360fb38700a4f91558"
+            ],
+            "RequiredCapabilities": null
+          }
+        ],
+        "ForeignKeys": [
+          {
+            "ID": "9031db36c15b6e9fbe0f5b0283686304",
+            "Name": "fk_mcp_write_receipts_user_id",
+            "Columns": [
+              "8854ca3a769a6ae421bb8cf1f0b0f75a"
+            ],
+            "ReferencedTable": "5851e2b9eb6243d6f4f746c1cd4c244e",
+            "ReferencedColumns": [
+              "11763e1fcf65b453e8f0d770efa15a41"
+            ],
+            "OnUpdate": "noAction",
+            "OnDelete": "cascade",
+            "Deferrable": "notDeferrable",
+            "RequiredCapabilities": [
+              {
+                "Capability": "sqlite.foreign_keys",
+                "Owner": {
+                  "Kind": "foreign-key",
+                  "ModelID": "921e725d674fbaf74d6a1ce1dcd8e026",
+                  "FieldID": "",
+                  "ObjectID": "9031db36c15b6e9fbe0f5b0283686304"
+                }
+              }
+            ]
+          }
+        ],
+        "Checks": [
+          {
+            "ID": "04543a6a2409804a304535174d10b459",
+            "Name": "ck_mcp_write_receipts_id_uuid_04543a6a24",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.uuid-canonical",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.text",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "fed8e7f14bc83da0ea63c009d8f41fc0",
+                  "Literal": null,
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "0b1a1a38574886fd82f8edf1c5a4de5d",
+            "Name": "ck_mcp_write_receipts_binding_string_length_0b1a1a3857",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.max-length",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.text",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 64,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "4c7a5c390490c721513e6b5bdf7df8fb",
+                  "Literal": null,
+                  "Operands": []
+                },
+                {
+                  "Kind": "literal",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": null,
+                  "Literal": {
+                    "kind": "integer",
+                    "canonical": "64"
+                  },
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "24b7f0780a6c84e31264c808d58f2af9",
+            "Name": "ck_mcp_write_receipts_expires_at_datetime_24b7f0780a",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.datetime-precision",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "e9ed44ddee53a1f286fad09e200dbed9",
+                  "Literal": null,
+                  "Operands": []
+                },
+                {
+                  "Kind": "literal",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": null,
+                  "Literal": {
+                    "kind": "integer",
+                    "canonical": "1"
+                  },
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "4a5568e8cc31d0d4583987acc50cacba",
+            "Name": "ck_mcp_write_receipts_key_hash_string_length_4a5568e8cc",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.max-length",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.text",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 64,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "cfaaf687d09d93360fb38700a4f91558",
+                  "Literal": null,
+                  "Operands": []
+                },
+                {
+                  "Kind": "literal",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": null,
+                  "Literal": {
+                    "kind": "integer",
+                    "canonical": "64"
+                  },
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "615d46fdc6c166ce4c0f92695973d2a3",
+            "Name": "ck_mcp_write_receipts_created_at_datetime_615d46fdc6",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.datetime-precision",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "cc7c1fe23685b3d0dadfd44065c1e582",
+                  "Literal": null,
+                  "Operands": []
+                },
+                {
+                  "Kind": "literal",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": null,
+                  "Literal": {
+                    "kind": "integer",
+                    "canonical": "1"
+                  },
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "679be67bb39c6d984afc140b10669cde",
+            "Name": "ck_mcp_write_receipts_credential_string_length_679be67bb3",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.max-length",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.text",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 64,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "7bb219c20444bff92158dd6d8a4159e0",
+                  "Literal": null,
+                  "Operands": []
+                },
+                {
+                  "Kind": "literal",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": null,
+                  "Literal": {
+                    "kind": "integer",
+                    "canonical": "64"
+                  },
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "8f3fda0860b9a1745ec1d041ea9afbdd",
+            "Name": "ck_mcp_write_receipts_user_id_uuid_8f3fda0860",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.uuid-canonical",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.text",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "8854ca3a769a6ae421bb8cf1f0b0f75a",
+                  "Literal": null,
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "c148d184f9567a2a484892ea23c1b443",
+            "Name": "ck_mcp_write_receipts_committed_bool_c148d184f9",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.bool-domain",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.integer",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "fb7d468a743d16d1c1bfc227b4a40784",
+                  "Literal": null,
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          }
+        ],
+        "Indexes": [],
         "RequiredCapabilities": null
       },
       {

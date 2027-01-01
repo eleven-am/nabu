@@ -66,9 +66,9 @@ func newProxyFixture(t *testing.T, auth config.Auth, trusted []netip.Prefix, lif
 		c.Assertions = assertions
 		c.Proxy = config.Proxy{AssertionHeader: assertionHeader, SocketLifetime: lifetime, AuthorizationServer: ""}
 		c.TrustedProxies = trusted
-		declared, approval, err := mcpapi.NewCutoverHandlers(c.App, c.Deps, c.Logger)
+		declared, err := mcpapi.NewCutoverHandler(c.App, c.Deps, c.Logger)
 		require.NoError(t, err)
-		c.MCP, c.MCPApproval = declared, approval
+		c.MCP = declared
 	})
 	return proxyFixture{fixture: f, assertions: assertions}
 }
@@ -318,6 +318,7 @@ type assertionTransport struct{ token string }
 func (a assertionTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set(assertionHeader, a.token)
+	r.Header.Set("Authorization", "Bearer fixture-"+a.token)
 	return http.DefaultTransport.RoundTrip(r)
 }
 
@@ -361,12 +362,11 @@ func TestMCPTakesItsPrincipalAndScopeFromTheAssertion(t *testing.T) {
 		foundWrite = foundWrite || tool.Name == "create_category"
 	}
 	require.True(t, foundWrite)
-	unapproved, err := author.CallTool(t.Context(), &mcp.CallToolParams{
-		Name: "create_category", Arguments: map[string]any{"name": "Pets", "color": "amber"},
-		Meta: mcp.Meta{"nabu/write-key": "unapproved-fixture"},
+	applied, err := author.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: "create_category", Arguments: map[string]any{"name": "Pets", "color": "amber", store.MCPRequestID: "proxy-fixture"},
 	})
 	require.NoError(t, err)
-	require.True(t, unapproved.IsError)
+	require.False(t, applied.IsError, "%+v", applied.Content)
 
 	_, err = connectMCP(t, f, "browser")
 	require.Error(t, err, "an assertion with no scope claim is not enough for mcp")

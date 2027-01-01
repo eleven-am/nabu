@@ -116,7 +116,7 @@ func TestDeclaredMCPHidesReadToolsWithoutReadScope(t *testing.T) {
 
 func connectDeclaredMCP(t *testing.T, env *storetest.Env, principal store.Principal) *client {
 	t.Helper()
-	handler, err := mcpapi.NewDeclaredHandler(env.App, slog.Default())
+	handler, err := mcpapi.NewCutoverHandler(env.App, env.Deps, slog.Default())
 	require.NoError(t, err)
 	return connectDeclaredHandler(t, handler, principal)
 }

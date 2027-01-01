@@ -182,15 +182,12 @@ Logos are fetched by the server, never by your browser: bank logos from the logo
 
 Emails nabu sends use the Geist font, so recipients' mail clients load it from Google Fonts when the message is opened.
 
-### MCP write approval and receipts
+### MCP write retries
 
-Nabu serves one tool catalog at `/mcp`. Read calls use the usual MCP protocol. Each write needs a write-scoped MCP credential and approval from the same Nabu user's signed-in browser.
+Nabu serves one tool catalog at `/mcp`. Each write requires a write-scoped MCP credential and a client-generated `request_id` in the tool arguments. Use a fresh ID for each new action. It must be 1–128 ASCII characters, starting with a letter or digit. The remaining characters can be letters, digits, periods, underscores, colons or hyphens. A UUID works.
 
-1. With the MCP credential, send `POST /mcp?action=prepare` with a JSON object containing `tool` and `arguments`. Nabu validates against the MCP catalog and returns `approval_url`, `receipt` and `write_key`.
-2. Open `approval_url` in the user's browser, review the arguments and approve the write within 15 minutes.
-3. Call the tool through MCP with the same arguments and `_meta["nabu/write-key"]` set to the returned key. Keep the key private. Changing the tool, arguments, or credential requires another approval. An external proxy must forward the verified MCP bearer for writes.
-4. Use `GET /mcp?receipt=<receipt>` with the original MCP credential to check whether the write committed. Retrying an identical committed call returns its receipt without applying another write. A committed receipt is kept for 30 days after its approval window expires and does not cache the tool result.
+When retrying, keep the same ID, tool arguments and credential. If the write committed, the call returns the same receipt in its MCP result metadata without applying the operation again or returning the original tool output. Reusing the ID with a different tool, input or credential produces a conflict. Receipts become eligible for cleanup after 30 days. A retry after cleanup can execute again. An external proxy must forward the verified MCP bearer credential for writes.
 
-`start_bank_connection` commits a queued request and returns its `request_id`. Call `bank_connection_status` with that ID and the write credential to get the authorization URL when it is ready. Keep the returned request ID. The write receipt confirms that the job was queued. A provider outcome can remain unknown after a lost response. Nabu makes at most one provider attempt for each queued request.
+`start_bank_connection` commits a queued request and returns its `request_id`. The returned ID identifies the bank job. Call `bank_connection_status` with that ID and the write credential to get the authorization URL when it is ready. Keep the returned bank job ID. A replay receipt confirms that the job was queued, but does not restore the bank job ID from a lost tool response. A provider outcome can remain unknown after a lost response. Nabu makes at most one provider attempt for each queued request.
 
 When upgrading from the classic MCP catalog, rediscover the tools and start with fresh cursors. The transaction feed uses Golem's page envelope and a maximum page size of 100. The requested date range is unrestricted. Continue with the returned cursor to read a longer period. Bank lines are available through `list_transaction_bank_lines`. Tab membership writes return an `applied` flag. Use `list_tabs` for current summaries.

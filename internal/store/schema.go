@@ -81,7 +81,6 @@ type Principal struct {
 	CredentialVersion int32
 
 	// BrowserSession identifies a verified external browser session.
-	BrowserSession bool
 
 	mcpBearerDigest string
 	scopeRole       Role
@@ -154,7 +153,7 @@ func DefineSchema(schema *golem.Schema) {
 	golem.Model[Event](schema)
 	golem.Model[Correction](schema)
 	golem.Model[LedgerRevision](schema)
-	golem.Model[MCPApproval](schema)
+	golem.Model[MCPWriteReceipt](schema)
 	golem.Model[MCPBankRequest](schema)
 	golem.Model[PayeeRule](schema)
 	golem.Model[Category](schema)

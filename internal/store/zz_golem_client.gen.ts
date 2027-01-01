@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "29852e7989ca689e8b5388d8e7445334774da1087318d3d761bdaa0fcbf0b40f",
+  "contract": "011a3b8668ffddc11acd36f6f258c39caf4ae46c10cc1919c0bc9fbeb88c2bb6",
   "models": {
     /**
      * Account is one bank account of a user. It outlives the BankSession that exposed it: reconnecting the bank moves the same account onto the new session, found again by AccountKey, so its records and balances stay attached.
@@ -308,7 +308,7 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
-    "MCPApproval": {
+    "MCPBankRequest": {
       "primaryKey": [
         "id"
       ],
@@ -318,7 +318,7 @@ export const golemClientManifest = {
       "relations": {},
       "computed": {}
     },
-    "MCPBankRequest": {
+    "MCPWriteReceipt": {
       "primaryKey": [
         "id"
       ],

@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "contract_metadata",
   "formatVersion": 1,
-  "modelFingerprint": "ef87b9f9622313ecb2d25151fbc0d78d3787569443756be37b189dca94a38df9",
-  "contractFingerprint": "29852e7989ca689e8b5388d8e7445334774da1087318d3d761bdaa0fcbf0b40f",
-  "generationDigest": "ff733f46ee3f1099a936533cad0797f9293fab5d1dd41b846769f749c65e3f10",
+  "modelFingerprint": "49525f8e74e9a34f7811b1ad25f6e971ebb45a881057c330a46f4ee2125e87ad",
+  "contractFingerprint": "011a3b8668ffddc11acd36f6f258c39caf4ae46c10cc1919c0bc9fbeb88c2bb6",
+  "generationDigest": "d2d85f56d5d04de5ffe8e2f2fb162118741706a6757fe6ea40227f5f362dcfba",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -63,133 +63,6 @@
             "name": "ID",
             "fields": [
               "2e0fb952476a8b78a6d25e38cdba2f27"
-            ]
-          }
-        ],
-        "operations": [],
-        "subscriptions": false,
-        "scopedReads": false,
-        "limits": {
-          "defaultPageSize": 50,
-          "maxPageSize": 500
-        },
-        "computed": [],
-        "exposed": true
-      },
-      {
-        "modelId": "0872ebbf882be4d167debda925af33cf",
-        "graphqlName": "MCPApproval",
-        "graphqlPlural": "MCPApprovals",
-        "roots": {
-          "findOne": "mcpApproval",
-          "findMany": "mcpApprovals",
-          "create": "createMCPApproval",
-          "update": "updateMCPApproval",
-          "upsert": "upsertMCPApproval",
-          "delete": "deleteMCPApproval",
-          "updateMany": "updateManyMCPApprovals",
-          "deleteMany": "deleteManyMCPApprovals",
-          "aggregate": "aggregateMCPApprovals",
-          "groupBy": "groupByMCPApprovals",
-          "relationGroupBy": "relationGroupByMCPApprovals",
-          "events": "mcpApprovalEvents"
-        },
-        "fields": [
-          {
-            "fieldId": "26b61eed13451b2509b8afcb9c6eda2b",
-            "graphqlName": "expiresAt",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "3c651a1b7e675bb79505ed53c9c2f250",
-            "graphqlName": "userID",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "3f63755f00906d19ac941de888e3081c",
-            "graphqlName": "binding",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "4203c420223b3609b2b5bf573eb510ef",
-            "graphqlName": "id",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "615253f7ff962b7332892e2722ad8a73",
-            "graphqlName": "keyHash",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "76e1de7bae331abbf65aef33a49b789d",
-            "graphqlName": "user",
-            "modes": [
-              "internal"
-            ],
-            "nestedWrites": "connect"
-          },
-          {
-            "fieldId": "77e8e818b928a51e0427427ed847e43b",
-            "graphqlName": "approved",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "807126ce41d254c5712208f4508dfbfd",
-            "graphqlName": "committed",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "97393184c2952649279402825fd82e30",
-            "graphqlName": "sealedArguments",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "ce12f4d3391009fad944759aed7db402",
-            "graphqlName": "tool",
-            "modes": [
-              "visible"
-            ]
-          },
-          {
-            "fieldId": "d20b47fda15794c5fa7d9af61508c16f",
-            "graphqlName": "credential",
-            "modes": [
-              "visible"
-            ]
-          }
-        ],
-        "hookOwnedCreateFields": [],
-        "selectors": [
-          {
-            "keyId": "96a134418ac01d21457e4ac3ef342ad8",
-            "kind": "primary",
-            "name": "ID",
-            "fields": [
-              "4203c420223b3609b2b5bf573eb510ef"
-            ]
-          },
-          {
-            "keyId": "d35a9f6696c23ee2487b92c8a23f9932",
-            "kind": "unique",
-            "name": "KeyHash",
-            "fields": [
-              "615253f7ff962b7332892e2722ad8a73"
             ]
           }
         ],
@@ -4329,6 +4202,120 @@
             }
           }
         ],
+        "exposed": true
+      },
+      {
+        "modelId": "921e725d674fbaf74d6a1ce1dcd8e026",
+        "graphqlName": "MCPWriteReceipt",
+        "graphqlPlural": "MCPWriteReceipts",
+        "roots": {
+          "findOne": "mcpWriteReceipt",
+          "findMany": "mcpWriteReceipts",
+          "create": "createMCPWriteReceipt",
+          "update": "updateMCPWriteReceipt",
+          "upsert": "upsertMCPWriteReceipt",
+          "delete": "deleteMCPWriteReceipt",
+          "updateMany": "updateManyMCPWriteReceipts",
+          "deleteMany": "deleteManyMCPWriteReceipts",
+          "aggregate": "aggregateMCPWriteReceipts",
+          "groupBy": "groupByMCPWriteReceipts",
+          "relationGroupBy": "relationGroupByMCPWriteReceipts",
+          "events": "mcpWriteReceiptEvents"
+        },
+        "fields": [
+          {
+            "fieldId": "4c7a5c390490c721513e6b5bdf7df8fb",
+            "graphqlName": "binding",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "7bb219c20444bff92158dd6d8a4159e0",
+            "graphqlName": "credential",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "8854ca3a769a6ae421bb8cf1f0b0f75a",
+            "graphqlName": "userID",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "cc7c1fe23685b3d0dadfd44065c1e582",
+            "graphqlName": "createdAt",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "cfaaf687d09d93360fb38700a4f91558",
+            "graphqlName": "keyHash",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "e49b5b7c58ba78891e82287ab2c09820",
+            "graphqlName": "user",
+            "modes": [
+              "internal"
+            ],
+            "nestedWrites": "connect"
+          },
+          {
+            "fieldId": "e9ed44ddee53a1f286fad09e200dbed9",
+            "graphqlName": "expiresAt",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "fb7d468a743d16d1c1bfc227b4a40784",
+            "graphqlName": "committed",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "fed8e7f14bc83da0ea63c009d8f41fc0",
+            "graphqlName": "id",
+            "modes": [
+              "visible"
+            ]
+          }
+        ],
+        "hookOwnedCreateFields": [],
+        "selectors": [
+          {
+            "keyId": "e643eb3b84b109c1957e8f29370e7402",
+            "kind": "primary",
+            "name": "ID",
+            "fields": [
+              "fed8e7f14bc83da0ea63c009d8f41fc0"
+            ]
+          },
+          {
+            "keyId": "608b8a3791e34ea52b0f1d2b50a0e750",
+            "kind": "unique",
+            "name": "UserID_KeyHash",
+            "fields": [
+              "8854ca3a769a6ae421bb8cf1f0b0f75a",
+              "cfaaf687d09d93360fb38700a4f91558"
+            ]
+          }
+        ],
+        "operations": [],
+        "subscriptions": false,
+        "scopedReads": false,
+        "limits": {
+          "defaultPageSize": 50,
+          "maxPageSize": 500
+        },
+        "computed": [],
         "exposed": true
       },
       {
@@ -8512,10 +8499,10 @@
         }
       },
       {
-        "modelId": "0872ebbf882be4d167debda925af33cf",
+        "modelId": "ab24f823f31562bebc7240cdc62efcb7",
         "receiver": {
           "packagePath": "github.com/eleven-am/nabu/internal/store",
-          "name": "MCPApproval"
+          "name": "MCPBankRequest"
         },
         "name": "DefinePolicy",
         "kind": "policy",
@@ -8525,10 +8512,10 @@
         }
       },
       {
-        "modelId": "ab24f823f31562bebc7240cdc62efcb7",
+        "modelId": "921e725d674fbaf74d6a1ce1dcd8e026",
         "receiver": {
           "packagePath": "github.com/eleven-am/nabu/internal/store",
-          "name": "MCPBankRequest"
+          "name": "MCPWriteReceipt"
         },
         "name": "DefinePolicy",
         "kind": "policy",

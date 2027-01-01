@@ -186,7 +186,7 @@ func newPushover(cfg config.Config) *notify.Pushover {
 }
 
 func (p *process) newHandler(ctx context.Context) (http.Handler, error) {
-	mcp, approval, err := mcpapi.NewCutoverHandlers(p.app, p.deps, p.log)
+	mcp, err := mcpapi.NewCutoverHandler(p.app, p.deps, p.log)
 	if err != nil {
 		return nil, fmt.Errorf("create MCP server: %w", err)
 	}
@@ -197,7 +197,6 @@ func (p *process) newHandler(ctx context.Context) (http.Handler, error) {
 		Deps:        p.deps,
 		GraphQL:     p.graphql.Handler(),
 		MCP:         mcp,
-		MCPApproval: approval,
 		MCPVerifier: oauth.NewVerifier(p.app.System(), p.deps, p.log),
 		Proxy:       p.cfg.Proxy,
 		OIDC:        p.cfg.OIDC,

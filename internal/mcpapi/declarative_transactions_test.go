@@ -124,7 +124,7 @@ func checkDeclaredBankLines(t *testing.T, declared *client, eventID string) {
 func mountDeclaredMCP(t *testing.T, env *storetest.Env) string {
 	t.Helper()
 	log := slog.Default()
-	declared, err := mcpapi.NewDeclaredHandler(env.App, log)
+	declared, err := mcpapi.NewCutoverHandler(env.App, env.Deps, log)
 	require.NoError(t, err)
 	host := httptest.NewServer(httpapi.New(httpapi.Config{
 		Logger: log, App: env.App, System: env.System, Deps: env.Deps,

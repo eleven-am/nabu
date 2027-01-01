@@ -4797,7 +4797,7 @@
         "additionalProperties": false,
         "properties": {
           "request_id": {
-            "description": "MCPStartBankConnection queues the provider call under the approved MCP write.",
+            "description": "MCPStartBankConnection queues the provider call under the admitted MCP write.",
             "format": "uuid",
             "type": "string"
           }

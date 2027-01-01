@@ -19,7 +19,7 @@ import (
 
 func TestDeclaredHandlerRequiresVerifiedTokenInfo(t *testing.T) {
 	env := storetest.New(t)
-	handler, err := mcpapi.NewDeclaredHandler(env.App, slog.Default())
+	handler, err := mcpapi.NewCutoverHandler(env.App, env.Deps, slog.Default())
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	req.Header.Set("Authorization", "Bearer unverified")

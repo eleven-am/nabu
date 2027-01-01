@@ -17,7 +17,7 @@ const (
 	bankAuthorizationRefused = "refused"
 )
 
-// MCPBankRequest records the outcome of one approved bank authorization start.
+// MCPBankRequest records the outcome of one queued bank authorization start.
 type MCPBankRequest struct {
 	_ struct{} `golem:"model;id=nabu.MCPBankRequest;table=mcp_bank_requests"`
 
@@ -62,7 +62,7 @@ type MCPBankStartArgs struct {
 	Country string
 }
 
-// MCPStartBankConnection queues the provider call under the approved MCP write.
+// MCPStartBankConnection queues the provider call under the admitted MCP write.
 func MCPStartBankConnection(ctx context.Context, caller *Caller[Principal], args MCPBankStartArgs) (golem.UUID, error) {
 	if err := requireWritable(ctx, startBankConnectionOperation); err != nil {
 		return golem.UUID{}, err
@@ -211,5 +211,19 @@ func knownBankStartRefusal(reason golem.Reason) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// purgeExpiredMCPBankRequests removes expired authorization records in bounded pages.
+func purgeExpiredMCPBankRequests(ctx context.Context, system System[Principal], now time.Time) error {
+	for {
+		rows, err := system.MCPBankRequests.FindMany(ctx, MCPBankRequests.Where(MCPBankRequests.ExpiresAt.LTE(now)),
+			MCPBankRequests.Take(oauthPurgePage), MCPBankRequests.Select(MCPBankRequests.ID))
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		if _, err := system.MCPBankRequests.DeleteMany(ctx, MCPBankRequests.ID.In(rowIDs(rows, MCPBankRequests.ID)...)); err != nil {
+			return err
+		}
 	}
 }

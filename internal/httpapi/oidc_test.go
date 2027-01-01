@@ -187,7 +187,7 @@ func newOIDCFixtureWithProfile(t *testing.T, required string, profile config.Aut
 		party, err := identity.OpenRelyingParty(t.Context(), profile, settings, mcpResource, c.Deps.Sealer, provider.server.Client(), time.Now)
 		require.NoError(t, err)
 		c.BrowserSignIn, c.Assertions, c.OIDC = party, party, settings
-		declared, err := mcpapi.NewDeclaredHandler(c.App, c.Logger)
+		declared, err := mcpapi.NewCutoverHandler(c.App, c.Deps, c.Logger)
 		require.NoError(t, err)
 		c.MCP = declared
 	})

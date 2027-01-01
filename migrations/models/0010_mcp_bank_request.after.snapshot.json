@@ -1317,284 +1317,6 @@
       ]
     },
     {
-      "id": "0872ebbf882be4d167debda925af33cf",
-      "canonicalIdentity": "nabu.MCPApproval",
-      "go": {
-        "packagePath": "github.com/eleven-am/nabu/internal/store",
-        "name": "MCPApproval"
-      },
-      "logicalName": "MCPApproval",
-      "table": {
-        "physicalName": "mcp_approvals"
-      },
-      "fields": [
-        {
-          "id": "26b61eed13451b2509b8afcb9c6eda2b",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000ExpiresAt",
-          "goName": "ExpiresAt",
-          "logicalName": "ExpiresAt",
-          "declarationOrder": 7,
-          "kind": "scalar",
-          "scalar": {
-            "column": "expires_at",
-            "type": {
-              "kind": "dateTime",
-              "precision": 6
-            },
-            "nullable": false,
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "3c651a1b7e675bb79505ed53c9c2f250",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000UserID",
-          "goName": "UserID",
-          "logicalName": "UserID",
-          "declarationOrder": 1,
-          "kind": "scalar",
-          "scalar": {
-            "column": "user_id",
-            "type": {
-              "kind": "uuid"
-            },
-            "nullable": false,
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "3f63755f00906d19ac941de888e3081c",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Binding",
-          "goName": "Binding",
-          "logicalName": "Binding",
-          "declarationOrder": 3,
-          "kind": "scalar",
-          "scalar": {
-            "column": "binding",
-            "type": {
-              "kind": "string",
-              "maxLength": 64
-            },
-            "nullable": false,
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "4203c420223b3609b2b5bf573eb510ef",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000ID",
-          "goName": "ID",
-          "logicalName": "ID",
-          "declarationOrder": 0,
-          "kind": "scalar",
-          "scalar": {
-            "column": "id",
-            "type": {
-              "kind": "uuid"
-            },
-            "nullable": false,
-            "default": {
-              "kind": "uuid",
-              "producer": "application"
-            },
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "615253f7ff962b7332892e2722ad8a73",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000KeyHash",
-          "goName": "KeyHash",
-          "logicalName": "KeyHash",
-          "declarationOrder": 2,
-          "kind": "scalar",
-          "scalar": {
-            "column": "key_hash",
-            "type": {
-              "kind": "string",
-              "maxLength": 64
-            },
-            "nullable": false,
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "76e1de7bae331abbf65aef33a49b789d",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000User",
-          "goName": "User",
-          "logicalName": "User",
-          "declarationOrder": 10,
-          "kind": "relation",
-          "relation": {
-            "relationId": "1cfd917590e83816fca4995e0fe7ad08",
-            "role": "source",
-            "kind": "belongsTo"
-          }
-        },
-        {
-          "id": "77e8e818b928a51e0427427ed847e43b",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Approved",
-          "goName": "Approved",
-          "logicalName": "Approved",
-          "declarationOrder": 8,
-          "kind": "scalar",
-          "scalar": {
-            "column": "approved",
-            "type": {
-              "kind": "bool"
-            },
-            "nullable": false,
-            "default": {
-              "kind": "literal",
-              "producer": "database",
-              "literal": {
-                "kind": "bool",
-                "canonical": "false"
-              }
-            },
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "807126ce41d254c5712208f4508dfbfd",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Committed",
-          "goName": "Committed",
-          "logicalName": "Committed",
-          "declarationOrder": 9,
-          "kind": "scalar",
-          "scalar": {
-            "column": "committed",
-            "type": {
-              "kind": "bool"
-            },
-            "nullable": false,
-            "default": {
-              "kind": "literal",
-              "producer": "database",
-              "literal": {
-                "kind": "bool",
-                "canonical": "false"
-              }
-            },
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "97393184c2952649279402825fd82e30",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000SealedArguments",
-          "goName": "SealedArguments",
-          "logicalName": "SealedArguments",
-          "declarationOrder": 6,
-          "kind": "scalar",
-          "scalar": {
-            "column": "sealed_arguments",
-            "type": {
-              "kind": "bytes"
-            },
-            "nullable": false,
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "ce12f4d3391009fad944759aed7db402",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Tool",
-          "goName": "Tool",
-          "logicalName": "Tool",
-          "declarationOrder": 5,
-          "kind": "scalar",
-          "scalar": {
-            "column": "tool",
-            "type": {
-              "kind": "string",
-              "maxLength": 128
-            },
-            "nullable": false,
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        },
-        {
-          "id": "d20b47fda15794c5fa7d9af61508c16f",
-          "canonicalIdentity": "0872ebbf882be4d167debda925af33cf\u0000Credential",
-          "goName": "Credential",
-          "logicalName": "Credential",
-          "declarationOrder": 4,
-          "kind": "scalar",
-          "scalar": {
-            "column": "credential",
-            "type": {
-              "kind": "string",
-              "maxLength": 64
-            },
-            "nullable": false,
-            "updated": false,
-            "databaseReadOnly": false
-          }
-        }
-      ],
-      "primaryKey": {
-        "id": "96a134418ac01d21457e4ac3ef342ad8",
-        "kind": "primary",
-        "logicalName": "primary",
-        "physicalName": "pk_mcp_approvals",
-        "fields": [
-          "4203c420223b3609b2b5bf573eb510ef"
-        ]
-      },
-      "uniques": [
-        {
-          "id": "d35a9f6696c23ee2487b92c8a23f9932",
-          "kind": "unique",
-          "logicalName": "KeyHash",
-          "physicalName": "uq_mcp_approvals_key",
-          "fields": [
-            "615253f7ff962b7332892e2722ad8a73"
-          ]
-        }
-      ],
-      "indexes": [
-        {
-          "id": "73a87aa57190659943c3460928095a17",
-          "modelId": "0872ebbf882be4d167debda925af33cf",
-          "physicalName": "idx_mcp_approvals_user_id",
-          "unique": false,
-          "method": "btree",
-          "keys": [
-            {
-              "column": "3c651a1b7e675bb79505ed53c9c2f250",
-              "direction": "asc",
-              "nulls": "default"
-            }
-          ],
-          "include": [],
-          "provider": "portable"
-        }
-      ],
-      "checks": [],
-      "equalityIndexes": [
-        {
-          "fieldId": "3c651a1b7e675bb79505ed53c9c2f250",
-          "kind": "index",
-          "indexId": "73a87aa57190659943c3460928095a17"
-        },
-        {
-          "fieldId": "4203c420223b3609b2b5bf573eb510ef",
-          "kind": "key",
-          "keyId": "96a134418ac01d21457e4ac3ef342ad8"
-        },
-        {
-          "fieldId": "615253f7ff962b7332892e2722ad8a73",
-          "kind": "key",
-          "keyId": "d35a9f6696c23ee2487b92c8a23f9932"
-        }
-      ]
-    },
-    {
       "id": "0a3c7739771f86965e9ea596ebe9dcdb",
       "canonicalIdentity": "nabu.LogoImage",
       "go": {
@@ -6099,6 +5821,221 @@
       ]
     },
     {
+      "id": "921e725d674fbaf74d6a1ce1dcd8e026",
+      "canonicalIdentity": "nabu.MCPWriteReceipt",
+      "go": {
+        "packagePath": "github.com/eleven-am/nabu/internal/store",
+        "name": "MCPWriteReceipt"
+      },
+      "logicalName": "MCPWriteReceipt",
+      "table": {
+        "physicalName": "mcp_write_receipts"
+      },
+      "fields": [
+        {
+          "id": "4c7a5c390490c721513e6b5bdf7df8fb",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000Binding",
+          "goName": "Binding",
+          "logicalName": "Binding",
+          "declarationOrder": 4,
+          "kind": "scalar",
+          "scalar": {
+            "column": "binding",
+            "type": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "nullable": false,
+            "updated": false,
+            "databaseReadOnly": false
+          }
+        },
+        {
+          "id": "7bb219c20444bff92158dd6d8a4159e0",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000Credential",
+          "goName": "Credential",
+          "logicalName": "Credential",
+          "declarationOrder": 3,
+          "kind": "scalar",
+          "scalar": {
+            "column": "credential",
+            "type": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "nullable": false,
+            "updated": false,
+            "databaseReadOnly": false
+          }
+        },
+        {
+          "id": "8854ca3a769a6ae421bb8cf1f0b0f75a",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000UserID",
+          "goName": "UserID",
+          "logicalName": "UserID",
+          "declarationOrder": 1,
+          "kind": "scalar",
+          "scalar": {
+            "column": "user_id",
+            "type": {
+              "kind": "uuid"
+            },
+            "nullable": false,
+            "updated": false,
+            "databaseReadOnly": false
+          }
+        },
+        {
+          "id": "cc7c1fe23685b3d0dadfd44065c1e582",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000CreatedAt",
+          "goName": "CreatedAt",
+          "logicalName": "CreatedAt",
+          "declarationOrder": 6,
+          "kind": "scalar",
+          "scalar": {
+            "column": "created_at",
+            "type": {
+              "kind": "dateTime",
+              "precision": 6
+            },
+            "nullable": false,
+            "updated": false,
+            "databaseReadOnly": false
+          }
+        },
+        {
+          "id": "cfaaf687d09d93360fb38700a4f91558",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000KeyHash",
+          "goName": "KeyHash",
+          "logicalName": "KeyHash",
+          "declarationOrder": 2,
+          "kind": "scalar",
+          "scalar": {
+            "column": "key_hash",
+            "type": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "nullable": false,
+            "updated": false,
+            "databaseReadOnly": false
+          }
+        },
+        {
+          "id": "e49b5b7c58ba78891e82287ab2c09820",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000User",
+          "goName": "User",
+          "logicalName": "User",
+          "declarationOrder": 8,
+          "kind": "relation",
+          "relation": {
+            "relationId": "77edb572b2596769475f57916dd5597f",
+            "role": "source",
+            "kind": "belongsTo"
+          }
+        },
+        {
+          "id": "e9ed44ddee53a1f286fad09e200dbed9",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000ExpiresAt",
+          "goName": "ExpiresAt",
+          "logicalName": "ExpiresAt",
+          "declarationOrder": 7,
+          "kind": "scalar",
+          "scalar": {
+            "column": "expires_at",
+            "type": {
+              "kind": "dateTime",
+              "precision": 6
+            },
+            "nullable": false,
+            "updated": false,
+            "databaseReadOnly": false
+          }
+        },
+        {
+          "id": "fb7d468a743d16d1c1bfc227b4a40784",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000Committed",
+          "goName": "Committed",
+          "logicalName": "Committed",
+          "declarationOrder": 5,
+          "kind": "scalar",
+          "scalar": {
+            "column": "committed",
+            "type": {
+              "kind": "bool"
+            },
+            "nullable": false,
+            "default": {
+              "kind": "literal",
+              "producer": "database",
+              "literal": {
+                "kind": "bool",
+                "canonical": "false"
+              }
+            },
+            "updated": false,
+            "databaseReadOnly": false
+          }
+        },
+        {
+          "id": "fed8e7f14bc83da0ea63c009d8f41fc0",
+          "canonicalIdentity": "921e725d674fbaf74d6a1ce1dcd8e026\u0000ID",
+          "goName": "ID",
+          "logicalName": "ID",
+          "declarationOrder": 0,
+          "kind": "scalar",
+          "scalar": {
+            "column": "id",
+            "type": {
+              "kind": "uuid"
+            },
+            "nullable": false,
+            "default": {
+              "kind": "uuid",
+              "producer": "application"
+            },
+            "updated": false,
+            "databaseReadOnly": false
+          }
+        }
+      ],
+      "primaryKey": {
+        "id": "e643eb3b84b109c1957e8f29370e7402",
+        "kind": "primary",
+        "logicalName": "primary",
+        "physicalName": "pk_mcp_write_receipts",
+        "fields": [
+          "fed8e7f14bc83da0ea63c009d8f41fc0"
+        ]
+      },
+      "uniques": [
+        {
+          "id": "608b8a3791e34ea52b0f1d2b50a0e750",
+          "kind": "unique",
+          "logicalName": "UserID_KeyHash",
+          "physicalName": "uq_mcp_write_receipts_user_key",
+          "fields": [
+            "8854ca3a769a6ae421bb8cf1f0b0f75a",
+            "cfaaf687d09d93360fb38700a4f91558"
+          ]
+        }
+      ],
+      "indexes": [],
+      "checks": [],
+      "equalityIndexes": [
+        {
+          "fieldId": "8854ca3a769a6ae421bb8cf1f0b0f75a",
+          "kind": "key",
+          "keyId": "608b8a3791e34ea52b0f1d2b50a0e750"
+        },
+        {
+          "fieldId": "fed8e7f14bc83da0ea63c009d8f41fc0",
+          "kind": "key",
+          "keyId": "e643eb3b84b109c1957e8f29370e7402"
+        }
+      ]
+    },
+    {
       "id": "92bc892f97e275bfe83bc4016affe64e",
       "canonicalIdentity": "nabu.PayeeRule",
       "go": {
@@ -10223,28 +10160,6 @@
       }
     },
     {
-      "id": "1cfd917590e83816fca4995e0fe7ad08",
-      "name": "User",
-      "sourceModel": "0872ebbf882be4d167debda925af33cf",
-      "targetModel": "5851e2b9eb6243d6f4f746c1cd4c244e",
-      "sourceField": "76e1de7bae331abbf65aef33a49b789d",
-      "cardinality": "many",
-      "localFields": [
-        "3c651a1b7e675bb79505ed53c9c2f250"
-      ],
-      "remoteFields": [
-        "11763e1fcf65b453e8f0d770efa15a41"
-      ],
-      "foreignKey": {
-        "id": "0d93d96f8270aecce9953cc65c92165d",
-        "physicalName": "fk_mcp_approvals_user_id",
-        "onUpdate": "noAction",
-        "onDelete": "cascade",
-        "match": "simple",
-        "deferrable": "notDeferrable"
-      }
-    },
-    {
       "id": "3ecbcb64103a64c6b5c7cad4a7b2e71e",
       "name": "Category",
       "sourceModel": "92bc892f97e275bfe83bc4016affe64e",
@@ -10328,6 +10243,28 @@
         "physicalName": "fk_payee_rules_account_id",
         "onUpdate": "noAction",
         "onDelete": "setNull",
+        "match": "simple",
+        "deferrable": "notDeferrable"
+      }
+    },
+    {
+      "id": "77edb572b2596769475f57916dd5597f",
+      "name": "User",
+      "sourceModel": "921e725d674fbaf74d6a1ce1dcd8e026",
+      "targetModel": "5851e2b9eb6243d6f4f746c1cd4c244e",
+      "sourceField": "e49b5b7c58ba78891e82287ab2c09820",
+      "cardinality": "many",
+      "localFields": [
+        "8854ca3a769a6ae421bb8cf1f0b0f75a"
+      ],
+      "remoteFields": [
+        "11763e1fcf65b453e8f0d770efa15a41"
+      ],
+      "foreignKey": {
+        "id": "9031db36c15b6e9fbe0f5b0283686304",
+        "physicalName": "fk_mcp_write_receipts_user_id",
+        "onUpdate": "noAction",
+        "onDelete": "cascade",
         "match": "simple",
         "deferrable": "notDeferrable"
       }

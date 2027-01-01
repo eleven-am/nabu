@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestDeclaredCategoryWriteCommitsWithReceiptAndRollsBackOnReceiptFailure(t *
 		},
 	}, golemgraphql.MCPWriteHooks[store.Principal, *store.CallerTx[store.Principal]]{
 		Claim: func(_ context.Context, caller store.Principal, _ *store.CallerTx[store.Principal], attempt golemgraphql.MCPWriteAttempt) (golemgraphql.MCPWriteClaim, error) {
-			if caller.UserID != alice.ID || attempt.Tool != "create_category" || attempt.IdempotencyKey != "fixture-consent" {
+			if caller.UserID != alice.ID || attempt.Tool != "create_category" || attempt.IdempotencyKey != "fixture-write" {
 				return golemgraphql.MCPWriteClaim{State: golemgraphql.MCPWriteDenied}, nil
 			}
 			return golemgraphql.MCPWriteClaim{Execute: true, Receipt: "fixture-receipt"}, nil
@@ -46,7 +47,7 @@ func TestDeclaredCategoryWriteCommitsWithReceiptAndRollsBackOnReceiptFailure(t *
 	})
 	require.NoError(t, err)
 	args := map[string]any{"name": "Fixture category", "color": "ash"}
-	result := backend.ExecuteMCPWrite(t.Context(), principal, "create_category", "fixture-consent", args)
+	result := backend.ExecuteMCPWrite(t.Context(), principal, "create_category", "fixture-write", args)
 	require.Equal(t, golemgraphql.MCPWriteDenied, result.State, "%+v", result.Response.Errors)
 	require.Equal(t, 1, recordCalls)
 	rows, err := env.System.Categories.Count(t.Context(), store.Categories.Where(golem.All[store.Category]()))
@@ -54,7 +55,7 @@ func TestDeclaredCategoryWriteCommitsWithReceiptAndRollsBackOnReceiptFailure(t *
 	require.Zero(t, rows)
 
 	failRecord = false
-	result = backend.ExecuteMCPWrite(t.Context(), principal, "create_category", "fixture-consent", args)
+	result = backend.ExecuteMCPWrite(t.Context(), principal, "create_category", "fixture-write", args)
 	require.Equal(t, golemgraphql.MCPWriteCommitted, result.State, "%+v", result.Response.Errors)
 	require.Equal(t, "fixture-receipt", result.Receipt)
 	rows, err = env.System.Categories.Count(t.Context(), store.Categories.Where(golem.All[store.Category]()))
@@ -96,7 +97,7 @@ func TestDeclaredCategoryWriteRequiresWriteScopeAndSerializesConcurrentCalls(t *
 	for _, name := range []string{"Fixture dining", "Fixture shopping"} {
 		go func() {
 			<-ready
-			result, err := writer.session.CallTool(t.Context(), categoryWriteParams(name, name))
+			result, err := writer.session.CallTool(t.Context(), categoryWriteParams("write-"+strings.ReplaceAll(name, " ", "-"), name))
 			finished <- outcome{result, err}
 		}()
 	}
@@ -122,7 +123,6 @@ func requireCategoryToolVisibility(t *testing.T, client *client, visible bool) {
 func categoryWriteParams(key, name string) *mcp.CallToolParams {
 	return &mcp.CallToolParams{
 		Name:      "create_category",
-		Arguments: map[string]any{"name": name, "color": "ash"},
-		Meta:      mcp.Meta{"nabu/write-key": key},
+		Arguments: map[string]any{"name": name, "color": "ash", store.MCPRequestID: key},
 	}
 }

@@ -1,8 +1,8 @@
 package httpapi_test
 
 import (
-	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -191,56 +191,39 @@ func TestIsisGateAdmitsAScopedLiveSessionWithoutTheLegacyGroup(t *testing.T) {
 	require.EqualValues(t, 1, countUsers(t, f))
 }
 
-func TestIsisMCPApprovalRequiresTheBrowserSessionAndOwnOrigin(t *testing.T) {
+func TestIsisMCPWriteReceiptBindsTheForwardedOAuthCredential(t *testing.T) {
 	auth := proxyAuth()
 	f, issuer := newIsisProxyFixture(t, auth, func(c *httpapi.Config) {
-		mcp, approval, err := mcpapi.NewCutoverHandlers(c.App, c.Deps, c.Logger)
+		handler, err := mcpapi.NewCutoverHandler(c.App, c.Deps, c.Logger)
 		require.NoError(t, err)
-		c.MCP, c.MCPApproval = mcp, approval
+		c.MCP = handler
 	})
-	sign := func(method, path string, kind sdk.Credential, scopes ...string) string {
-		return issuer.AssertionBoundTo(publicURL, sdk.Caller{
-			Subject: "fixture-writer", Kind: sdk.SubjectUser, Credential: kind, Scopes: scopes,
+	call := func(bearer string) *httptest.ResponseRecorder {
+		assertion := issuer.AssertionBoundTo(publicURL, sdk.Caller{
+			Subject: "fixture-writer", Kind: sdk.SubjectUser, Credential: sdk.CredentialOAuth,
+			Scopes: []string{auth.WriteScope},
 			Person: &sdk.Person{Email: "writer@example.test", EmailVerified: true},
-		}, method, publicURL+path)
+		}, http.MethodPost, publicURL+config.MCPPath)
+		return f.send(http.MethodPost, config.MCPPath, map[string]string{
+			config.IsisAssertionHeader: assertion,
+			"Authorization":            "Bearer " + bearer,
+			"Accept":                   "application/json, text/event-stream",
+			"Content-Type":             "application/json",
+		}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_category","arguments":{"name":"Isis fixture","color":"ash","request_id":"isis-write"}}}`)
 	}
-	const preparePath = "/mcp?action=prepare"
-	response := f.send(http.MethodPost, preparePath, map[string]string{
-		config.IsisAssertionHeader: sign(http.MethodPost, preparePath, sdk.CredentialOAuth, auth.WriteScope),
-		"Authorization":            "Bearer fixture-write-token",
-	}, `{"tool":"create_category","arguments":{"name":"Fixture category","color":"ash"}}`)
-	require.Equal(t, http.StatusCreated, response.Code, bodyOf(t, response))
-	var prepared struct {
-		Receipt string `json:"receipt"`
-	}
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &prepared))
-	require.NotEmpty(t, prepared.Receipt)
-
-	path := httpapi.MCPApprovalPath + prepared.Receipt
-	response = f.send(http.MethodGet, path, map[string]string{
-		config.IsisAssertionHeader: sign(http.MethodGet, path, sdk.CredentialSession, browserWriteScope),
-	}, "")
+	response := call("fixture-first-token")
 	require.Equal(t, http.StatusOK, response.Code, bodyOf(t, response))
-	require.Contains(t, response.Body.String(), "Fixture category")
+	require.Contains(t, response.Body.String(), "committed")
 
-	response = f.send(http.MethodPost, path, map[string]string{
-		config.IsisAssertionHeader: sign(http.MethodPost, path, sdk.CredentialSession, browserWriteScope),
-	}, "")
-	require.Equal(t, http.StatusForbidden, response.Code)
-	response = f.send(http.MethodPost, path, map[string]string{
-		config.IsisAssertionHeader: sign(http.MethodPost, path, sdk.CredentialOAuth, auth.WriteScope),
-		"Origin":                   publicURL, "Authorization": "Bearer fixture-write-token",
-	}, "")
-	require.Equal(t, http.StatusNotFound, response.Code)
-	response = f.send(http.MethodPost, path, map[string]string{
-		config.IsisAssertionHeader: sign(http.MethodPost, path, sdk.CredentialSession, browserWriteScope), "Origin": publicURL,
-	}, "")
-	require.Equal(t, http.StatusOK, response.Code, bodyOf(t, response))
+	replayed := call("fixture-first-token")
+	require.Equal(t, http.StatusOK, replayed.Code, bodyOf(t, replayed))
+	require.Contains(t, replayed.Body.String(), "already committed")
 
-	receiptPath := "/mcp?receipt=" + prepared.Receipt
-	response = f.send(http.MethodGet, receiptPath, map[string]string{
-		config.IsisAssertionHeader: sign(http.MethodGet, receiptPath, sdk.CredentialOAuth, auth.WriteScope),
-		"Authorization":            "Bearer another-fixture-write-token",
-	}, "")
-	require.Equal(t, http.StatusNotFound, response.Code)
+	rejected := call("fixture-second-token")
+	require.Equal(t, http.StatusOK, rejected.Code, bodyOf(t, rejected))
+	require.Contains(t, rejected.Body.String(), "CONFLICT")
+
+	count, err := f.env.System.Categories.Count(t.Context(), store.Categories.Where(store.Categories.Name.Eq("Isis fixture")))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 }

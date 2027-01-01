@@ -3,6 +3,7 @@ package mcpapi_test
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"net/http"
 	"testing"
 
@@ -65,8 +66,10 @@ func TestDeclaredLocalWriteToolsKeepOwnerAndAdminRules(t *testing.T) {
 
 func callDeclaredWrite(t *testing.T, client *client, name, key string, args map[string]any) (*mcp.CallToolResult, error) {
 	t.Helper()
+	input := maps.Clone(args)
+	input[store.MCPRequestID] = key
 	return client.session.CallTool(t.Context(), &mcp.CallToolParams{
-		Name: name, Arguments: args, Meta: mcp.Meta{"nabu/write-key": key},
+		Name: name, Arguments: input,
 	})
 }
 
