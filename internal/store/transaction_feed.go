@@ -21,11 +21,36 @@ const (
 	messageInvalidFeedCategory = "category must be a category id or none"
 )
 
+const maxMCPTransactionDays = 366
+
+type mcpReadLimitsKey struct{}
+
+// WithMCPReadLimits applies tool-specific resource limits to shared reads.
+func WithMCPReadLimits(ctx context.Context) context.Context {
+	return context.WithValue(ctx, mcpReadLimitsKey{}, true)
+}
+
+func limitMCPTransactionRange(ctx context.Context, args TransactionFeedArgs) error {
+	if limited, _ := ctx.Value(mcpReadLimitsKey{}).(bool); !limited {
+		return nil
+	}
+	from, hasFrom := args.From.Get()
+	to, hasTo := args.To.Get()
+	start, end := dayOf(from), dayOf(to)
+	if !hasFrom || !hasTo || end.Before(start) || !end.Before(start.AddDate(0, 0, maxMCPTransactionDays)) {
+		return golem.InputError(golem.ReasonInvalidValue, feedOperation, "to", "the date range must be ordered and cover at most 366 days", nil)
+	}
+	return nil
+}
+
 // TransactionFeed returns one page of the caller's events matching the filter
 // arguments, newest first. It writes nothing. It returns the filter errors of
 // TransactionFeedFilter and the cursor error of TransactionFeedPage.
 func TransactionFeed(ctx context.Context, caller *Caller[Principal], request golem.PageRequest[TransactionFeedArgs]) (golem.PageBatch[golem.Row[Event]], error) {
 	var failed golem.PageBatch[golem.Row[Event]]
+	if err := limitMCPTransactionRange(ctx, request.Arguments()); err != nil {
+		return failed, err
+	}
 	filter, err := TransactionFeedFilter(ctx, caller, request.Arguments())
 	if err != nil {
 		return failed, err

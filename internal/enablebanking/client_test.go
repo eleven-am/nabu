@@ -545,3 +545,32 @@ func TestAPIError_RetryAfterIsBounded(t *testing.T) {
 		})
 	}
 }
+
+func TestStartAuthDoesNotReplayPostOnRedirect(t *testing.T) {
+	var posts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts.Add(1)
+		}
+		if r.URL.Path == "/auth" {
+			http.Redirect(w, r, "/again", http.StatusTemporaryRedirect)
+			return
+		}
+		_, _ = io.WriteString(w, `{"url":"https://bank.example.test/authorization"}`)
+	}))
+	t.Cleanup(server.Close)
+	_, err := newClientFor(t, server.URL).StartAuth(t.Context(), enablebanking.AuthRequest{})
+	require.Error(t, err)
+	require.EqualValues(t, 1, posts.Load())
+}
+
+func TestStartAuthRejectsMissingOrUnsafeAuthorizationURL(t *testing.T) {
+	for _, body := range []string{`{}`, `null`, `{"url":"javascript:alert(1)"}`} {
+		t.Run(body, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) }))
+			t.Cleanup(server.Close)
+			_, err := newClientFor(t, server.URL).StartAuth(t.Context(), enablebanking.AuthRequest{})
+			require.Error(t, err)
+		})
+	}
+}

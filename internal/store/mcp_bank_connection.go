@@ -101,8 +101,8 @@ func MCPStartBankConnection(ctx context.Context, caller *Caller[Principal], args
 
 // MCPBankStatusArgs identify one request returned by start_bank_connection.
 type MCPBankStatusArgs struct {
-	// RequestID identifies a request. Omit it to recover the newest request.
-	RequestID golem.InputValue[golem.UUID] `golem:"graphql=request_id"`
+	// RequestID identifies the bank authorization request.
+	RequestID golem.UUID `golem:"graphql=request_id"`
 }
 
 // MCPBankStatus reports the provider attempt, including its URL once available.
@@ -129,12 +129,8 @@ func MCPBankConnectionStatus(ctx context.Context, _ *Caller[Principal], args MCP
 	if err != nil {
 		return MCPBankStatus{}, err
 	}
-	visible := MCPBankRequests.UserID.Eq(actor.UserID).And(MCPBankRequests.ExpiresAt.GT(deps.Now()))
-	if id, present := args.RequestID.Get(); present {
-		visible = visible.And(MCPBankRequests.ID.Eq(id))
-	}
+	visible := MCPBankRequests.ID.Eq(args.RequestID).And(MCPBankRequests.UserID.Eq(actor.UserID), MCPBankRequests.ExpiresAt.GT(deps.Now()))
 	row, found, err := system.MCPBankRequests.FindFirst(ctx, MCPBankRequests.Where(visible),
-		MCPBankRequests.OrderBy(MCPBankRequests.ExpiresAt.Desc(), MCPBankRequests.ID.Desc()),
 		MCPBankRequests.Select(MCPBankRequests.ID, MCPBankRequests.State, MCPBankRequests.SealedURL))
 	if err != nil {
 		return MCPBankStatus{}, err

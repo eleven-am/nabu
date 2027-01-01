@@ -57,7 +57,7 @@ func TestMCPBankWorkerPersistsTheOwnerOnlyAuthorizationURL(t *testing.T) {
 			return store.BankAuthorization{AuthorizationURL: endpoint}, nil
 		})
 	require.NoError(t, err)
-	lookup := store.MCPBankStatusArgs{RequestID: golem.InputValueOf(id)}
+	lookup := store.MCPBankStatusArgs{RequestID: id}
 	view, err := store.Query(t.Context(), env.Caller(t, owner, store.ScopeReadWrite), store.MCPBankConnectionStatus, lookup)
 	require.NoError(t, err)
 	require.Equal(t, "ready", view.State)

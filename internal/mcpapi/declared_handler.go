@@ -47,7 +47,7 @@ func declaredConfig(app *store.App[store.Principal], log *slog.Logger, writes ..
 		}
 	}
 	return golemmcp.Config[store.Principal]{
-		Backend:   declaredBackend{backend},
+		Backend:   backend,
 		Name:      serverName,
 		Version:   declaredServerVersion,
 		WriteKeys: writeKeys,
@@ -88,7 +88,7 @@ func declaredTransport(config golemmcp.Config[store.Principal]) (http.Handler, e
 			request = request.WithContext(ctx)
 		}
 		ctx := store.WithMCPDocumentRenderer(request.Context(), store.MCPDocumentRenderer{Receipt: pdfdocs.Receipt, Tab: pdfdocs.Tab, AccountStatement: pdfdocs.AccountStatement, AllAccountsStatement: pdfdocs.AllAccountsStatement})
-		handler.ServeHTTP(writer, request.WithContext(ctx))
+		handler.ServeHTTP(writer, request.WithContext(store.WithMCPReadLimits(ctx)))
 	}), nil
 }
 

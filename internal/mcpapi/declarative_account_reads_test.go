@@ -23,8 +23,7 @@ func TestDeclaredAccountsAndBalanceHistoryUseCallerVisibleRows(t *testing.T) {
 		account.balance(t, env, "CLBD", day, "12.30")
 	}
 	principal := apiKeyPrincipal(t, env, alice, store.ScopeRead)
-	legacy, declared := connectPrincipal(t, env, principal), connectDeclaredMCP(t, env, principal)
-	var want accountList
+	declared := connectDeclaredMCP(t, env, principal)
 	var got struct {
 		Accounts []struct {
 			ID, Name       string
@@ -35,14 +34,12 @@ func TestDeclaredAccountsAndBalanceHistoryUseCallerVisibleRows(t *testing.T) {
 			} `json:"latest_balances"`
 		}
 	}
-	legacy.succeed(t, "list_accounts", nil, &want)
 	declared.succeed(t, "list_accounts", map[string]any{}, &got)
-	require.Len(t, want.Accounts, 1)
 	require.Len(t, got.Accounts, 1)
-	require.Equal(t, want.Accounts[0].ID, got.Accounts[0].ID)
-	require.Equal(t, want.Accounts[0].Name, got.Accounts[0].Name)
-	require.Equal(t, want.Accounts[0].Bank, got.Accounts[0].Connection.Bank)
-	require.Equal(t, want.Accounts[0].ConnectionState, got.Accounts[0].Connection.State)
+	require.Equal(t, account.accountID.String(), got.Accounts[0].ID)
+	require.Equal(t, "Boursorama", got.Accounts[0].Name)
+	require.Equal(t, "Boursorama", got.Accounts[0].Connection.Bank)
+	require.Equal(t, "active", got.Accounts[0].Connection.State)
 	require.Len(t, got.Accounts[0].LatestBalances, 2)
 	require.Equal(t, "2026-11-21", got.Accounts[0].LatestBalances[0].AsOf)
 	require.Equal(t, "ITAV", got.Accounts[0].LatestBalances[1].Type)
@@ -64,19 +61,22 @@ func TestDeclaredBankConnectionsShareTheGeneratedStanding(t *testing.T) {
 	env := storetest.New(t)
 	alice := env.AddUser(t, "alice", store.RoleMember)
 	bob := env.AddUser(t, "bob", store.RoleMember)
-	seedLedger(t, env, alice, "Checking")
+	account := seedLedger(t, env, alice, "Checking")
 	seedLedger(t, env, bob, "Other checking")
 	principal := apiKeyPrincipal(t, env, alice, store.ScopeRead)
-	var want connectionList
-	connectPrincipal(t, env, principal).succeed(t, "list_bank_connections", nil, &want)
 	var got struct {
 		Page struct {
-			connectionList
+			Connections []struct {
+				ID      string
+				State   string
+				Current bool
+			}
 			Next *string `json:"next_cursor"`
 		} `json:"bank_connection_page"`
 	}
 	connectDeclaredMCP(t, env, principal).succeed(t, "list_bank_connections", map[string]any{}, &got)
-	require.Equal(t, want, got.Page.connectionList)
 	require.Len(t, got.Page.Connections, 1)
+	require.Equal(t, account.sessionID.String(), got.Page.Connections[0].ID)
+	require.Equal(t, "active", got.Page.Connections[0].State)
 	require.Nil(t, got.Page.Next)
 }

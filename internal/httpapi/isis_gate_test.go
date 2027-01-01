@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/eleven-am/nabu/internal/config"
 	"github.com/eleven-am/nabu/internal/httpapi"
 	"github.com/eleven-am/nabu/internal/identity"
+	"github.com/eleven-am/nabu/internal/mcpapi"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
@@ -187,4 +189,58 @@ func TestIsisGateAdmitsAScopedLiveSessionWithoutTheLegacyGroup(t *testing.T) {
 
 	require.Equal(t, "connection_ack", server.acknowledged(t, conn))
 	require.EqualValues(t, 1, countUsers(t, f))
+}
+
+func TestIsisMCPApprovalRequiresTheBrowserSessionAndOwnOrigin(t *testing.T) {
+	auth := proxyAuth()
+	f, issuer := newIsisProxyFixture(t, auth, func(c *httpapi.Config) {
+		mcp, approval, err := mcpapi.NewCutoverHandlers(c.App, c.Deps, c.Logger)
+		require.NoError(t, err)
+		c.MCP, c.MCPApproval = mcp, approval
+	})
+	sign := func(method, path string, kind sdk.Credential, scopes ...string) string {
+		return issuer.AssertionBoundTo(publicURL, sdk.Caller{
+			Subject: "fixture-writer", Kind: sdk.SubjectUser, Credential: kind, Scopes: scopes,
+			Person: &sdk.Person{Email: "writer@example.test", EmailVerified: true},
+		}, method, publicURL+path)
+	}
+	const preparePath = "/mcp?action=prepare"
+	response := f.send(http.MethodPost, preparePath, map[string]string{
+		config.IsisAssertionHeader: sign(http.MethodPost, preparePath, sdk.CredentialOAuth, auth.WriteScope),
+		"Authorization":            "Bearer fixture-write-token",
+	}, `{"tool":"create_category","arguments":{"name":"Fixture category","color":"ash"}}`)
+	require.Equal(t, http.StatusCreated, response.Code, bodyOf(t, response))
+	var prepared struct {
+		Receipt string `json:"receipt"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &prepared))
+	require.NotEmpty(t, prepared.Receipt)
+
+	path := httpapi.MCPApprovalPath + prepared.Receipt
+	response = f.send(http.MethodGet, path, map[string]string{
+		config.IsisAssertionHeader: sign(http.MethodGet, path, sdk.CredentialSession, browserWriteScope),
+	}, "")
+	require.Equal(t, http.StatusOK, response.Code, bodyOf(t, response))
+	require.Contains(t, bodyOf(t, response), "Fixture category")
+
+	response = f.send(http.MethodPost, path, map[string]string{
+		config.IsisAssertionHeader: sign(http.MethodPost, path, sdk.CredentialSession, browserWriteScope),
+	}, "")
+	require.Equal(t, http.StatusForbidden, response.Code)
+	response = f.send(http.MethodPost, path, map[string]string{
+		config.IsisAssertionHeader: sign(http.MethodPost, path, sdk.CredentialOAuth, auth.WriteScope),
+		"Origin":                   publicURL, "Authorization": "Bearer fixture-write-token",
+	}, "")
+	require.Equal(t, http.StatusNotFound, response.Code)
+	response = f.send(http.MethodPost, path, map[string]string{
+		config.IsisAssertionHeader: sign(http.MethodPost, path, sdk.CredentialSession, browserWriteScope), "Origin": publicURL,
+	}, "")
+	require.Equal(t, http.StatusOK, response.Code, bodyOf(t, response))
+
+	receiptPath := "/mcp?receipt=" + prepared.Receipt
+	response = f.send(http.MethodGet, receiptPath, map[string]string{
+		config.IsisAssertionHeader: sign(http.MethodGet, receiptPath, sdk.CredentialOAuth, auth.WriteScope),
+		"Authorization":            "Bearer another-fixture-write-token",
+	}, "")
+	require.Equal(t, http.StatusNotFound, response.Code)
 }

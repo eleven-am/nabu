@@ -48,7 +48,7 @@ func TestMaintenanceRunsEveryTaskAgainstARealStore(t *testing.T) {
 	for _, task := range tasks {
 		names = append(names, task.name)
 	}
-	want := []string{"purge expired bank connections", "transition session expiry", "enqueue due syncs", "purge stale oauth clients", "purge expired oauth records", "purge old sync runs", "enqueue due reminders", "enqueue payee identification"}
+	want := []string{"purge expired bank connections", "transition session expiry", "enqueue due syncs", "purge stale oauth clients", "purge expired oauth records", "purge expired MCP records", "purge old sync runs", "enqueue due reminders", "enqueue payee identification"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("maintenance tasks = %v, want %v", names, want)
 	}

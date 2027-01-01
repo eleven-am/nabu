@@ -51,9 +51,17 @@ func NewClient(config Config, appID string, key *rsa.PrivateKey) (*Client, error
 }
 
 func (c *Client) StartAuth(ctx context.Context, req AuthRequest) (*AuthResponse, error) {
+	client := *c.httpClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	singleAttempt := *c
+	singleAttempt.httpClient = &client
 	var resp AuthResponse
-	if err := c.do(ctx, http.MethodPost, "/auth", nil, req, &resp); err != nil {
+	if err := singleAttempt.do(ctx, http.MethodPost, "/auth", nil, req, &resp); err != nil {
 		return nil, err
+	}
+	address, err := url.Parse(resp.URL)
+	if err != nil || address.Scheme != "https" || address.Hostname() == "" || address.User != nil {
+		return nil, errors.New("bank authorization response did not contain a valid HTTPS address")
 	}
 	return &resp, nil
 }
@@ -153,7 +161,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		}
 	}()
 
-	if resp.StatusCode >= http.StatusBadRequest {
+	if resp.StatusCode >= http.StatusMultipleChoices {
 		errorBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 		if readErr != nil {
 			return fmt.Errorf("read error response: %w", readErr)

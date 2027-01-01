@@ -96,8 +96,8 @@ func TestDeclaredMCPRemainingLocalWrites(t *testing.T) {
 	alice := env.AddUser(t, "alice", store.RoleMember)
 	account := seedLedger(t, env, alice, "Checking")
 	account.post(t, env, booking{external: "fixture", date: "2026-11-03", amount: "12.00", direction: store.DirectionDebit, merchant: "Fixture Shop"})
-	legacy := connect(t, env, alice, store.ScopeRead)
-	event := listNovember(t, legacy, nil)[0].EventID
+	reader := connectDeclaredMCP(t, env, apiKeyPrincipal(t, env, alice, store.ScopeRead))
+	event := listNovember(t, reader, nil)[0].EventID
 	caller := env.Caller(t, alice, store.ScopeReadWrite)
 	category, err := store.Mutate(t.Context(), caller, store.CreateCategory, store.CreateCategoryArgs{Name: "Fixture category", Color: store.ColorAsh})
 	require.NoError(t, err)
@@ -108,8 +108,9 @@ func TestDeclaredMCPRemainingLocalWrites(t *testing.T) {
 
 	c := connectDeclaredHandler(t, newFixtureWriteHandler(t, env), apiKeyPrincipal(t, env, alice, store.ScopeReadWrite))
 	requireCommittedWrite(t, c, "assign_category", "assign", map[string]any{"payee": "Fixture Shop", "category_id": categoryID.String()})
-	assigned := transactionsOn(t, legacy, map[string]any{"from": "2026-11-01", "to": "2026-11-30"}).Transactions
-	require.Equal(t, "Fixture category", assigned[0].Category)
+	assigned := listNovember(t, reader, nil)
+	require.NotNil(t, assigned[0].Category)
+	require.Equal(t, "Fixture category", assigned[0].Category.Name)
 	requireCommittedWrite(t, c, "reset_category", "reset", map[string]any{"event_id": event})
 	requireCommittedWrite(t, c, "delete_category", "delete", map[string]any{"id": categoryID.String()})
 	membership := map[string]any{"tab_id": tab.ID.String(), "event_ids": []string{event}}

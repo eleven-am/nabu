@@ -51,25 +51,20 @@ func TestMountedDeclaredTransactionsUseAccountDirectionAndBoundCursor(t *testing
 	})
 	savings.post(t, env, booking{external: "move-in", date: "2026-11-03", amount: "200.00", direction: store.DirectionCredit, merchant: "Me"})
 	current.post(t, env, booking{external: "debit", date: "2026-11-01", amount: "2.00", direction: store.DirectionDebit, merchant: "Shop"})
-	principal := apiKeyPrincipal(t, env, alice, store.ScopeRead)
 	host := mountDeclaredMCP(t, env)
 	declared := connectMountedMCP(t, host, env, alice)
-	legacy := connectPrincipal(t, env, principal)
 
 	args := map[string]any{
 		"from": "2026-11-01", "to": "2026-11-30", "account_id": current.accountID.String(),
 		"direction": "DBIT", "limit": 1,
 	}
-	want := transactionsOn(t, legacy, args)
-	require.Len(t, want.Transactions, 1)
 	var got declaredTransactionResult
 	declared.succeed(t, "list_transactions", args, &got)
 	require.Len(t, got.Feed.Transactions, 1)
 	move := got.Feed.Transactions[0]
-	require.Equal(t, want.Transactions[0].EventID, move.EventID)
 	require.Equal(t, "DBIT", move.AccountDirection.Direction)
 	require.Equal(t, 2, move.BankLineCount.Records)
-	checkDeclaredBankLines(t, declared, move.EventID, want)
+	checkDeclaredBankLines(t, declared, move.EventID)
 	require.NotNil(t, got.Feed.NextCursor)
 
 	other := connectMountedMCP(t, host, env, bob)
@@ -84,7 +79,7 @@ func TestMountedDeclaredTransactionsUseAccountDirectionAndBoundCursor(t *testing
 	require.Len(t, next.Feed.Transactions, 1)
 	require.NotEqual(t, move.EventID, next.Feed.Transactions[0].EventID)
 	require.Nil(t, next.Feed.NextCursor)
-	args["cursor"] = want.NextCursor
+	args["cursor"] = "ZXZlbnQtZGF0ZS1vbGQtY2hlY2twb2ludA"
 	require.True(t, declared.call(t, "list_transactions", args).failed)
 
 	delete(args, "cursor")
@@ -109,7 +104,7 @@ type declaredBankLineResult struct {
 	} `json:"bank_line_page"`
 }
 
-func checkDeclaredBankLines(t *testing.T, declared *client, eventID string, want transactionPage) {
+func checkDeclaredBankLines(t *testing.T, declared *client, eventID string) {
 	t.Helper()
 	args := map[string]any{"event_id": eventID, "limit": 1}
 	var first, last declaredBankLineResult
@@ -120,9 +115,7 @@ func checkDeclaredBankLines(t *testing.T, declared *client, eventID string, want
 	declared.succeed(t, "list_transaction_bank_lines", args, &last)
 	require.Len(t, last.Page.Lines, 1)
 	require.Nil(t, last.Page.Next)
-	require.Len(t, want.Transactions[0].BankLines, 2)
-	require.Equal(t, want.Transactions[0].BankLines[0].ID, first.Page.Lines[0].ID)
-	require.Equal(t, want.Transactions[0].BankLines[1].ID, last.Page.Lines[0].ID)
+	require.NotEqual(t, first.Page.Lines[0].ID, last.Page.Lines[0].ID)
 }
 
 func mountDeclaredMCP(t *testing.T, env *storetest.Env) string {

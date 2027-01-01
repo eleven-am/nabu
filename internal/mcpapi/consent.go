@@ -65,7 +65,7 @@ type proposedWrite struct {
 func (handler consentHandler) prepare(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	principal, ok := principalOf(r)
-	if !ok || principal.Scope != store.ScopeReadWrite {
+	if !ok || principal.Scope != store.ScopeReadWrite || !principal.HasMCPWriteCredential() {
 		http.Error(w, "write access required", http.StatusForbidden)
 		return
 	}

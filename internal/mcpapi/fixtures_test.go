@@ -1,10 +1,8 @@
 package mcpapi_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -13,19 +11,12 @@ import (
 
 	"github.com/eleven-am/nabu/internal/banking"
 	"github.com/eleven-am/nabu/internal/enablebanking"
-	"github.com/eleven-am/nabu/internal/mcpapi"
 	"github.com/eleven-am/nabu/internal/store"
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
 
 type client struct {
 	session *mcp.ClientSession
-	logs    *bytes.Buffer
-}
-
-func connect(t *testing.T, env *storetest.Env, user storetest.TestUser, scope store.Scope) *client {
-	t.Helper()
-	return connectPrincipal(t, env, apiKeyPrincipal(t, env, user, scope))
 }
 
 func apiKeyPrincipal(t *testing.T, env *storetest.Env, user storetest.TestUser, scope store.Scope) store.Principal {
@@ -40,25 +31,6 @@ func apiKeyPrincipal(t *testing.T, env *storetest.Env, user storetest.TestUser, 
 		t.Fatalf("authenticate api key: %v", err)
 	}
 	return principal
-}
-
-func connectPrincipal(t *testing.T, env *storetest.Env, principal store.Principal) *client {
-	t.Helper()
-	ctx := context.Background()
-	logs := &bytes.Buffer{}
-	server := mcpapi.NewServer(env.App, principal, slog.New(slog.NewTextHandler(logs, nil)))
-	serverSide, clientSide := mcp.NewInMemoryTransports()
-	serverSession, err := server.Connect(ctx, serverSide, nil)
-	if err != nil {
-		t.Fatalf("connect server: %v", err)
-	}
-	t.Cleanup(func() { _ = serverSession.Close() })
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, clientSide, nil)
-	if err != nil {
-		t.Fatalf("connect client: %v", err)
-	}
-	t.Cleanup(func() { _ = session.Close() })
-	return &client{session: session, logs: logs}
 }
 
 type outcome struct {

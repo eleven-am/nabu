@@ -66,8 +66,28 @@ func mcpHash(value []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// WithMCPBearer binds an externally verified MCP request to its forwarded bearer.
+func (principal Principal) WithMCPBearer(token string) Principal {
+	if token != "" {
+		principal.mcpBearerDigest = mcpHash([]byte(token))
+	}
+	return principal
+}
+
+// HasMCPWriteCredential reports whether the request can bind consent to its credential.
+func (principal Principal) HasMCPWriteCredential() bool {
+	switch principal.Credential {
+	case CredentialExternal:
+		return principal.mcpBearerDigest != ""
+	case CredentialAPIKey, CredentialOAuth:
+		return principal.CredentialID != (golem.UUID{})
+	default:
+		return false
+	}
+}
+
 func mcpCredential(principal Principal) string {
-	data, _ := json.Marshal([]any{principal.UserID.String(), principal.Credential, principal.CredentialID.String(), principal.CredentialVersion})
+	data, _ := json.Marshal([]any{principal.UserID.String(), principal.Credential, principal.CredentialID.String(), principal.CredentialVersion, principal.mcpBearerDigest})
 	return mcpHash(data)
 }
 
@@ -78,6 +98,9 @@ func mcpBinding(principal Principal, attempt graphql.MCPWriteAttempt) string {
 
 // ProposeMCPWrite stores a prepared operation without approving or executing it.
 func ProposeMCPWrite(ctx context.Context, system System[Principal], deps Dependencies, principal Principal, attempt graphql.MCPWriteAttempt) (golem.UUID, error) {
+	if !principal.HasMCPWriteCredential() {
+		return golem.UUID{}, ErrMCPApprovalMissing
+	}
 	sealed, err := deps.Sealer.Seal(attempt.Arguments, []byte(principal.UserID.String()))
 	if err != nil {
 		return golem.UUID{}, err
@@ -130,6 +153,9 @@ func ApproveMCPWrite(ctx context.Context, system System[Principal], deps Depende
 
 // MCPReceiptCommitted reports the outcome to the credential that proposed it.
 func MCPReceiptCommitted(ctx context.Context, system System[Principal], principal Principal, id golem.UUID) (bool, error) {
+	if !principal.HasMCPWriteCredential() {
+		return false, ErrMCPApprovalMissing
+	}
 	row, found, err := system.MCPApprovals.FindFirst(ctx, MCPApprovals.Where(golem.And(MCPApprovals.ID.Eq(id),
 		MCPApprovals.UserID.Eq(principal.UserID), MCPApprovals.Credential.Eq(mcpCredential(principal)))),
 		MCPApprovals.Select(MCPApprovals.Committed))
@@ -154,6 +180,9 @@ func MCPConsentHooks(deps Dependencies) graphql.MCPWriteHooks[Principal, *Caller
 
 func claimMCPApproval(ctx context.Context, deps Dependencies, principal Principal, tx *CallerTx[Principal], attempt graphql.MCPWriteAttempt) (graphql.MCPWriteClaim, error) {
 	refused := graphql.MCPWriteClaim{State: graphql.MCPWriteDenied}
+	if !principal.HasMCPWriteCredential() {
+		return refused, nil
+	}
 	row, found, err := SystemEscape(tx).MCPApprovals.FindFirst(ctx,
 		MCPApprovals.Where(golem.And(MCPApprovals.KeyHash.Eq(mcpHash([]byte(attempt.IdempotencyKey))),
 			MCPApprovals.UserID.Eq(principal.UserID), MCPApprovals.Binding.Eq(mcpBinding(principal, attempt)), MCPApprovals.Approved.Eq(true))),
@@ -186,4 +215,38 @@ func recordMCPReceipt(ctx context.Context, principal Principal, tx *CallerTx[Pri
 		return ErrMCPApprovalMissing
 	}
 	return err
+}
+
+const mcpReceiptRetention = 30 * 24 * time.Hour
+
+// PurgeExpiredMCPRecords removes elapsed approvals, retained receipts and bank requests in bounded pages.
+func PurgeExpiredMCPRecords(ctx context.Context, system System[Principal], deps Dependencies) error {
+	now := deps.Now()
+	approvalExpired := golem.Or(
+		MCPApprovals.Committed.Eq(false).And(MCPApprovals.ExpiresAt.LTE(now)),
+		MCPApprovals.ExpiresAt.LTE(now.Add(-mcpReceiptRetention)),
+	)
+	for {
+		rows, err := system.MCPApprovals.FindMany(ctx, MCPApprovals.Where(approvalExpired),
+			MCPApprovals.Take(oauthPurgePage), MCPApprovals.Select(MCPApprovals.ID))
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			break
+		}
+		if _, err := system.MCPApprovals.DeleteMany(ctx, approvalExpired.And(MCPApprovals.ID.In(rowIDs(rows, MCPApprovals.ID)...))); err != nil {
+			return err
+		}
+	}
+	for {
+		rows, err := system.MCPBankRequests.FindMany(ctx, MCPBankRequests.Where(MCPBankRequests.ExpiresAt.LTE(now)),
+			MCPBankRequests.Take(oauthPurgePage), MCPBankRequests.Select(MCPBankRequests.ID))
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		if _, err := system.MCPBankRequests.DeleteMany(ctx, MCPBankRequests.ID.In(rowIDs(rows, MCPBankRequests.ID)...)); err != nil {
+			return err
+		}
+	}
 }

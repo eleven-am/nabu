@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eleven-am/golem/go/golem"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
@@ -27,7 +28,7 @@ func TestDeclaredHandlerRequiresVerifiedTokenInfo(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, response.Code)
 }
 
-func TestDeclaredSyncStatusMatchesLegacyTool(t *testing.T) {
+func TestDeclaredSyncStatusReturnsOnlyCallerData(t *testing.T) {
 	env := storetest.New(t)
 	alice := env.AddUser(t, "alice", store.RoleMember)
 	bob := env.AddUser(t, "bob", store.RoleMember)
@@ -43,30 +44,32 @@ func TestDeclaredSyncStatusMatchesLegacyTool(t *testing.T) {
 	}
 	principal := apiKeyPrincipal(t, env, alice, store.ScopeRead)
 	declared := connectDeclaredMCP(t, env, principal)
-	legacy := connectPrincipal(t, env, principal)
 	args := map[string]any{"limit": 1}
-	var want, got struct {
+	var got struct {
 		Runs []struct {
 			ID      string
 			Status  string
 			Trigger string
 		}
 	}
-	legacy.succeed(t, "sync_status", args, &want)
 	declared.succeed(t, "sync_status", args, &got)
-	require.Len(t, want.Runs, 1)
-	require.Equal(t, want, got)
+	require.Len(t, got.Runs, 1)
+	require.Equal(t, "manual", got.Runs[0].Trigger)
+	id, err := golem.ParseUUID(got.Runs[0].ID)
+	require.NoError(t, err)
+	row, err := env.Caller(t, alice, store.ScopeRead).SyncRuns.FindUnique(t.Context(), store.SyncRuns.ByID.Value(id), store.SyncRuns.Select(store.SyncRuns.ID))
+	require.NoError(t, err)
+	require.NotNil(t, row)
 	require.True(t, declared.call(t, "sync_status", map[string]any{"limit": 21}).failed)
 }
 
-func TestDeclaredListBanksMatchesLegacyTool(t *testing.T) {
+func TestDeclaredListBanksReturnsOnlyCallerData(t *testing.T) {
 	env := storetest.New(t)
 	env.ConfigureBanking(t)
 	env.BankCatalogue.SetASPSPs("FR", enablebanking.ASPSPEntry{Name: "Fixture bank", Country: "FR"})
 	member := env.AddUser(t, "member", store.RoleMember)
 	principal := apiKeyPrincipal(t, env, member, store.ScopeRead)
 	declared := connectDeclaredMCP(t, env, principal)
-	legacy := connectPrincipal(t, env, principal)
 	tools, err := declared.session.ListTools(t.Context(), nil)
 	require.NoError(t, err)
 	index := slices.IndexFunc(tools.Tools, func(tool *mcp.Tool) bool { return tool.Name == "list_banks" })
@@ -74,14 +77,14 @@ func TestDeclaredListBanksMatchesLegacyTool(t *testing.T) {
 	require.NotNil(t, tools.Tools[index].Annotations)
 	require.NotNil(t, tools.Tools[index].Annotations.OpenWorldHint)
 	require.True(t, *tools.Tools[index].Annotations.OpenWorldHint)
-	var want, got struct {
+	var got struct {
 		Banks []struct{ Name, Country string }
 	}
 	args := map[string]any{"country": "FR"}
-	legacy.succeed(t, "list_banks", args, &want)
 	declared.succeed(t, "list_banks", args, &got)
-	require.Len(t, want.Banks, 1)
-	require.Equal(t, want, got)
+	require.Len(t, got.Banks, 1)
+	require.Equal(t, "Fixture bank", got.Banks[0].Name)
+	require.Equal(t, "FR", got.Banks[0].Country)
 }
 
 func TestDeclaredListInvitesRequiresAdminAndReturnsOwnedInvites(t *testing.T) {

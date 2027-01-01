@@ -83,7 +83,8 @@ type Principal struct {
 	// BrowserSession identifies a verified external browser session.
 	BrowserSession bool
 
-	scopeRole Role
+	mcpBearerDigest string
+	scopeRole       Role
 }
 
 // InternalPrincipal returns the Principal a background job uses to act for a user with the given scope, bypassing the credential checks that apply to client credentials.

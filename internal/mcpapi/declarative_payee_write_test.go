@@ -75,7 +75,7 @@ func TestDeclaredLinkPayeeCommitsRevisionAndRegroupsAfterReceipt(t *testing.T) {
 	requirePayeeFixtureRows(t, env, alice, 1)
 	require.Equal(t, queue.StatePending, jobs[0].State)
 	waitForPayeeRegroup(t, env, jobs[0].ID)
-	c := connectPrincipal(t, env, principal)
+	c := connectDeclaredMCP(t, env, principal)
 	listed := listNovember(t, c, map[string]any{"payee": "Fixture Target"})
 	require.Len(t, listed, 2)
 }

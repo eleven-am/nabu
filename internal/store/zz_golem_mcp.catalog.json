@@ -130,23 +130,19 @@
       "name": "bank_connection_status",
       "description": "Check a bank authorization request and retrieve its address when ready.",
       "operation": "query",
-      "operationDigest": "sha256:2e28a1d50e69c45b1a8bd84a05d28ec6a95af119df91a9f34d53a206cab7f2f7",
+      "operationDigest": "sha256:a6bea1008eefd14e5075c02f77cb7407f070c3abd1d6cd54acb214c3b22ed00a",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "request_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "RequestID identifies a request. Omit it to recover the newest request."
+            "description": "RequestID identifies the bank authorization request.",
+            "format": "uuid",
+            "type": "string"
           }
         },
+        "required": [
+          "request_id"
+        ],
         "type": "object"
       },
       "outputSchema": {

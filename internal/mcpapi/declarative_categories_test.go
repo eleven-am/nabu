@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,18 +22,17 @@ import (
 	"github.com/eleven-am/nabu/internal/store/storetest"
 )
 
-func TestDeclaredListCategoriesMatchesLegacyTool(t *testing.T) {
+func TestDeclaredListCategoriesExposesOrderedCallerCategories(t *testing.T) {
 	env := storetest.New(t)
 	alice := env.AddUser(t, "alice", store.RoleMember)
 	bob := env.AddUser(t, "bob", store.RoleMember)
 	seedCategories(t, env, alice)
-	writer := connect(t, env, alice, store.ScopeReadWrite)
-	writer.succeed(t, "create_category", map[string]any{"name": "Pets", "color": "ash"}, &struct{}{})
+	_, err := store.Mutate(t.Context(), env.Caller(t, alice, store.ScopeReadWrite), store.CreateCategory, store.CreateCategoryArgs{Name: "Pets", Color: store.ColorAsh})
+	require.NoError(t, err)
 
 	for _, user := range []storetest.TestUser{alice, bob} {
 		t.Run(user.Username, func(t *testing.T) {
 			principal := apiKeyPrincipal(t, env, user, store.ScopeRead)
-			legacy := connectPrincipal(t, env, principal)
 			declared := connectDeclaredMCP(t, env, principal)
 			tools, err := declared.session.ListTools(t.Context(), nil)
 			require.NoError(t, err)
@@ -49,11 +49,11 @@ func TestDeclaredListCategoriesMatchesLegacyTool(t *testing.T) {
 			require.NotNil(t, tool.Annotations.OpenWorldHint)
 			require.False(t, *tool.Annotations.OpenWorldHint)
 
-			var want categoryList
-			legacy.succeed(t, tool.Name, nil, &want)
 			var got categoryPageResult
 			declared.succeed(t, tool.Name, map[string]any{}, &got)
-			require.Equal(t, want, got.Page.categoryList)
+			require.NotEmpty(t, got.Page.Categories)
+			matches := slices.ContainsFunc(got.Page.Categories, func(category categoryFixtureView) bool { return category.Name == "Pets" && category.BuiltinKey == "" })
+			require.Equal(t, user.ID == alice.ID, matches)
 			require.Nil(t, got.Page.Next)
 		})
 	}
@@ -86,18 +86,16 @@ func TestDeclaredListCategoriesContinuesPastTheCategoryLimit(t *testing.T) {
 	require.NoError(t, err)
 	principal := apiKeyPrincipal(t, env, alice, store.ScopeRead)
 	declared := connectDeclaredMCP(t, env, principal)
-	legacy := connectPrincipal(t, env, principal)
-	var want categoryList
-	legacy.succeed(t, "list_categories", nil, &want)
-	require.Len(t, want.Categories, store.MaxCategories+1)
-
 	var first, last categoryPageResult
 	declared.succeed(t, "list_categories", map[string]any{}, &first)
 	require.Len(t, first.Page.Categories, store.MaxCategories)
 	require.NotNil(t, first.Page.Next)
 	declared.succeed(t, "list_categories", map[string]any{"cursor": *first.Page.Next}, &last)
 	require.Nil(t, last.Page.Next)
-	require.Equal(t, want.Categories, append(first.Page.Categories, last.Page.Categories...))
+	all := append(first.Page.Categories, last.Page.Categories...)
+	require.Len(t, all, store.MaxCategories+1)
+	require.True(t, slices.IsSortedFunc(all, func(a, b categoryFixtureView) int { return strings.Compare(a.Name, b.Name) }))
+	require.False(t, slices.ContainsFunc(all, func(category categoryFixtureView) bool { return category.Name == "Other user's category" }))
 }
 
 func TestDeclaredMCPHidesReadToolsWithoutReadScope(t *testing.T) {
@@ -138,3 +136,21 @@ func connectDeclaredHandler(t *testing.T, handler http.Handler, principal store.
 	t.Cleanup(func() { _ = session.Close() })
 	return &client{session: session}
 }
+
+func seedCategories(t *testing.T, env *storetest.Env, user storetest.TestUser) {
+	t.Helper()
+	err := env.System.Transaction(context.Background(), func(tx *store.SystemTx[store.Principal]) error {
+		return store.EnsureBuiltinCategories(context.Background(), tx, user.ID)
+	})
+	if err != nil {
+		t.Fatalf("seed categories for %s: %v", user.Username, err)
+	}
+}
+
+type categoryFixtureView struct {
+	ID         string
+	Name       string
+	Color      string
+	BuiltinKey string `json:"builtin_key"`
+}
+type categoryList struct{ Categories []categoryFixtureView }

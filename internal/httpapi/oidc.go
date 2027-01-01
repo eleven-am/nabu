@@ -167,5 +167,6 @@ func (h *host) accessTokenInfo(r *http.Request) (*auth.TokenInfo, error) {
 	if err != nil {
 		return nil, h.mcpRefusal(r, err)
 	}
-	return TokenInfoFor(principal, verified.ValidUntil), nil
+	bearer, _ := bearerValue(r.Header.Get("Authorization"))
+	return TokenInfoFor(principal.WithMCPBearer(bearer), verified.ValidUntil), nil
 }
