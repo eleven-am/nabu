@@ -1184,6 +1184,11 @@ func DefineGraphQL(graphql *golem.GraphQLSchema) {
 		golem.InvalidateRows[RecurringSeries]("series", WatchOwnFeedSeries, RecurringSerieses.PayeeKey, RecurringSerieses.Currency, RecurringSerieses.Frequency, RecurringSerieses.AnchorOn, RecurringSerieses.AnchorAmount, RecurringSerieses.Pricing, RecurringSerieses.Status, RecurringSerieses.Origin, RecurringSerieses.LastSeen),
 		golem.InvalidateRows[Account]("accounts", WatchOwnFeedAccounts, Accounts.Name, Accounts.IBAN, Accounts.BankSessionID, Accounts.Currency, Accounts.AccountType),
 		golem.InvalidateRows[BankSession]("sessions", WatchOwnFeedBankSessions, BankSessions.AspspName))
+	golem.Query(graphql, "visibleAccounts", VisibleAccounts, golem.MaxItems(visibleAccountLimit))
+	golem.Query(graphql, "accountBalanceHistory", ReadBalanceHistory, golem.MaxItems(balanceHistoryMaxRows))
+	golem.PageQuery(graphql, "bankConnectionPage", BankConnectionPage,
+		golem.PageLimits(listPageDefaultTake, listPageMaxTake, listPageMaxCandidates),
+		golem.PageRevision(bankConnectionPageRevision))
 	golem.PageQuery(graphql, "categoryPage", CategoryPage,
 		golem.PageLimits(listPageDefaultTake, listPageMaxTake, listPageMaxCandidates),
 		golem.PageRevision("name-id-asc-1"))
@@ -1392,6 +1397,8 @@ func (Account) DefineGraphQL(graphql *golem.GraphQLModel[Account]) {
 	golem.BatchedComputedField(graphql, "ibanTail", golem.GraphQLString().NonNull(), Accounts.ID, LoadAccountIBANTails, 100,
 		golem.Requires(Accounts.UserID, Accounts.IBAN))
 	golem.BatchedComputedField(graphql, "balanceHistory", golem.GraphQLList(golem.GraphQLObject[Balance]().NonNull(), balanceHistoryDays).NonNull(), Accounts.ID, LoadAccountBalanceHistories, 100,
+		golem.Requires(Accounts.ID, Accounts.UserID))
+	golem.BatchedComputedField(graphql, "latestBalances", golem.GraphQLList(golem.GraphQLObject[Balance]().NonNull(), latestBalanceTypeLimit).NonNull(), Accounts.ID, LoadLatestReportedBalances, 100,
 		golem.Requires(Accounts.ID, Accounts.UserID))
 	golem.BatchedComputedField(graphql, "balanceIsFiller", golem.GraphQLBoolean().NonNull(), Accounts.ID, LoadAccountBalanceIsFiller, 100,
 		golem.Requires(Accounts.ID, Accounts.UserID))

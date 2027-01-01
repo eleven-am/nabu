@@ -1,0 +1,15 @@
+# List the caller's accounts in display name order, with bank state and newest balances.
+query ListAccounts(
+  # Include accounts of expired and revoked connections.
+  $include_inactive: Boolean! = false
+) {
+  accounts: visibleAccounts(includeInactive: $include_inactive) {
+    id
+    iban
+    name: displayName
+    type: accountType
+    currency
+    connection: bankSession { bank: aspspName state }
+    latest_balances: latestBalances { type: balanceType amount currency as_of: asOf }
+  }
+}

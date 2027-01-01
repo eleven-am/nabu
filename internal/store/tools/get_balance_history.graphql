@@ -1,0 +1,16 @@
+# List one account's reported daily balances over an inclusive date range, oldest first.
+query GetBalanceHistory(
+  # Account to inspect.
+  $account_id: UUID!
+  # First included calendar day.
+  $from: Date!
+  # Last included day, at most 365 days after from.
+  $to: Date!
+) {
+  balances: accountBalanceHistory(accountId: $account_id, from: $from, to: $to) {
+    type: balanceType
+    amount
+    currency
+    as_of: asOf
+  }
+}

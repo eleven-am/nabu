@@ -5,7 +5,7 @@ export const golemClientManifest = {
     "data-incarnation-v1",
     "operation-invalidation-v1"
   ],
-  "contract": "5ec99112cb18b6dd67b1766bfaac37f3a5899e71d9c60079e72c808f4a05950a",
+  "contract": "700764b87e663c107ff6d2c3aac75461dc867e86cd62805758f10c4d64b585df",
   "models": {
     /**
      * Account is one bank account of a user. It outlives the BankSession that exposed it: reconnecting the bank moves the same account onto the new session, found again by AccountKey, so its records and balances stay attached.
@@ -42,7 +42,10 @@ export const golemClientManifest = {
           "Balance"
         ],
         "displayName": [],
-        "ibanTail": []
+        "ibanTail": [],
+        "latestBalances": [
+          "Balance"
+        ]
       }
     },
     /**
@@ -520,6 +523,18 @@ export const golemClientManifest = {
       "nullable": true
     },
     /**
+     * ReadBalanceHistory returns the reported balances for one account, ordered by
+     * day and balance type. It refuses ranges over 366 days or 2,000 balances.
+     */
+    "accountBalanceHistory": {
+      "kind": "opaque",
+      "models": [
+        "Balance"
+      ],
+      "shape": "rows",
+      "nullable": false
+    },
+    /**
      * List matching Account records visible to the caller.
      */
     "accounts": {
@@ -835,6 +850,29 @@ export const golemClientManifest = {
       ],
       "shape": "rows",
       "nullable": false
+    },
+    /**
+     * BankConnectionPage lists visible bank connections in bank name and ID order.
+     */
+    "bankConnectionPage": {
+      "pagination": {
+        "kind": "continuation",
+        "takeArgument": "take",
+        "afterArgument": "after",
+        "itemsField": "items",
+        "nextField": "next"
+      },
+      "kind": "opaque",
+      "models": [
+        "BankSession"
+      ],
+      "shape": "object",
+      "nullable": false,
+      "result": {
+        "kind": "object",
+        "name": "BankConnectionPagePage",
+        "nullable": false
+      }
     },
     /**
      * BankCountries lists the country codes the bank service offers banks in, sorted,
@@ -2564,6 +2602,18 @@ export const golemClientManifest = {
       ],
       "shape": "row",
       "nullable": true
+    },
+    /**
+     * VisibleAccounts selects the caller's accounts by display name, using the
+     * effective standing of each account's bank connection.
+     */
+    "visibleAccounts": {
+      "kind": "opaque",
+      "models": [
+        "Account"
+      ],
+      "shape": "rows",
+      "nullable": false
     }
   },
   "types": {
@@ -2769,6 +2819,26 @@ export const golemClientManifest = {
           "kind": "scalar",
           "name": "String",
           "nullable": false
+        }
+      }
+    },
+    "BankConnectionPagePage": {
+      "kind": "object",
+      "fields": {
+        "items": {
+          "kind": "list",
+          "nullable": false,
+          "element": {
+            "kind": "model",
+            "name": "BankSession",
+            "nullable": false
+          },
+          "maxItems": 100
+        },
+        "next": {
+          "kind": "scalar",
+          "name": "String",
+          "nullable": true
         }
       }
     },

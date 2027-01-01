@@ -2,8 +2,8 @@
   "kind": "contract_metadata",
   "formatVersion": 1,
   "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
-  "contractFingerprint": "5ec99112cb18b6dd67b1766bfaac37f3a5899e71d9c60079e72c808f4a05950a",
-  "generationDigest": "e13ee6491ffba9547666d4a83b28fdb5d8ff4aa6a0cc7e7094d7c1b1db0e4afd",
+  "contractFingerprint": "700764b87e663c107ff6d2c3aac75461dc867e86cd62805758f10c4d64b585df",
+  "generationDigest": "036200c73b1c09363a6379f48e68c50248fdd77973ac0ef905e08b1bc330aa02",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -1788,6 +1788,49 @@
                   "name": ""
                 },
                 "name": "LoadAccountIBANTails",
+                "kind": "computedBatch"
+              },
+              "maxBatchSize": 100
+            }
+          },
+          {
+            "extensionId": "917d20746f10ae264323729470e18aee",
+            "name": "latestBalances",
+            "result": {
+              "kind": "list",
+              "nullable": false,
+              "element": {
+                "kind": "model",
+                "name": "Balance",
+                "nullable": false
+              },
+              "maxItems": 100
+            },
+            "arguments": [],
+            "requires": [
+              "185d25244cdfba8a53d65a196d3b1ade",
+              "4d395a0f0fe2c8fad7c9f224856b5840"
+            ],
+            "resolver": {
+              "modelId": "3bfe411e2e5fd2c42e5888e31a2277a8",
+              "packagePath": "github.com/eleven-am/nabu/internal/store",
+              "receiver": {
+                "packagePath": "",
+                "name": ""
+              },
+              "name": "LoadLatestReportedBalances",
+              "kind": "computedBatch"
+            },
+            "batch": {
+              "keyField": "4d395a0f0fe2c8fad7c9f224856b5840",
+              "loader": {
+                "modelId": "3bfe411e2e5fd2c42e5888e31a2277a8",
+                "packagePath": "github.com/eleven-am/nabu/internal/store",
+                "receiver": {
+                  "packagePath": "",
+                  "name": ""
+                },
+                "name": "LoadLatestReportedBalances",
                 "kind": "computedBatch"
               },
               "maxBatchSize": 100
@@ -9806,6 +9849,57 @@
         "capability": "callerOnly"
       },
       {
+        "extensionId": "95f886cd00d6bf2492db669562a8f423",
+        "operation": "query",
+        "name": "accountBalanceHistory",
+        "arguments": [
+          {
+            "name": "accountId",
+            "type": {
+              "kind": "scalar",
+              "name": "UUID",
+              "nullable": false
+            }
+          },
+          {
+            "name": "from",
+            "type": {
+              "kind": "scalar",
+              "name": "Date",
+              "nullable": false
+            }
+          },
+          {
+            "name": "to",
+            "type": {
+              "kind": "scalar",
+              "name": "Date",
+              "nullable": false
+            }
+          }
+        ],
+        "result": {
+          "kind": "list",
+          "nullable": false,
+          "element": {
+            "kind": "model",
+            "name": "Balance",
+            "nullable": false
+          },
+          "maxItems": 2000
+        },
+        "resolver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "receiver": {
+            "packagePath": "",
+            "name": ""
+          },
+          "name": "ReadBalanceHistory",
+          "kind": "customquery"
+        },
+        "capability": "callerOnly"
+      },
+      {
         "invalidation": {
           "subscriptionField": "activeApiKeysChanges",
           "dependencies": [
@@ -10508,6 +10602,55 @@
             "name": ""
           },
           "name": "BalanceTrend",
+          "kind": "customquery"
+        },
+        "capability": "callerOnly"
+      },
+      {
+        "pagination": {
+          "defaultTake": 50,
+          "maxTake": 100,
+          "maxCandidates": 101,
+          "revision": "bank-name-id-asc-1",
+          "item": {
+            "kind": "model",
+            "name": "BankSession",
+            "nullable": false
+          }
+        },
+        "extensionId": "23f0c02ce33f696b27a1d9a8814145d7",
+        "operation": "query",
+        "name": "bankConnectionPage",
+        "arguments": [
+          {
+            "name": "after",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
+            }
+          },
+          {
+            "name": "take",
+            "type": {
+              "kind": "scalar",
+              "name": "Int",
+              "nullable": true
+            }
+          }
+        ],
+        "result": {
+          "kind": "object",
+          "name": "BankConnectionPagePage",
+          "nullable": false
+        },
+        "resolver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "receiver": {
+            "packagePath": "",
+            "name": ""
+          },
+          "name": "BankConnectionPage",
           "kind": "customquery"
         },
         "capability": "callerOnly"
@@ -15095,6 +15238,41 @@
           "kind": "customquery"
         },
         "capability": "callerOnly"
+      },
+      {
+        "extensionId": "48b2a690c0964ac71fff29d084878411",
+        "operation": "query",
+        "name": "visibleAccounts",
+        "arguments": [
+          {
+            "name": "includeInactive",
+            "type": {
+              "kind": "scalar",
+              "name": "Boolean",
+              "nullable": false
+            }
+          }
+        ],
+        "result": {
+          "kind": "list",
+          "nullable": false,
+          "element": {
+            "kind": "model",
+            "name": "Account",
+            "nullable": false
+          },
+          "maxItems": 500
+        },
+        "resolver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "receiver": {
+            "packagePath": "",
+            "name": ""
+          },
+          "name": "VisibleAccounts",
+          "kind": "customquery"
+        },
+        "capability": "callerOnly"
       }
     ],
     "graphqlTypes": [
@@ -15462,6 +15640,40 @@
               "kind": "scalar",
               "name": "String",
               "nullable": false
+            }
+          }
+        ]
+      },
+      {
+        "page": true,
+        "kind": "object",
+        "name": "BankConnectionPagePage",
+        "go": {
+          "packagePath": "",
+          "name": ""
+        },
+        "fields": [
+          {
+            "name": "items",
+            "goName": "Items",
+            "type": {
+              "kind": "list",
+              "nullable": false,
+              "element": {
+                "kind": "model",
+                "name": "BankSession",
+                "nullable": false
+              },
+              "maxItems": 100
+            }
+          },
+          {
+            "name": "next",
+            "goName": "Next",
+            "type": {
+              "kind": "scalar",
+              "name": "String",
+              "nullable": true
             }
           }
         ]

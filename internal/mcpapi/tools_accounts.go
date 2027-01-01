@@ -11,12 +11,6 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
-const (
-	latestBalanceWindow = 20
-	maxBalanceRows      = 2000
-	balanceRangeMessage = "the date range holds too many balances; use a shorter range"
-)
-
 // balanceView is a balance of one type (as reported by the bank) on one day.
 type balanceView struct {
 	Type     string `json:"type"`
@@ -99,16 +93,13 @@ func listAccounts(ctx context.Context, caller *store.Caller[store.Principal], in
 	if err != nil {
 		return listAccountsOutput{}, err
 	}
-	rows, err := caller.Accounts.FindMany(ctx,
-		store.Accounts.Where(golem.All[store.Account]()),
-		store.Accounts.Select(store.Accounts.ID, store.Accounts.BankSessionID, store.Accounts.IBAN, store.Accounts.AccountType, store.Accounts.Currency),
-		store.Accounts.OrderBy(store.Accounts.ID.Asc()),
-	)
+	rows, err := store.Query(ctx, caller, store.VisibleAccounts, store.VisibleAccountArgs{IncludeInactive: input.IncludeInactive})
 	if err != nil {
 		return listAccountsOutput{}, err
 	}
 	accounts := make([]accountView, 0, len(rows))
 	accountCurrencies := make(map[golem.UUID]string, len(rows))
+	ids := make([]golem.UUID, 0, len(rows))
 	for _, row := range rows {
 		reader := readerOf(row)
 		id := read(reader, store.Accounts.ID)
@@ -126,60 +117,25 @@ func listAccounts(ctx context.Context, caller *store.Caller[store.Principal], in
 		if err := reader.err(); err != nil {
 			return listAccountsOutput{}, err
 		}
-		if !session.State.Usable() && !input.IncludeInactive {
-			continue
-		}
 		accounts = append(accounts, view)
+		ids = append(ids, id)
 		accountCurrencies[id] = view.Currency
 	}
 	fillerOnly, err := store.FillerOnlyAccounts(ctx, caller, accountCurrencies)
 	if err != nil {
 		return listAccountsOutput{}, err
 	}
+	balances, err := store.LatestReportedBalances(ctx, caller.Balances, ids, fillerOnly)
+	if err != nil {
+		return listAccountsOutput{}, err
+	}
 	for i, account := range accounts {
-		accounts[i].LatestBalances, err = latestBalances(ctx, caller, account.accountID, fillerOnly[account.accountID])
+		accounts[i].LatestBalances, err = balanceViews(balances[account.accountID])
 		if err != nil {
 			return listAccountsOutput{}, err
 		}
 	}
-	slices.SortStableFunc(accounts, func(a, b accountView) int { return cmp.Compare(a.Name, b.Name) })
 	return listAccountsOutput{Accounts: accounts}, nil
-}
-
-// latestBalances returns the newest balance of each type for an account; none if
-// the account only has filler balances.
-func latestBalances(ctx context.Context, caller *store.Caller[store.Principal], accountID golem.UUID, fillerOnly bool) ([]balanceView, error) {
-	if fillerOnly {
-		return []balanceView{}, nil
-	}
-	rows, err := caller.Balances.FindMany(ctx,
-		store.Balances.Where(store.Balances.AccountID.Eq(accountID)),
-		store.Balances.Select(balanceColumns()...),
-		store.Balances.OrderBy(store.Balances.AsOf.Desc(), store.Balances.BalanceType.Asc()),
-		store.Balances.Take(latestBalanceWindow),
-	)
-	if err != nil {
-		return nil, err
-	}
-	balances, err := balanceViews(rows)
-	if err != nil {
-		return nil, err
-	}
-	return newestPerType(balances), nil
-}
-
-// newestPerType keeps the first balance of each type from a newest-first list.
-func newestPerType(newestFirst []balanceView) []balanceView {
-	seen := make(map[string]bool, len(newestFirst))
-	latest := make([]balanceView, 0, len(newestFirst))
-	for _, balance := range newestFirst {
-		if seen[balance.Type] {
-			continue
-		}
-		seen[balance.Type] = true
-		latest = append(latest, balance)
-	}
-	return latest
 }
 
 // getBalanceHistory is the get_balance_history tool (read-only). It lists the
@@ -191,32 +147,23 @@ func getBalanceHistory(ctx context.Context, caller *store.Caller[store.Principal
 	if err != nil {
 		return balanceHistoryOutput{}, err
 	}
-	days, err := parseBoundedDayRange(tool, input.From, input.To)
+	from, err := parseDay(tool, "from", input.From)
 	if err != nil {
 		return balanceHistoryOutput{}, err
 	}
-	rows, err := caller.Balances.FindMany(ctx,
-		store.Balances.Where(golem.And(store.Balances.AccountID.Eq(accountID), store.Balances.AsOf.GTE(days.from), store.Balances.AsOf.LTE(days.to))),
-		store.Balances.Select(balanceColumns()...),
-		store.Balances.OrderBy(store.Balances.AsOf.Asc(), store.Balances.BalanceType.Asc()),
-		store.Balances.Take(maxBalanceRows+1),
-	)
+	to, err := parseDay(tool, "to", input.To)
 	if err != nil {
 		return balanceHistoryOutput{}, err
 	}
-	if len(rows) > maxBalanceRows {
-		return balanceHistoryOutput{}, invalidInput(tool, "to", balanceRangeMessage)
+	rows, err := store.Query(ctx, caller, store.ReadBalanceHistory, store.BalanceHistoryArgs{AccountID: accountID, From: from, To: to})
+	if err != nil {
+		return balanceHistoryOutput{}, err
 	}
 	balances, err := balanceViews(rows)
 	if err != nil {
 		return balanceHistoryOutput{}, err
 	}
 	return balanceHistoryOutput{Balances: balances}, nil
-}
-
-// balanceColumns lists the balance columns a balanceView needs.
-func balanceColumns() []golem.Selection[store.Balance] {
-	return []golem.Selection[store.Balance]{store.Balances.BalanceType, store.Balances.Amount, store.Balances.Currency, store.Balances.AsOf}
 }
 
 // balanceViews converts balance rows to views.

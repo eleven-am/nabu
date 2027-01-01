@@ -126,4 +126,22 @@ func DefineOperations(operations *golem.Operations) {
 			IdempotentHint: true, OpenWorldHint: false,
 		}),
 	)
+	golem.MCPDocument(operations, "internal/store/tools/list_bank_connections.graphql", "ListBankConnections",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "List bank connections", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/get_balance_history.graphql", "GetBalanceHistory",
+		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Get balance history", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}), golem.MCPReadComplexity(10000)),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/list_accounts.graphql", "ListAccounts",
+		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "List accounts", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}), golem.MCPReadComplexity(accountListMCPComplexity)),
+	)
 }
