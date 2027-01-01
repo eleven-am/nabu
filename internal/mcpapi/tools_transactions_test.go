@@ -151,3 +151,23 @@ func TestLinkPayeeIsRefusedToReadCredentials(t *testing.T) {
 		t.Fatalf("refused link still changed the payee: %+v", listed)
 	}
 }
+
+func TestLinkPayeeRefusesAnotherUsersTargetWithoutChangingTheLedger(t *testing.T) {
+	env := storetest.New(t)
+	alice := env.AddUser(t, "alice", store.RoleMember)
+	bob := env.AddUser(t, "bob", store.RoleMember)
+	seedLedger(t, env, alice, "Checking").post(t, env, booking{
+		external: "alice-debit", date: "2026-11-01", amount: "9.00", direction: store.DirectionDebit, merchant: "Fixture source",
+	})
+	seedLedger(t, env, bob, "Checking").post(t, env, booking{
+		external: "bob-debit", date: "2026-11-01", amount: "9.00", direction: store.DirectionDebit, merchant: "Fixture target",
+	})
+	client := connect(t, env, alice, store.ScopeReadWrite)
+	refused := client.refused(t, "link_payee", map[string]any{"payee": "Fixture source", "same_as": "Fixture target"})
+	if !strings.Contains(refused, "no payment goes to this payee") {
+		t.Fatalf("unknown target refused with %q", refused)
+	}
+	if listed := listNovember(t, client, map[string]any{"payee": "Fixture source"}); len(listed) != 1 || listed[0].PayeeKey != "fixturesource" {
+		t.Fatalf("refused link changed the original payment: %+v", listed)
+	}
+}

@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "contract_metadata",
   "formatVersion": 1,
-  "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
-  "contractFingerprint": "700764b87e663c107ff6d2c3aac75461dc867e86cd62805758f10c4d64b585df",
-  "generationDigest": "036200c73b1c09363a6379f48e68c50248fdd77973ac0ef905e08b1bc330aa02",
+  "modelFingerprint": "79d6188a3ab6e8d4260bbb16a5484ddfffbf5212f2fa2dc1a03d378d6ebe1272",
+  "contractFingerprint": "78bfdc8a01f54049ddde79388b0d5ffdb5d39d973b6e2546a79ced0d34353bdf",
+  "generationDigest": "ed438c62733a3ea39e01a21797fdf9687c9ba300ca4ea091f9b2e37977c865f1",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -5284,6 +5284,76 @@
         "exposed": true
       },
       {
+        "modelId": "b0ca9a1079b4b8d9b4832c541c293909",
+        "graphqlName": "LedgerRevision",
+        "graphqlPlural": "LedgerRevisions",
+        "roots": {
+          "findOne": "ledgerRevision",
+          "findMany": "ledgerRevisions",
+          "create": "createLedgerRevision",
+          "update": "updateLedgerRevision",
+          "upsert": "upsertLedgerRevision",
+          "delete": "deleteLedgerRevision",
+          "updateMany": "updateManyLedgerRevisions",
+          "deleteMany": "deleteManyLedgerRevisions",
+          "aggregate": "aggregateLedgerRevisions",
+          "groupBy": "groupByLedgerRevisions",
+          "relationGroupBy": "relationGroupByLedgerRevisions",
+          "events": "ledgerRevisionEvents"
+        },
+        "fields": [
+          {
+            "fieldId": "121eb06195155661cbbb9fb94cb06604",
+            "graphqlName": "id",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "2132ac4a1064079c3985a570235e99eb",
+            "graphqlName": "user",
+            "modes": [
+              "internal"
+            ],
+            "nestedWrites": "connect"
+          },
+          {
+            "fieldId": "a7325400d1a19e580a9198b18e64b84f",
+            "graphqlName": "appliedRevision",
+            "modes": [
+              "visible"
+            ]
+          },
+          {
+            "fieldId": "bee0fcb8251523e7a82331f63e2c5371",
+            "graphqlName": "revision",
+            "modes": [
+              "visible"
+            ]
+          }
+        ],
+        "hookOwnedCreateFields": [],
+        "selectors": [
+          {
+            "keyId": "c8cfd3a781fea3161bb2488edb0a7622",
+            "kind": "primary",
+            "name": "ID",
+            "fields": [
+              "121eb06195155661cbbb9fb94cb06604"
+            ]
+          }
+        ],
+        "operations": [],
+        "subscriptions": false,
+        "scopedReads": false,
+        "limits": {
+          "defaultPageSize": 50,
+          "maxPageSize": 500
+        },
+        "computed": [],
+        "exposed": true
+      },
+      {
         "modelId": "bab901937e81d3228cebae31cc2035cf",
         "graphqlName": "TabMember",
         "graphqlPlural": "TabMembers",
@@ -8131,6 +8201,19 @@
         "receiver": {
           "packagePath": "github.com/eleven-am/nabu/internal/store",
           "name": "Invite"
+        },
+        "name": "DefinePolicy",
+        "kind": "policy",
+        "actor": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "Actor"
+        }
+      },
+      {
+        "modelId": "b0ca9a1079b4b8d9b4832c541c293909",
+        "receiver": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "LedgerRevision"
         },
         "name": "DefinePolicy",
         "kind": "policy",

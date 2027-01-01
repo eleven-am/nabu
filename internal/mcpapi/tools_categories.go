@@ -173,7 +173,7 @@ func resetCategory(ctx context.Context, caller *store.Caller[store.Principal], i
 func categoryScopeInput(ctx context.Context, caller *store.Caller[store.Principal], tool, payee, eventID string) (store.CategoryScopeInput, error) {
 	var scope store.CategoryScopeInput
 	if payee != "" {
-		payeeKey, err := store.Query(ctx, caller, store.PayeeKeyNamed, store.PayeeNamedArgs{Operation: tool, Name: payee})
+		payeeKey, err := store.Query(ctx, caller, store.PayeeKeyNamed, store.PayeeNamedArgs{Operation: tool, Name: payee, Field: "payee"})
 		if err != nil {
 			return scope, err
 		}

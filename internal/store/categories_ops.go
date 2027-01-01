@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -182,7 +183,7 @@ func CreateCategory(ctx context.Context, caller *Caller[Principal], args CreateC
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var created golem.Row[Category]
-	err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
+	_, err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		var err error
 		created, err = insertCategory(ctx, tx, userID, name, args.Color)
 		return err
@@ -222,7 +223,7 @@ func UpdateCategory(ctx context.Context, caller *Caller[Principal], args UpdateC
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var updated golem.Row[Category]
-	err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
+	_, err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		if err := lockCategoryNames(ctx, tx, userID); err != nil {
 			return err
 		}
@@ -278,7 +279,7 @@ func categoryChanges(args UpdateCategoryArgs) (categoryChangeSet, error) {
 // success, even when the regroup after the commit fails; that failure is only logged. It
 // needs a read_write credential.
 func DeleteCategory(ctx context.Context, caller *Caller[Principal], args DeleteCategoryArgs) (bool, error) {
-	return correctLedger(ctx, caller, deleteCategoryOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
+	return correctLedger(ctx, caller, deleteCategoryOperation, func(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID) error {
 		if err := retireCategory(ctx, tx, userID, args.ID); err != nil {
 			return err
 		}
@@ -313,8 +314,8 @@ func refuseUnknownPayee(operation, field string) error {
 	return refusal{"UNKNOWN_PAYEE", operation, field, "no payment goes to this payee"}.err(nil)
 }
 
-func refuseAmbiguousPayee(operation string) error {
-	return refusal{"AMBIGUOUS_PAYEE", operation, "payee", "several payees share this name; name the one you mean by its payee key"}.err(nil)
+func refuseAmbiguousPayee(operation, field string) error {
+	return refusal{"AMBIGUOUS_PAYEE", operation, field, "several payees share this name; name the one you mean by its payee key"}.err(nil)
 }
 
 func paidPayeeKey(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, key string) (string, bool, error) {
@@ -331,6 +332,7 @@ func paidPayeeKey(ctx context.Context, tx *CallerTx[Principal], userID golem.UUI
 type PayeeNamedArgs struct {
 	Operation string
 	Name      string
+	Field     string
 }
 
 // PayeeKeyNamed resolves a payee's display name to the payee key of the one payee the
@@ -338,34 +340,54 @@ type PayeeNamedArgs struct {
 // identities and the name's own derived key. No paid match returns UNKNOWN_PAYEE; several
 // distinct matches return AMBIGUOUS_PAYEE. It reads only and is for the Principal caller.
 func PayeeKeyNamed(ctx context.Context, caller *Caller[Principal], args PayeeNamedArgs) (string, error) {
-	operation, name := args.Operation, args.Name
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var found string
 	err := caller.Transaction(ctx, func(tx *CallerTx[Principal]) error {
-		candidates, err := payeeKeyCandidates(ctx, tx, name)
-		if err != nil {
-			return err
-		}
-		var paidKeys []string
-		for _, candidate := range candidates {
-			resolved, paid, err := paidPayeeKey(ctx, tx, userID, candidate)
-			if err != nil {
-				return err
-			}
-			if paid && !slices.Contains(paidKeys, resolved) {
-				paidKeys = append(paidKeys, resolved)
-			}
-		}
-		switch len(paidKeys) {
-		case 0:
-			return refuseUnknownPayee(operation, "payee")
-		case 1:
-			found = paidKeys[0]
-			return nil
-		}
-		return refuseAmbiguousPayee(operation)
+		var err error
+		found, err = payeeKeyNamedIn(ctx, tx, userID, args)
+		return err
 	})
 	return found, err
+}
+
+func resolvePayeeLinkIn(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, args LinkPayeeByNameArgs) (SamePayeeArgs, error) {
+	payee, err := payeeKeyNamedIn(ctx, tx, userID, PayeeNamedArgs{Operation: linkPayeeFields.operation, Name: args.Payee, Field: linkPayeeFields.source})
+	if err != nil {
+		return SamePayeeArgs{}, err
+	}
+	target, err := payeeKeyNamedIn(ctx, tx, userID, PayeeNamedArgs{Operation: linkPayeeFields.operation, Name: args.SameAs, Field: linkPayeeFields.target})
+	if err != nil {
+		return SamePayeeArgs{}, err
+	}
+	return SamePayeeArgs{PayeeKey: payee, SameAs: target}, nil
+}
+
+func payeeKeyNamedIn(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID, args PayeeNamedArgs) (string, error) {
+	if args.Field == "" {
+		return "", errors.New("payee name resolution requires an input field")
+	}
+	candidates, err := payeeKeyCandidates(ctx, tx, args.Name)
+	if err != nil {
+		return "", err
+	}
+	var paidKeys []string
+	for _, candidate := range candidates {
+		resolved, paid, err := paidPayeeKey(ctx, tx, userID, candidate)
+		if err != nil {
+			return "", err
+		}
+		if paid && !slices.Contains(paidKeys, resolved) {
+			paidKeys = append(paidKeys, resolved)
+		}
+	}
+	switch len(paidKeys) {
+	case 0:
+		return "", refuseUnknownPayee(args.Operation, args.Field)
+	case 1:
+		return paidKeys[0], nil
+	default:
+		return "", refuseAmbiguousPayee(args.Operation, args.Field)
+	}
 }
 
 func payeeKeyCandidates(ctx context.Context, tx *CallerTx[Principal], name string) ([]string, error) {

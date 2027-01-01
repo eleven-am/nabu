@@ -6,7 +6,7 @@ import (
 	"github.com/eleven-am/nabu/internal/store"
 )
 
-// linkPayeeInput names a payee and the payee it is the same as.
+// linkPayeeInput describes the legacy transport's argument names.
 type linkPayeeInput struct {
 	Payee  string `json:"payee" jsonschema:"the payee to file under another, by its name or payee key as list_transactions shows it"`
 	SameAs string `json:"same_as" jsonschema:"the payee it is the same as, by its name or payee key"`
@@ -25,15 +25,8 @@ func (s *server) addPayeeTools() {
 // through the store and files every past and future transaction of the first under
 // the second.
 func linkPayee(ctx context.Context, caller *store.Caller[store.Principal], input linkPayeeInput) (linkPayeeOutput, error) {
-	const tool = "link_payee"
-	payeeKey, err := store.Query(ctx, caller, store.PayeeKeyNamed, store.PayeeNamedArgs{Operation: tool, Name: input.Payee})
-	if err != nil {
-		return linkPayeeOutput{}, err
-	}
-	sameAs, err := store.Query(ctx, caller, store.PayeeKeyNamed, store.PayeeNamedArgs{Operation: tool, Name: input.SameAs})
-	if err != nil {
-		return linkPayeeOutput{}, err
-	}
-	linked, err := store.Mutate(ctx, caller, store.SamePayee, store.SamePayeeArgs{PayeeKey: payeeKey, SameAs: sameAs})
+	linked, err := store.Mutate(ctx, caller, store.LinkPayeeByName, store.LinkPayeeByNameArgs{
+		Payee: input.Payee, SameAs: input.SameAs,
+	})
 	return linkPayeeOutput{Linked: linked}, err
 }

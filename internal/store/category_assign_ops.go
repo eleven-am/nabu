@@ -58,7 +58,7 @@ func AssignCategory(ctx context.Context, caller *Caller[Principal], args AssignC
 	if err != nil {
 		return false, err
 	}
-	err = commitLedgerChange(ctx, caller, userID, func(tx *CallerTx[Principal], userID golem.UUID) error {
+	_, _, err = commitLedgerChange(ctx, caller, userID, func(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID) error {
 		return assignCategoryAndProject(ctx, tx, userID, scope, chosen)
 	})
 	return err == nil, err
@@ -101,7 +101,7 @@ func AssignCategoryToPayees(ctx context.Context, caller *Caller[Principal], args
 	if !chose {
 		return false, refusal{"INVALID_SCOPE", assignPayeesOperation, "categoryId", "payees are filed under a category"}.err(nil)
 	}
-	return correctLedger(ctx, caller, assignPayeesOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
+	return correctLedger(ctx, caller, assignPayeesOperation, func(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID) error {
 		if err := requireOwnedCategory(ctx, tx, golem.Null[golem.UUID]{Value: chosen, Valid: true}); err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ var refuseTooManySimilarPayees = refusal{"TOO_MANY_PAYEES", assignSimilarOperati
 func AssignCategoryToSimilarPayees(ctx context.Context, caller *Caller[Principal], args AssignCategoryToSimilarPayeesArgs) (int32, error) {
 	chosen := golem.Null[golem.UUID]{Value: args.CategoryID, Valid: true}
 	var filed int32
-	_, err := correctLedger(ctx, caller, assignSimilarOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
+	_, err := correctLedger(ctx, caller, assignSimilarOperation, func(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID) error {
 		if err := requireOwnedCategory(ctx, tx, chosen); err != nil {
 			return err
 		}
@@ -224,7 +224,7 @@ func ResetCategory(ctx context.Context, caller *Caller[Principal], args ResetCat
 	if err != nil {
 		return false, err
 	}
-	return correctLedger(ctx, caller, resetCategoryOperation, func(tx *CallerTx[Principal], userID golem.UUID) error {
+	return correctLedger(ctx, caller, resetCategoryOperation, func(ctx context.Context, tx *CallerTx[Principal], userID golem.UUID) error {
 		if scope.eventID.Valid {
 			if _, err := readCategoryEvent(ctx, tx, scope.eventID.Value); err != nil {
 				return err

@@ -337,7 +337,7 @@ func CreateTab(ctx context.Context, caller *Caller[Principal], args CreateTabArg
 	}
 	userID := golem.ActorFrom[Actor](ctx).UserID
 	var created golem.Row[Tab]
-	err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
+	_, err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
 		if err := requireTabSlot(ctx, tx, userID); err != nil {
 			return err
 		}

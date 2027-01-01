@@ -7,7 +7,7 @@ import (
 )
 
 var mcpWriteTools = []string{
-	"create_category", "create_tab", "dismiss_recurring", "mark_recurring", "restore_recurring", "revoke_invite", "update_category",
+	"create_category", "create_tab", "dismiss_recurring", "link_payee", "mark_recurring", "restore_recurring", "revoke_invite", "update_category",
 }
 
 // MCPWriteToolNames returns the declared mutations that require consent and write scope.
@@ -24,7 +24,7 @@ func MCPToolRequiresAdmin(name string) bool {
 	return required
 }
 
-// DefineOperations registers the fixed operations that nabu exposes through MCP.
+// DefineOperations registers the operations that nabu exposes through MCP.
 // Sync status uses JSON wire to enforce the bounds of its optional integer limit.
 func DefineOperations(operations *golem.Operations) {
 	golem.MCPDocument(operations, "internal/store/tools/create_category.graphql", "CreateCategory",
@@ -66,6 +66,13 @@ func DefineOperations(operations *golem.Operations) {
 	golem.MCPDocument(operations, "internal/store/tools/restore_recurring.graphql", "RestoreRecurring",
 		golem.MCPMetadata(golem.MCPToolMetadata{
 			Title: "Restore recurring charge", ReadOnlyHint: false, DestructiveHint: false,
+			IdempotentHint: false, OpenWorldHint: false,
+		}),
+	)
+	golem.Mutation(operations, "linked", LinkPayeeByName,
+		golem.MCP(linkPayeeOperation, "File payments of one of the caller's payees under another and queue a ledger regroup."),
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Link payees", ReadOnlyHint: false, DestructiveHint: true,
 			IdempotentHint: false, OpenWorldHint: false,
 		}),
 	)

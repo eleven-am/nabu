@@ -59,9 +59,21 @@ func RegroupLedger(ctx context.Context, system System[Principal], userID golem.U
 // regroupLedger snapshots the ledger, plans and writes the regroup, then
 // reconciles recurring series under the user's regroup lock.
 func regroupLedger(ctx context.Context, system System[Principal], userID golem.UUID, prepare regroupPreparation) (LedgerRegroup, error) {
+	return regroupAtRevision(ctx, system, userID, prepare, 0)
+}
+
+// regroupAtRevision serves both the inline and queued paths for a saved correction.
+// A completed revision makes the other path a no-op while the regroup mutex is held.
+func regroupAtRevision(ctx context.Context, system System[Principal], userID golem.UUID, prepare regroupPreparation, needed int64) (LedgerRegroup, error) {
 	unlock := lockLedgerOf(userID)
 	defer unlock()
-	writer := ledgerStateOf(userID).regroupWriter(system)
+	writer, err := newRegroupWriter(ctx, system, userID)
+	if err != nil {
+		return LedgerRegroup{}, err
+	}
+	if needed > 0 && writer.appliedAt >= needed {
+		return LedgerRegroup{}, nil
+	}
 	plan, err := prepare(ctx, system, userID)
 	if err != nil {
 		return LedgerRegroup{}, err
@@ -73,9 +85,20 @@ func regroupLedger(ctx context.Context, system System[Principal], userID golem.U
 	if err != nil {
 		return LedgerRegroup{}, err
 	}
-	return written, system.Transaction(ctx, func(tx *SystemTx[Principal]) error {
-		return ReconcileRecurring(ctx, tx, userID)
-	}, golem.RetryConflicts(syncConflictRetries))
+	err = writer.transaction(ctx, func(tx *SystemTx[Principal]) error {
+		if err := ReconcileRecurring(ctx, tx, userID); err != nil {
+			return err
+		}
+		if writer.plannedAt == 0 {
+			return nil
+		}
+		_, err := tx.LedgerRevisions.Update(ctx, LedgerRevisions.ByID.Value(userID), LedgerRevisions.Update(LedgerRevisions.AppliedRevision.Set(writer.plannedAt)))
+		return err
+	})
+	if errors.Is(err, errLedgerCorrectionChanged) {
+		return written, nil
+	}
+	return written, err
 }
 
 func prepareRegroup(ctx context.Context, system System[Principal], userID golem.UUID) (regroupPlan, error) {
@@ -165,12 +188,12 @@ func planRegroupFollowingPayees(ctx context.Context, tx *SystemTx[Principal], us
 
 // enqueueRegroup queues a regroup job for the user through the transaction, so it
 // is queued only if the transaction commits.
-func enqueueRegroup(ctx context.Context, tx jobEnqueuer, userID golem.UUID) error {
+func enqueueRegroup(ctx context.Context, tx jobEnqueuer, userID golem.UUID, revision int64) error {
 	deps, err := installed()
 	if err != nil {
 		return err
 	}
-	pending, err := deps.RegroupJob.New(RegroupPayload{UserID: userID.String()})
+	pending, err := deps.RegroupJob.New(RegroupPayload{UserID: userID.String(), Revision: revision})
 	if err != nil {
 		return err
 	}
@@ -196,7 +219,7 @@ func RunRegroup(ctx context.Context, system System[Principal], job queue.Job[Reg
 	if err != nil {
 		return queue.Terminal(fmt.Errorf("regroup payload has an invalid user id: %w", err))
 	}
-	_, err = RegroupLedger(ctx, system, userID)
+	_, err = regroupAtRevision(ctx, system, userID, prepareRegroup, job.Payload.Revision)
 	return err
 }
 

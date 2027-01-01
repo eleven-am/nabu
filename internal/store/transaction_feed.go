@@ -123,7 +123,7 @@ func TransactionFeedFilter(ctx context.Context, caller *Caller[Principal], args 
 	}
 	clauses = append(clauses, category...)
 	if payee, ok := args.Payee.Get(); ok && strings.TrimSpace(payee) != "" {
-		payeeKey, err := PayeeKeyNamed(ctx, caller, PayeeNamedArgs{Operation: feedOperation, Name: payee})
+		payeeKey, err := PayeeKeyNamed(ctx, caller, PayeeNamedArgs{Operation: feedOperation, Name: payee, Field: "payee"})
 		if err != nil {
 			return golem.Predicate[Event]{}, err
 		}

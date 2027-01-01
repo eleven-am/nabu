@@ -1,12 +1,12 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "physical_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
-  "contractFingerprint": "700764b87e663c107ff6d2c3aac75461dc867e86cd62805758f10c4d64b585df",
+  "modelFingerprint": "79d6188a3ab6e8d4260bbb16a5484ddfffbf5212f2fa2dc1a03d378d6ebe1272",
+  "contractFingerprint": "78bfdc8a01f54049ddde79388b0d5ffdb5d39d973b6e2546a79ced0d34353bdf",
   "provider": "sqlite",
-  "physicalFingerprint": "e1c738fe8bd796b7890c64b8c8871d1872a9cff91970730894495c3e712b7024",
+  "physicalFingerprint": "c83e8e63dee3578c199a4255602321d6a3893266691d7b3588da36253390df16",
   "systemFingerprint": "d6708a47301ee066206197e42da408ead766812d75190dbd32b281392c80245e",
-  "generationDigest": "036200c73b1c09363a6379f48e68c50248fdd77973ac0ef905e08b1bc330aa02",
+  "generationDigest": "ed438c62733a3ea39e01a21797fdf9687c9ba300ca4ea091f9b2e37977c865f1",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -10659,6 +10659,160 @@
             "RequiredCapabilities": null
           }
         ],
+        "RequiredCapabilities": null
+      },
+      {
+        "ID": "b0ca9a1079b4b8d9b4832c541c293909",
+        "Name": "ledger_revisions",
+        "OptimisticConcurrency": null,
+        "Columns": [
+          {
+            "ID": "121eb06195155661cbbb9fb94cb06604",
+            "Name": "id",
+            "Ordinal": 0,
+            "Storage": {
+              "Kind": "sqlite.text",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 0,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "bee0fcb8251523e7a82331f63e2c5371",
+            "Name": "revision",
+            "Ordinal": 1,
+            "Storage": {
+              "Kind": "sqlite.integer",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 0,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "none",
+              "Literal": null,
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          },
+          {
+            "ID": "a7325400d1a19e580a9198b18e64b84f",
+            "Name": "applied_revision",
+            "Ordinal": 2,
+            "Storage": {
+              "Kind": "sqlite.integer",
+              "Precision": 0,
+              "Scale": 0,
+              "Length": 0,
+              "Symbol": null
+            },
+            "Nullable": false,
+            "Default": {
+              "Kind": "literal",
+              "Literal": {
+                "kind": "integer",
+                "canonical": "0"
+              },
+              "Expression": null
+            },
+            "Generated": null,
+            "Collation": null,
+            "RequiredCapabilities": null
+          }
+        ],
+        "PrimaryKey": {
+          "ID": "c8cfd3a781fea3161bb2488edb0a7622",
+          "Name": "pk_ledger_revisions",
+          "Columns": [
+            "121eb06195155661cbbb9fb94cb06604"
+          ],
+          "RequiredCapabilities": null
+        },
+        "Uniques": [],
+        "ForeignKeys": [
+          {
+            "ID": "2bd189134d9bb9486f5f1f18e53e107d",
+            "Name": "fk_ledger_revisions_id",
+            "Columns": [
+              "121eb06195155661cbbb9fb94cb06604"
+            ],
+            "ReferencedTable": "5851e2b9eb6243d6f4f746c1cd4c244e",
+            "ReferencedColumns": [
+              "11763e1fcf65b453e8f0d770efa15a41"
+            ],
+            "OnUpdate": "noAction",
+            "OnDelete": "cascade",
+            "Deferrable": "notDeferrable",
+            "RequiredCapabilities": [
+              {
+                "Capability": "sqlite.foreign_keys",
+                "Owner": {
+                  "Kind": "foreign-key",
+                  "ModelID": "b0ca9a1079b4b8d9b4832c541c293909",
+                  "FieldID": "",
+                  "ObjectID": "2bd189134d9bb9486f5f1f18e53e107d"
+                }
+              }
+            ]
+          }
+        ],
+        "Checks": [
+          {
+            "ID": "fc901d989fceff599f3a3d05854cd3d3",
+            "Name": "ck_ledger_revisions_id_uuid_fc901d989f",
+            "Expression": {
+              "Kind": "operator",
+              "Type": {
+                "Kind": "sqlite.integer",
+                "Precision": 0,
+                "Scale": 0,
+                "Length": 0,
+                "Symbol": null
+              },
+              "Nullable": false,
+              "Symbol": {
+                "Identity": "sqlite.check.uuid-canonical",
+                "Kind": "operator",
+                "Version": 1,
+                "Provider": "sqlite"
+              },
+              "Column": null,
+              "Literal": null,
+              "Operands": [
+                {
+                  "Kind": "column",
+                  "Type": {
+                    "Kind": "sqlite.text",
+                    "Precision": 0,
+                    "Scale": 0,
+                    "Length": 0,
+                    "Symbol": null
+                  },
+                  "Nullable": false,
+                  "Symbol": null,
+                  "Column": "121eb06195155661cbbb9fb94cb06604",
+                  "Literal": null,
+                  "Operands": []
+                }
+              ]
+            },
+            "RequiredCapabilities": null
+          }
+        ],
+        "Indexes": [],
         "RequiredCapabilities": null
       },
       {

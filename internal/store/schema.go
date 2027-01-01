@@ -149,6 +149,7 @@ func DefineSchema(schema *golem.Schema) {
 	golem.Model[Record](schema)
 	golem.Model[Event](schema)
 	golem.Model[Correction](schema)
+	golem.Model[LedgerRevision](schema)
 	golem.Model[PayeeRule](schema)
 	golem.Model[Category](schema)
 	golem.Model[DeletedBuiltinCategory](schema)

@@ -844,6 +844,51 @@
       "readComplexity": 10000
     },
     {
+      "title": "Link payees",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "name": "link_payee",
+      "description": "File payments of one of the caller's payees under another and queue a ledger regroup.",
+      "operation": "mutation",
+      "operationDigest": "sha256:022735601051cbc1b70b15d414d4c08d85eff8756d59ff6cfb754947d0c138f9",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "payee": {
+            "description": "Payee identifies the payee whose payments should be refiled.",
+            "type": "string"
+          },
+          "same_as": {
+            "description": "SameAs identifies the payee that should receive those payments.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payee",
+          "same_as"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "linked": {
+            "description": "LinkPayeeByName resolves both payees and files payments under the target\ninside the same caller transaction. It requires a read_write credential.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "linked"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
       "title": "List accounts",
       "annotations": {
         "readOnlyHint": true,

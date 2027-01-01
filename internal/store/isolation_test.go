@@ -178,7 +178,7 @@ func TestGraphQLSurfaceExposesNoHiddenModelsOrSecrets(t *testing.T) {
 	names := graphqlSchemaNames(t, sdl)
 
 	for _, absent := range []string{
-		"pendingconnection", "oauthclient", "oauthcode", "oauthtoken",
+		"pendingconnection", "ledgerrevision", "oauthclient", "oauthcode", "oauthtoken",
 		"sealedprivatekey", "passwordhash", "keyhash", "codehash", "secrethash", "tokenhash",
 		"sealedpassword", "sealedapikey", "reminderlog", "deletedbuiltin",
 	} {

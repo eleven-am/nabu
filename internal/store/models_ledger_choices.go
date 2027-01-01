@@ -176,6 +176,8 @@ func (PayeeRule) DefinePolicy(rules *golem.Rules[PayeeRule], actor Actor) {
 		golem.Within(rules, ResetCategory).CanUpdate(own)
 		golem.Within(rules, SamePayee).CanCreate(own)
 		golem.Within(rules, SamePayee).CanUpdate(own)
+		golem.Within(rules, LinkPayeeByName).CanCreate(own)
+		golem.Within(rules, LinkPayeeByName).CanUpdate(own)
 		golem.Within(rules, NotSamePayee).CanCreate(own)
 		golem.Within(rules, NotSamePayee).CanUpdate(own)
 	}

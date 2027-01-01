@@ -1942,7 +1942,7 @@ func regroupSavedLines(ctx context.Context, tx *SystemTx[Principal], run golem.R
 	if status != SyncRunning {
 		return nil
 	}
-	if err := enqueueRegroup(ctx, tx, userID); err != nil {
+	if err := enqueueRegroup(ctx, tx, userID, 0); err != nil {
 		return err
 	}
 	return RefreshDerivedData(ctx, tx, userID)

@@ -1,9 +1,9 @@
 {"_golemGenerated":"golem:p1:artifact:v1",
   "kind": "model_snapshot",
   "formatVersion": 1,
-  "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
-  "contractFingerprint": "700764b87e663c107ff6d2c3aac75461dc867e86cd62805758f10c4d64b585df",
-  "generationDigest": "036200c73b1c09363a6379f48e68c50248fdd77973ac0ef905e08b1bc330aa02",
+  "modelFingerprint": "79d6188a3ab6e8d4260bbb16a5484ddfffbf5212f2fa2dc1a03d378d6ebe1272",
+  "contractFingerprint": "78bfdc8a01f54049ddde79388b0d5ffdb5d39d973b6e2546a79ced0d34353bdf",
+  "generationDigest": "ed438c62733a3ea39e01a21797fdf9687c9ba300ca4ea091f9b2e37977c865f1",
   "generatorVersion": "p1-v1",
   "templateAbiVersion": "p8-go-abi-v8",
   "payload": {
@@ -7351,6 +7351,111 @@
         ]
       },
       {
+        "id": "b0ca9a1079b4b8d9b4832c541c293909",
+        "canonicalIdentity": "nabu.LedgerRevision",
+        "go": {
+          "packagePath": "github.com/eleven-am/nabu/internal/store",
+          "name": "LedgerRevision"
+        },
+        "logicalName": "LedgerRevision",
+        "table": {
+          "physicalName": "ledger_revisions"
+        },
+        "fields": [
+          {
+            "id": "121eb06195155661cbbb9fb94cb06604",
+            "canonicalIdentity": "b0ca9a1079b4b8d9b4832c541c293909\u0000ID",
+            "goName": "ID",
+            "logicalName": "ID",
+            "declarationOrder": 0,
+            "kind": "scalar",
+            "scalar": {
+              "column": "id",
+              "type": {
+                "kind": "uuid"
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "2132ac4a1064079c3985a570235e99eb",
+            "canonicalIdentity": "b0ca9a1079b4b8d9b4832c541c293909\u0000User",
+            "goName": "User",
+            "logicalName": "User",
+            "declarationOrder": 3,
+            "kind": "relation",
+            "relation": {
+              "relationId": "b21d8092083665a2f91afafd3ca7a51d",
+              "role": "source",
+              "kind": "belongsTo"
+            }
+          },
+          {
+            "id": "a7325400d1a19e580a9198b18e64b84f",
+            "canonicalIdentity": "b0ca9a1079b4b8d9b4832c541c293909\u0000AppliedRevision",
+            "goName": "AppliedRevision",
+            "logicalName": "AppliedRevision",
+            "declarationOrder": 2,
+            "kind": "scalar",
+            "scalar": {
+              "column": "applied_revision",
+              "type": {
+                "kind": "int64"
+              },
+              "nullable": false,
+              "default": {
+                "kind": "literal",
+                "producer": "database",
+                "literal": {
+                  "kind": "integer",
+                  "canonical": "0"
+                }
+              },
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          },
+          {
+            "id": "bee0fcb8251523e7a82331f63e2c5371",
+            "canonicalIdentity": "b0ca9a1079b4b8d9b4832c541c293909\u0000Revision",
+            "goName": "Revision",
+            "logicalName": "Revision",
+            "declarationOrder": 1,
+            "kind": "scalar",
+            "scalar": {
+              "column": "revision",
+              "type": {
+                "kind": "int64"
+              },
+              "nullable": false,
+              "updated": false,
+              "databaseReadOnly": false
+            }
+          }
+        ],
+        "primaryKey": {
+          "id": "c8cfd3a781fea3161bb2488edb0a7622",
+          "kind": "primary",
+          "logicalName": "primary",
+          "physicalName": "pk_ledger_revisions",
+          "fields": [
+            "121eb06195155661cbbb9fb94cb06604"
+          ]
+        },
+        "uniques": [],
+        "indexes": [],
+        "checks": [],
+        "equalityIndexes": [
+          {
+            "fieldId": "121eb06195155661cbbb9fb94cb06604",
+            "kind": "key",
+            "keyId": "c8cfd3a781fea3161bb2488edb0a7622"
+          }
+        ]
+      },
+      {
         "id": "bab901937e81d3228cebae31cc2035cf",
         "canonicalIdentity": "nabu.TabMember",
         "go": {
@@ -9714,6 +9819,28 @@
           "physicalName": "fk_payee_rules_account_id",
           "onUpdate": "noAction",
           "onDelete": "setNull",
+          "match": "simple",
+          "deferrable": "notDeferrable"
+        }
+      },
+      {
+        "id": "b21d8092083665a2f91afafd3ca7a51d",
+        "name": "User",
+        "sourceModel": "b0ca9a1079b4b8d9b4832c541c293909",
+        "targetModel": "5851e2b9eb6243d6f4f746c1cd4c244e",
+        "sourceField": "2132ac4a1064079c3985a570235e99eb",
+        "cardinality": "many",
+        "localFields": [
+          "121eb06195155661cbbb9fb94cb06604"
+        ],
+        "remoteFields": [
+          "11763e1fcf65b453e8f0d770efa15a41"
+        ],
+        "foreignKey": {
+          "id": "2bd189134d9bb9486f5f1f18e53e107d",
+          "physicalName": "fk_ledger_revisions_id",
+          "onUpdate": "noAction",
+          "onDelete": "cascade",
           "match": "simple",
           "deferrable": "notDeferrable"
         }
