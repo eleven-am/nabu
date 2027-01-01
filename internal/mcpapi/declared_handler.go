@@ -30,7 +30,7 @@ func NewDeclaredHandler(app *store.App[store.Principal], log *slog.Logger, write
 		ReportInternalError: func(ctx context.Context, err error) {
 			log.ErrorContext(ctx, "MCP execution failed", "error", err)
 		},
-	}, bindAdvertisedCatalog(writes))
+	}, writes)
 	if err != nil {
 		return nil, err
 	}

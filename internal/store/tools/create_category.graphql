@@ -1,4 +1,4 @@
-# Create a spending category with the caller's approved name and color.
+# Create a spending category with the caller's chosen name and color.
 mutation CreateCategory(
   # Name shown to the user.
   $name: String!

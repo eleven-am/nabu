@@ -114,7 +114,7 @@ func TestMountedMCPCatalogRequiresAValidRequestIDOnEveryWrite(t *testing.T) {
 	}
 	var found []string
 	for _, tool := range catalog.Tools {
-		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint == nil || *tool.Annotations.ReadOnlyHint {
+		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint {
 			continue
 		}
 		raw, err := json.Marshal(tool.InputSchema)

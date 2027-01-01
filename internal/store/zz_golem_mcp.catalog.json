@@ -189,7 +189,7 @@
         "openWorldHint": false
       },
       "name": "create_category",
-      "description": "Create a spending category with the caller's approved name and color.",
+      "description": "Create a spending category with the caller's chosen name and color.",
       "operation": "mutation",
       "operationDigest": "sha256:216ea70d3c4c2fd8792b27d74322fa102f75ae5ff725553af628097658b16f8e",
       "inputSchema": {

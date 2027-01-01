@@ -11,6 +11,7 @@ import (
 
 	"github.com/eleven-am/golem/go/golem"
 	"github.com/eleven-am/golem/go/graphql"
+	"github.com/google/uuid"
 )
 
 const (
@@ -59,6 +60,33 @@ func (MCPWriteReceipt) GolemModel() golem.ModelSpec[MCPWriteReceipt] {
 
 // DefinePolicy reserves receipts for trusted server operations.
 func (MCPWriteReceipt) DefinePolicy(*golem.Rules[MCPWriteReceipt], Actor) {}
+
+type mcpWriteContextKey struct{}
+
+type mcpWriteContext struct {
+	receipt       golem.UUID
+	catalogDigest string
+}
+
+// WithMCPWrite reserves a reference for an admitted write and its advertised catalog.
+// Claim persists that reference only for a new key, in the operation transaction.
+func WithMCPWrite(ctx context.Context, catalogDigest string) (context.Context, error) {
+	id, err := uuid.NewRandom()
+	if err != nil {
+		return nil, err
+	}
+	return context.WithValue(ctx, mcpWriteContextKey{}, mcpWriteContext{
+		receipt: golem.NewUUID(id), catalogDigest: catalogDigest,
+	}), nil
+}
+
+func mcpWriteFrom(ctx context.Context) (mcpWriteContext, error) {
+	write, ok := ctx.Value(mcpWriteContextKey{}).(mcpWriteContext)
+	if !ok {
+		return mcpWriteContext{}, errors.New("MCP write requires a receipt reference and catalog binding")
+	}
+	return write, nil
+}
 
 func mcpHash(value []byte) string {
 	sum := sha256.Sum256(value)
@@ -115,6 +143,11 @@ func claimMCPReceipt(ctx context.Context, deps Dependencies, principal Principal
 	if len(attempt.IdempotencyKey) > MCPRequestIDMaxLength || !mcpRequestIDPattern.MatchString(attempt.IdempotencyKey) {
 		return graphql.MCPWriteClaim{}, golem.InputError(golem.ReasonInvalidValue, attempt.Tool, MCPRequestID, "invalid MCP request ID", nil)
 	}
+	write, err := mcpWriteFrom(ctx)
+	if err != nil {
+		return graphql.MCPWriteClaim{}, err
+	}
+	attempt.CatalogDigest = write.catalogDigest
 	credential := mcpCredential(principal)
 	binding, err := mcpBinding(credential, attempt)
 	if err != nil {
@@ -133,16 +166,16 @@ func claimMCPReceipt(ctx context.Context, deps Dependencies, principal Principal
 	}
 
 	now := deps.Now()
-	row, err = receipts.Create(ctx, MCPWriteReceipts.Create(
-		MCPWriteReceipts.UserID.Create(principal.UserID), MCPWriteReceipts.KeyHash.Create(key),
-		MCPWriteReceipts.Credential.Create(credential), MCPWriteReceipts.Binding.Create(binding),
-		MCPWriteReceipts.CreatedAt.Create(now), MCPWriteReceipts.ExpiresAt.Create(now.Add(mcpReceiptRetention)),
-	), MCPWriteReceipts.Select(MCPWriteReceipts.ID))
+	_, err = receipts.Create(ctx, MCPWriteReceipts.Create(
+		MCPWriteReceipts.ID.Create(write.receipt), MCPWriteReceipts.UserID.Create(principal.UserID),
+		MCPWriteReceipts.KeyHash.Create(key), MCPWriteReceipts.Credential.Create(credential),
+		MCPWriteReceipts.Binding.Create(binding), MCPWriteReceipts.CreatedAt.Create(now),
+		MCPWriteReceipts.ExpiresAt.Create(now.Add(mcpReceiptRetention)),
+	))
 	if err != nil {
 		return graphql.MCPWriteClaim{}, err
 	}
-	id, err := selectedValue(row, MCPWriteReceipts.ID)
-	return graphql.MCPWriteClaim{Execute: true, Receipt: id.String()}, err
+	return graphql.MCPWriteClaim{Execute: true, Receipt: write.receipt.String()}, nil
 }
 
 // replayMCPReceipt checks a retained key against the original credential and inputs.
@@ -162,22 +195,6 @@ func replayMCPReceipt(row golem.Row[MCPWriteReceipt], credential, binding string
 		return graphql.MCPWriteClaim{State: graphql.MCPWriteCommitted, Receipt: id.String()}, nil
 	}
 	return graphql.MCPWriteClaim{State: graphql.MCPWritePending, Receipt: id.String()}, nil
-}
-
-// activeMCPReceiptID reads the sole claim in the current write transaction.
-// Claim and Record share the SQLite writer, so other transactions expose no uncommitted claims.
-func activeMCPReceiptID(ctx context.Context, tx *CallerTx[Principal], user golem.UUID) (golem.UUID, error) {
-	const ambiguousClaimLimit = 2
-	rows, err := SystemEscape(tx).MCPWriteReceipts.FindMany(ctx,
-		MCPWriteReceipts.Where(MCPWriteReceipts.UserID.Eq(user).And(MCPWriteReceipts.Committed.Eq(false))),
-		MCPWriteReceipts.Select(MCPWriteReceipts.ID), MCPWriteReceipts.Take(ambiguousClaimLimit))
-	if err != nil {
-		return golem.UUID{}, err
-	}
-	if len(rows) != 1 {
-		return golem.UUID{}, errors.New("MCP bank start requires one active write receipt")
-	}
-	return selectedValue(rows[0], MCPWriteReceipts.ID)
 }
 
 func recordMCPReceipt(ctx context.Context, principal Principal, tx *CallerTx[Principal], _ graphql.MCPWriteAttempt, receipt string) error {

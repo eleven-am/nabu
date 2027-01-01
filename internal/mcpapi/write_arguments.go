@@ -28,33 +28,13 @@ func (runtime writeArgumentRuntime) MCPCatalog() []byte {
 // ExecuteMCPWrite sends only the application arguments to Golem's write boundary.
 func (runtime writeArgumentRuntime) ExecuteMCPWrite(ctx context.Context, principal store.Principal, name, key string, args map[string]any) graphql.MCPWriteResult {
 	delete(args, store.MCPRequestID)
-	ctx = context.WithValue(ctx, advertisedCatalogKey{}, runtime.catalogDigest)
+	ctx, err := store.WithMCPWrite(ctx, runtime.catalogDigest)
+	if err != nil {
+		return graphql.MCPWriteResult{State: graphql.MCPWriteDenied, Response: graphql.Response{
+			Errors: []graphql.Error{{Message: "MCP write could not allocate a receipt", Extensions: map[string]any{"code": "MCP_WRITE_NOT_APPLIED"}}},
+		}}
+	}
 	return runtime.MCPRuntime.ExecuteMCPWrite(ctx, principal, name, key, args)
-}
-
-type advertisedCatalogKey struct{}
-
-// bindAdvertisedCatalog gives both hooks the catalog the caller saw on the wire.
-func bindAdvertisedCatalog(hooks graphql.MCPWriteHooks[store.Principal, *store.CallerTx[store.Principal]]) graphql.MCPWriteHooks[store.Principal, *store.CallerTx[store.Principal]] {
-	if hooks.Claim == nil || hooks.Record == nil {
-		return hooks
-	}
-	return graphql.MCPWriteHooks[store.Principal, *store.CallerTx[store.Principal]]{
-		Claim: func(ctx context.Context, principal store.Principal, tx *store.CallerTx[store.Principal], attempt graphql.MCPWriteAttempt) (graphql.MCPWriteClaim, error) {
-			return hooks.Claim(ctx, principal, tx, withAdvertisedCatalog(ctx, attempt))
-		},
-		Record: func(ctx context.Context, principal store.Principal, tx *store.CallerTx[store.Principal], attempt graphql.MCPWriteAttempt, receipt string) error {
-			return hooks.Record(ctx, principal, tx, withAdvertisedCatalog(ctx, attempt), receipt)
-		},
-	}
-}
-
-// withAdvertisedCatalog includes transport input metadata in the write binding.
-func withAdvertisedCatalog(ctx context.Context, attempt graphql.MCPWriteAttempt) graphql.MCPWriteAttempt {
-	if digest, ok := ctx.Value(advertisedCatalogKey{}).(string); ok {
-		attempt.CatalogDigest = digest
-	}
-	return attempt
 }
 
 // withWriteArguments derives the retry schemas and key registrations from the same generated mutations.

@@ -76,13 +76,13 @@ func MCPStartBankConnection(ctx context.Context, caller *Caller[Principal], args
 		return golem.UUID{}, err
 	}
 	user := golem.ActorFrom[Actor](ctx).UserID
-	var id golem.UUID
+	write, err := mcpWriteFrom(ctx)
+	if err != nil {
+		return golem.UUID{}, err
+	}
+	id := write.receipt
 	_, err = runInWriteTransaction(ctx, caller, func(ctx context.Context, tx *CallerTx[Principal]) error {
-		id, err = activeMCPReceiptID(ctx, tx, user)
-		if err != nil {
-			return err
-		}
-		_, err = SystemEscape(tx).MCPBankRequests.Create(ctx, MCPBankRequests.Create(
+		_, err := SystemEscape(tx).MCPBankRequests.Create(ctx, MCPBankRequests.Create(
 			MCPBankRequests.ID.Create(id), MCPBankRequests.UserID.Create(user),
 			MCPBankRequests.Bank.Create(bank.Name), MCPBankRequests.Country.Create(bank.Country),
 			MCPBankRequests.State.Create(bankAuthorizationQueued), MCPBankRequests.SealedURL.Create([]byte{}),
