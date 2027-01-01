@@ -1,0 +1,20 @@
+# List the caller's recurring charges, with the expected date and standing for each.
+query RecurringCharges(
+  # Choose active charges or dismissed charges. Active is the default.
+  $status: RecurringStatus! = active
+) {
+  charges: recurringSeries(where: {status: {equals: $status}}, orderBy: [{payeeKey: asc}, {id: asc}], take: 500) {
+    id
+    payee_key: payeeKey
+    frequency
+    amount
+    pricing
+    currency
+    last_seen: lastSeen
+    next_expected: nextExpected
+    standing
+    occurrences
+    origin
+    status
+  }
+}

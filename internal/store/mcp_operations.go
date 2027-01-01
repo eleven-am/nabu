@@ -69,4 +69,22 @@ func DefineOperations(operations *golem.Operations) {
 			IdempotentHint: true, OpenWorldHint: false,
 		}),
 	)
+	golem.MCPDocument(operations, "internal/store/tools/list_tabs.graphql", "ListTabs",
+		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "List tabs", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}), golem.MCPFlatResponse()),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/monthly_summary.graphql", "MonthlySummary",
+		golem.MCPDocumentOptions(golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Monthly summary", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}), golem.MCPFlatResponse()),
+	)
+	golem.MCPDocument(operations, "internal/store/tools/recurring_charges.graphql", "RecurringCharges",
+		golem.MCPMetadata(golem.MCPToolMetadata{
+			Title: "Recurring charges", ReadOnlyHint: true, DestructiveHint: false,
+			IdempotentHint: true, OpenWorldHint: false,
+		}),
+	)
 }

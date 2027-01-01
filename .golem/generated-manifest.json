@@ -323,7 +323,7 @@
     {
       "path": "internal/store/zz_golem_mcp.catalog.json",
       "kind": "metadata",
-      "contentSha256": "b278a7586379a15ee72323b1570d06d8649d30d0fe86c30adbda45346eb24952",
+      "contentSha256": "fd8927828bd14320ae0a91dd7fef75e1b122f6b58e3685713c7e17e93e33d265",
       "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
       "generationDigest": "e13ee6491ffba9547666d4a83b28fdb5d8ff4aa6a0cc7e7094d7c1b1db0e4afd",
       "generatorVersion": "p1-v1",
@@ -332,7 +332,7 @@
     {
       "path": "internal/store/zz_golem_mcp.gen.go",
       "kind": "mcp_go",
-      "contentSha256": "33dd79f18f83425c6c25ec68430910187ad6c0382e6d911fa498bf267cfba8d0",
+      "contentSha256": "0afc8edffbb72cfe9492fab41e6e476d62130cfdbccc3caf3358ffdd144013d2",
       "modelFingerprint": "4a38b183ba771ce448f9b5c6a8e5ab05d909ca6f190e813ee5392552147b807f",
       "generationDigest": "e13ee6491ffba9547666d4a83b28fdb5d8ff4aa6a0cc7e7094d7c1b1db0e4afd",
       "generatorVersion": "p1-v1",

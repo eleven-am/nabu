@@ -1,0 +1,19 @@
+# Summarise money in and out by currency and spending category for one calendar month.
+query MonthlySummary(
+  # Calendar year to summarise.
+  $year: Int!
+  # Calendar month, numbered 1 to 12.
+  $month: Int!
+) {
+  monthlySummary(year: $year, month: $month) {
+    year
+    month
+    entries { direction currency total count }
+    categories {
+      category { name }
+      currency
+      total
+      count
+    }
+  }
+}

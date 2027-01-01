@@ -734,6 +734,162 @@
       "writableFields": []
     },
     {
+      "title": "List tabs",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "list_tabs",
+      "description": "List the caller's tabs, newest first, with their transaction counts and currency totals.",
+      "operation": "query",
+      "operationDigest": "sha256:4e6141970876b12fa5a2f611ae8a51365ee28562f949a17f6393076fc44978c2",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Continuation from a preceding response for the same caller."
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "description": "ListTabs pages through the calling user's tabs, newest first with ID as the tie-break,\neach with its summary, using keyset paging over request. It only reads, through the\nPrincipal caller.\n\nA page of results with a cursor for continuing the query.",
+        "properties": {
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The opaque cursor to pass as after for the next page, or null when traversal is complete."
+          },
+          "tabs": {
+            "description": "The results returned on this page.",
+            "items": {
+              "additionalProperties": false,
+              "description": "TabView is a tab with a summary of its events: the dates of the first and last, their\ncount, the number of days spanned, and totals per currency. First and Last are nil for an\nempty tab.",
+              "properties": {
+                "first": {
+                  "anyOf": [
+                    {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "First is the earliest transaction date in the tab, if any."
+                },
+                "id": {
+                  "description": "ID identifies the tab.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "last": {
+                  "anyOf": [
+                    {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Last is the most recent transaction date in the tab, if any."
+                },
+                "name": {
+                  "description": "Name is the display name of the tab.",
+                  "type": "string"
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Note is the optional note attached to the tab."
+                },
+                "totals": {
+                  "description": "Totals lists spent and received amounts by currency.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "TabTotal is the money spent and received in one currency by the events of a tab.",
+                    "properties": {
+                      "currency": {
+                        "description": "Currency is the currency of the tab amounts.",
+                        "type": "string"
+                      },
+                      "received": {
+                        "description": "Received is how much was received in this currency.",
+                        "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                        "type": "string"
+                      },
+                      "spent": {
+                        "description": "Spent is how much was spent in this currency.",
+                        "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "currency",
+                      "received",
+                      "spent"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                "transactions": {
+                  "description": "Count counts the transactions in the tab.",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "first",
+                "id",
+                "last",
+                "name",
+                "note",
+                "totals",
+                "transactions"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "next_cursor",
+          "tabs"
+        ],
+        "type": "object"
+      },
+      "writableFields": [],
+      "flatRoot": "tabs"
+    },
+    {
       "title": "List transaction bank lines",
       "annotations": {
         "readOnlyHint": true,
@@ -1615,6 +1771,463 @@
         },
         "required": [
           "transaction_feed"
+        ],
+        "type": "object"
+      },
+      "writableFields": []
+    },
+    {
+      "title": "Monthly summary",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "monthly_summary",
+      "description": "Summarise money in and out by currency and spending category for one calendar month.",
+      "operation": "query",
+      "operationDigest": "sha256:615aba46cecb79b481e187897168501cd80d14fd8b0babd0b368937bd58f91b3",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "description": "Calendar month, numbered 1 to 12.",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "year": {
+            "description": "Calendar year to summarise.",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "year"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "description": "MonthlySummary returns, for the calendar month args.Year/args.Month, the calling user's\ncounted totals per direction and currency plus spending per category. A month that is\nnot a real calendar month is refused with the INVALID_PERIOD reason. It only reads,\nthrough the Principal caller.\n\nMonthlySummaryResult is one month's received and spent totals plus the spending\nbroken down by category.",
+        "properties": {
+          "categories": {
+            "description": "Categories breaks spending down by category.",
+            "items": {
+              "additionalProperties": false,
+              "description": "CategoryTotal is the counted spending in one currency filed under one category (nil\nCategory means uncategorised), with the number of events.",
+              "properties": {
+                "category": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Category is a label a user files events under, such as groceries or rent. Each user has their own set: the built-in defaults are copied into the user's categories the first time they are needed, and the user can rename, recolour, delete or add to them.\n\nNames are unique per user, and so is the built-in key.",
+                      "properties": {
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Name is the label shown to the user; unique per user."
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Category is the spending category, when one was assigned."
+                },
+                "count": {
+                  "description": "Count is the number of events contributing to the total.",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                },
+                "currency": {
+                  "description": "Currency is the currency of the categorised spending.",
+                  "type": "string"
+                },
+                "total": {
+                  "description": "Total is the net amount spent in this category.",
+                  "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "category",
+                "count",
+                "currency",
+                "total"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "entries": {
+            "description": "Entries contains the totals per direction and currency.",
+            "items": {
+              "additionalProperties": false,
+              "description": "MonthlySummaryEntry is the counted total of one direction (credit received or debit\nspent) in one currency, with the number of events it sums.",
+              "properties": {
+                "count": {
+                  "description": "Count is the number of events in the total.",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                },
+                "currency": {
+                  "description": "Currency is the currency used for this total.",
+                  "type": "string"
+                },
+                "direction": {
+                  "description": "Direction distinguishes money in from money out.\n\nDirection says whether money entered or left an account, using the ISO 20022 credit and debit indicators the bank reports. Amounts in nabu are stored as positive magnitudes and Direction carries the sign.",
+                  "enum": [
+                    "CRDT",
+                    "DBIT"
+                  ],
+                  "oneOf": [
+                    {
+                      "const": "CRDT",
+                      "description": "DirectionCredit is money arriving in the account."
+                    },
+                    {
+                      "const": "DBIT",
+                      "description": "DirectionDebit is money leaving the account."
+                    }
+                  ],
+                  "type": "string"
+                },
+                "total": {
+                  "description": "Total is the sum of included amounts in this currency.",
+                  "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "count",
+                "currency",
+                "direction",
+                "total"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "month": {
+            "description": "Month is the calendar month requested, numbered from 1 to 12.",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "year": {
+            "description": "Year is the calendar year requested.",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "categories",
+          "entries",
+          "month",
+          "year"
+        ],
+        "type": "object"
+      },
+      "writableFields": [],
+      "flatRoot": "monthlySummary"
+    },
+    {
+      "title": "Recurring charges",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "name": "recurring_charges",
+      "description": "List the caller's recurring charges, with the expected date and standing for each.",
+      "operation": "query",
+      "operationDigest": "sha256:41ffb1d8ec53ad8912e330625a8142b6971f51b836ab6956d9e91b64e4d7f004",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "default": "active",
+            "description": "Choose active charges or dismissed charges. Active is the default.\n\nRecurringStatus is whether the user still wants a series tracked.",
+            "enum": [
+              "active",
+              "dismissed"
+            ],
+            "oneOf": [
+              {
+                "const": "active",
+                "description": "RecurringActive is a series that is tracked and shown."
+              },
+              {
+                "const": "dismissed",
+                "description": "RecurringDismissed is a series the user dismissed; it is kept so detection does not suggest it again."
+              }
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "charges": {
+            "description": "List matching RecurringSeries records visible to the caller.",
+            "items": {
+              "additionalProperties": false,
+              "description": "RecurringSeries is a scheduled payment a user pays on a regular rhythm, such as rent or a subscription, tracked per payee and currency. Series are found automatically from repeated charges or marked by the user, and are refreshed whenever new charges arrive.\n\nThe series stores only what cannot be recomputed cheaply; where it stands today is derived from LastSeen and Frequency.",
+              "properties": {
+                "amount": {
+                  "anyOf": [
+                    {
+                      "pattern": "^(?:0|-?(?:[1-9][0-9]{0,17}|0\\.[0-9]{0,17}[1-9]|[1-9][0-9]{0}\\.[0-9]{0,16}[1-9]|[1-9][0-9]{1}\\.[0-9]{0,15}[1-9]|[1-9][0-9]{2}\\.[0-9]{0,14}[1-9]|[1-9][0-9]{3}\\.[0-9]{0,13}[1-9]|[1-9][0-9]{4}\\.[0-9]{0,12}[1-9]|[1-9][0-9]{5}\\.[0-9]{0,11}[1-9]|[1-9][0-9]{6}\\.[0-9]{0,10}[1-9]|[1-9][0-9]{7}\\.[0-9]{0,9}[1-9]|[1-9][0-9]{8}\\.[0-9]{0,8}[1-9]|[1-9][0-9]{9}\\.[0-9]{0,7}[1-9]|[1-9][0-9]{10}\\.[0-9]{0,6}[1-9]|[1-9][0-9]{11}\\.[0-9]{0,5}[1-9]|[1-9][0-9]{12}\\.[0-9]{0,4}[1-9]|[1-9][0-9]{13}\\.[0-9]{0,3}[1-9]|[1-9][0-9]{14}\\.[0-9]{0,2}[1-9]|[1-9][0-9]{15}\\.[0-9]{0,1}[1-9]|[1-9][0-9]{16}\\.[0-9]{0,0}[1-9]))$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Amount is the current charge."
+                },
+                "currency": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Currency is the ISO 4217 currency of the charges."
+                },
+                "frequency": {
+                  "anyOf": [
+                    {
+                      "description": "RecurringFrequency is how often a recurring payment is taken.",
+                      "enum": [
+                        "monthly",
+                        "quarterly",
+                        "yearly"
+                      ],
+                      "oneOf": [
+                        {
+                          "const": "monthly",
+                          "description": "RecurringMonthly is a payment taken every month."
+                        },
+                        {
+                          "const": "quarterly",
+                          "description": "RecurringQuarterly is a payment taken every three months."
+                        },
+                        {
+                          "const": "yearly",
+                          "description": "RecurringYearly is a payment taken once a year."
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Frequency is how often the series is charged."
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "ID identifies this recurring series."
+                },
+                "last_seen": {
+                  "anyOf": [
+                    {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "LastSeen is the booking day of the series' latest charge."
+                },
+                "next_expected": {
+                  "description": "NextExpected is the field resolver for the date a recurring series is next expected: its\nlast seen date advanced by its frequency. It returns errIncompleteSeriesRow when the\nrow lacks either column.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "occurrences": {
+                  "anyOf": [
+                    {
+                      "maximum": 2147483647,
+                      "minimum": -2147483648,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Occurrences is how many charges have been matched to the series."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "description": "RecurringOrigin says who started tracking a series.",
+                      "enum": [
+                        "detected",
+                        "user"
+                      ],
+                      "oneOf": [
+                        {
+                          "const": "detected",
+                          "description": "RecurringDetected is a series found automatically from repeated charges."
+                        },
+                        {
+                          "const": "user",
+                          "description": "RecurringUser is a series the user marked themselves."
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Origin is whether the series was detected or marked by the user."
+                },
+                "payee_key": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "PayeeKey is the payee the series is paid to, matching Event.PayeeKey."
+                },
+                "pricing": {
+                  "anyOf": [
+                    {
+                      "description": "RecurringPricing says whether the amounts of a series are expected to repeat.",
+                      "enum": [
+                        "fixed",
+                        "varying"
+                      ],
+                      "oneOf": [
+                        {
+                          "const": "fixed",
+                          "description": "RecurringFixed is a series whose charges repeat the same amount, so a change of amount is a price change."
+                        },
+                        {
+                          "const": "varying",
+                          "description": "RecurringVarying is a series whose amount changes from charge to charge, such as a utility bill; changes raise no price alert."
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Pricing is whether the amount is expected to repeat."
+                },
+                "standing": {
+                  "description": "Standing is the field resolver for where a recurring series stands today in the viewer's\ntime zone, derived from its last seen date and frequency. It returns\nerrIncompleteSeriesRow when the row lacks either column.\n\nRecurringStanding is where a series stands relative to today, computed from its last charge and frequency. It is derived when queried and never stored.",
+                  "enum": [
+                    "due",
+                    "ended",
+                    "late"
+                  ],
+                  "oneOf": [
+                    {
+                      "const": "due",
+                      "description": "RecurringDue is a series whose last charge is recent enough that the next is not yet late."
+                    },
+                    {
+                      "const": "ended",
+                      "description": "RecurringEnded is a series with no charge for so long that it is treated as over."
+                    },
+                    {
+                      "const": "late",
+                      "description": "RecurringLate is a series whose next charge is overdue but within the grace period."
+                    }
+                  ],
+                  "type": "string"
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "description": "RecurringStatus is whether the user still wants a series tracked.",
+                      "enum": [
+                        "active",
+                        "dismissed"
+                      ],
+                      "oneOf": [
+                        {
+                          "const": "active",
+                          "description": "RecurringActive is a series that is tracked and shown."
+                        },
+                        {
+                          "const": "dismissed",
+                          "description": "RecurringDismissed is a series the user dismissed; it is kept so detection does not suggest it again."
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Status is whether the series is tracked or dismissed."
+                }
+              },
+              "required": [
+                "amount",
+                "currency",
+                "frequency",
+                "id",
+                "last_seen",
+                "next_expected",
+                "occurrences",
+                "origin",
+                "payee_key",
+                "pricing",
+                "standing",
+                "status"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": [
+          "charges"
         ],
         "type": "object"
       },
